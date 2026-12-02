@@ -36,7 +36,7 @@
   let eventAlpakasSelect: HTMLSelectElement | undefined = $state();
   let eventDateInput: HTMLInputElement | undefined = $state();
 
-  const sortedAlpacas = $derived([...alpacas].sort((a, b) => a.Name.localeCompare(b.Name)));
+  const sortedAlpacas = $derived(alpacas.toSorted((a, b) => a.Name.localeCompare(b.Name)));
 
   function navigateToAlpaka(id: string) {
     window.location.href = `/alpakas/detail?id=${encodeURIComponent(id)}`;

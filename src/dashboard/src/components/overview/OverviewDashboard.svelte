@@ -31,7 +31,7 @@
 
   const latestEvent = $derived.by(() => {
     if (!events || events.length === 0) return null;
-    return [...events].sort(
+    return events.toSorted(
       (a, b) => new Date(b.eventDate).valueOf() - new Date(a.eventDate).valueOf(),
     )[0];
   });
