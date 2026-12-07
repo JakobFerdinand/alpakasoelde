@@ -8,10 +8,12 @@ import { farm } from '../data/farm';
       <div class="form-field">
         <label for="name">Name*</label>
         <input id="name" type="text" name="name" autocomplete="name" required placeholder="Dein Name" maxlength="100" />
+        <p id="name-error" class="field-error">Bitte gib deinen Namen an.</p>
       </div>
       <div class="form-field">
         <label for="email">E-Mail*</label>
         <input id="email" type="email" name="email" autocomplete="email" required placeholder="deine@mail.at" maxlength="254" />
+        <p id="email-error" class="field-error">Bitte gib eine gültige E-Mail-Adresse ein, z. B. du@beispiel.at.</p>
       </div>
       <div class="form-field">
         <label for="phone">Telefon</label>
@@ -20,6 +22,7 @@ import { farm } from '../data/farm';
       <div class="form-field">
         <label for="message">Nachricht*</label>
         <textarea id="message" name="message" required placeholder="Deine Nachricht" maxlength="2000"></textarea>
+        <p id="message-error" class="field-error">Bitte schreib eine Nachricht.</p>
       </div>
       <div class="form-field">
         <p class="privacy-notice">
@@ -170,6 +173,40 @@ import { farm } from '../data/farm';
   .contact textarea:focus-visible {
     outline: none;
     box-shadow: 0 0 0 2px var(--bluetenhonig);
+  }
+
+  /* Validation feedback is CSS-only: :user-invalid defers the error state until
+     the visitor left the field invalid after interacting with it, or tried to
+     submit. Native constraint validation keeps blocking the submit itself. */
+  .field-error {
+    display: none;
+    margin: 0;
+    font-size: 0.875rem;
+    color: var(--schwarz);
+  }
+
+  .contact input:user-invalid,
+  .contact textarea:user-invalid {
+    border-color: var(--backstein);
+  }
+
+  /* The error <p> directly follows its field, so the sibling selector reveals
+     it without JavaScript. */
+  .contact input:user-invalid + .field-error,
+  .contact textarea:user-invalid + .field-error {
+    display: block;
+  }
+
+  /* :has() lifts the state onto the label so the error is not conveyed by
+     color alone. */
+  .form-field:has(input:user-invalid) > label,
+  .form-field:has(textarea:user-invalid) > label {
+    color: var(--backstein);
+  }
+
+  .contact input:user-valid,
+  .contact textarea:user-valid {
+    border-color: var(--jungtrieb);
   }
 
   .contact button {

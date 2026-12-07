@@ -47,3 +47,20 @@ test('the fields the API treats as mandatory are required in the markup', async 
   // Phone is optional on both sides.
   expect(field('phone')).not.toContain('required');
 });
+
+test('every required field carries a CSS-only error message next to it', async () => {
+  const html = await render();
+
+  // Each error <p> must sit directly after its field so `:user-invalid +`
+  // can reveal it without JavaScript.
+  const message = (id: string) =>
+    html.match(new RegExp(`<p id="${id}-error" class="field-error[^"]*"[^>]*>(.+?)</p>`))?.[1];
+
+  expect(message('name')).toContain('Bitte');
+  expect(message('email')).toContain('gültige E-Mail-Adresse');
+  expect(message('message')).toContain('Bitte');
+
+  // aria-describedby would make hidden errors announce on page load; native
+  // validation plus focus on the first invalid field covers screen readers.
+  expect(html).not.toContain('aria-describedby');
+});

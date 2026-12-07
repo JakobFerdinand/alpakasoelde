@@ -29,6 +29,15 @@ html {
   overflow-x: hidden;
 }
 
+/* Cross-document view transitions: same-origin GET navigations cross-fade in
+   supporting browsers. A progressive enhancement — Firefox (no cross-document
+   support yet) and form POSTs simply do the standard instant navigation. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
