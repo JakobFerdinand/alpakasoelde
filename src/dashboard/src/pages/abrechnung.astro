@@ -1,0 +1,8 @@
+---
+import DashboardLayout from '../layouts/DashboardLayout.astro';
+import AbrechnungPage from '../components/abrechnung/AbrechnungPage.svelte';
+---
+
+<DashboardLayout title="Abrechnung">
+  <AbrechnungPage client:only="svelte" />
+</DashboardLayout>
