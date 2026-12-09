@@ -12,20 +12,25 @@
     type AbrechnungBuchung,
     type AbrechnungEintrag,
   } from '../../utils/abrechnung';
+  import type { Produkt } from '../../utils/produkte';
+  import VorschlagsEingabe from './VorschlagsEingabe.svelte';
   import { Check, Pencil, Plus, Trash2, X } from '@lucide/svelte';
 
   let {
     jahr,
     eintraege,
     alpakas,
+    produkte,
     onSpeichern,
     onLoeschen,
     onGutscheinSpeichern,
     onEreignisSpeichern,
+    onProduktAnlegen,
   }: {
     jahr: number;
     eintraege: AbrechnungEintrag[];
     alpakas: { id: string; name: string }[] | null;
+    produkte: Produkt[] | null;
     onSpeichern: (buchung: AbrechnungBuchung, id?: string) => Promise<string | null>;
     onLoeschen: (id: string) => Promise<string | null>;
     onGutscheinSpeichern: (gutschein: {
@@ -40,6 +45,7 @@
       alpakaId: string;
       betrag: number;
     }) => Promise<string | null>;
+    onProduktAnlegen: (produkt: { name: string; preis: number }) => Promise<string | null>;
   } = $props();
 
   type Modus = 'buchung' | 'gutschein' | 'ereignis';
@@ -56,6 +62,15 @@
     einzelpreis: string;
     betrag: string;
     bezahlt: boolean;
+    /**
+     * Produkt-Preisvorschlag: `preisAutomatisch` zeigt an, dass der Einzelpreis
+     * automatisch gesetzt wurde; tippt die Nutzerin selbst in das Einzelpreis-
+     * Feld, wird sie nie mehr automatisch überschrieben (bis ein anderes
+     * Produkt gewählt wird). `preisProduktId` merkt sich das zuletzt
+     * vorgeschlagene Produkt.
+     */
+    preisAutomatisch: boolean;
+    preisProduktId: string | null;
   };
 
   const leererEntwurf = (art: 'einnahme' | 'ausgabe'): Entwurf => ({
@@ -70,21 +85,30 @@
     einzelpreis: '',
     betrag: '',
     bezahlt: true,
+    preisAutomatisch: false,
+    preisProduktId: null,
   });
 
-  const entwurfVon = (eintrag: AbrechnungEintrag): Entwurf => ({
-    art: eintrag.art,
-    datum: eintrag.datum,
-    bezeichnung: eintrag.bezeichnung,
-    kategorie: eintrag.kategorie ?? '',
-    person: eintrag.person ?? '',
-    notiz: '',
-    alpakaId: '',
-    anzahl: String(eintrag.anzahl),
-    einzelpreis: String(eintrag.einzelpreis),
-    betrag: String(eintrag.betrag),
-    bezahlt: eintrag.bezahlt,
-  });
+  const entwurfVon = (eintrag: AbrechnungEintrag): Entwurf => {
+    const passendesProdukt = findeProdukt(eintrag.bezeichnung, false);
+    return {
+      art: eintrag.art,
+      datum: eintrag.datum,
+      bezeichnung: eintrag.bezeichnung,
+      kategorie: eintrag.kategorie ?? '',
+      person: eintrag.person ?? '',
+      notiz: '',
+      alpakaId: '',
+      anzahl: String(eintrag.anzahl),
+      einzelpreis: String(eintrag.einzelpreis),
+      betrag: String(eintrag.betrag),
+      bezahlt: eintrag.bezahlt,
+      // Beim Öffnen des Editors keinen Preis überschreiben: der gemerkte
+      // Produktvorschlag entspricht der vorhandenen Bezeichnung.
+      preisAutomatisch: true,
+      preisProduktId: passendesProdukt?.id ?? null,
+    };
+  };
 
   let neuOffen = $state(false);
   let neuerModus = $state<'buchung' | 'gutschein' | 'ereignis'>('buchung');
@@ -94,6 +118,13 @@
   let loeschBestaetigung = $state<string | null>(null);
   let formFehler = $state('');
   let senden = $state(false);
+
+  /**
+   * Offene Frage „„Bezeichnung“ als Produkt anlegen?“ nach dem Speichern einer
+   * Einnahme, deren Bezeichnung keinem Produkt entspricht; im Stil der
+   * Zwei-Klick-Bestätigungen als Inline-Zeile in der Tabelle.
+   */
+  let produktFrage = $state<{ name: string; preis: number } | null>(null);
 
   const einnahmen = $derived(einnahmenSumme(eintraege));
   const ausgaben = $derived(ausgabenSumme(eintraege));
@@ -223,6 +254,12 @@
               betrag: toZahl(entwurf.betrag),
             };
       error = await onSpeichern(buchung, id);
+
+      // Gespeicherte Einnahme ohne passendes Produkt: nach dem Anlegen fragen
+      // (Fehlerfall nicht, die Meldung läuft über formFehler/Status).
+      if (!error && entwurf.art === 'einnahme' && !produktBekannt(entwurf.bezeichnung)) {
+        produktFrage = { name: entwurf.bezeichnung.trim(), preis: toZahl(entwurf.einzelpreis) };
+      }
     }
 
     senden = false;
@@ -244,6 +281,13 @@
     }
   };
 
+  async function produktAnlegen() {
+    if (!produktFrage) return;
+    const frage = produktFrage;
+    produktFrage = null;
+    await onProduktAnlegen(frage);
+  }
+
   async function loeschen(id: string) {
     if (loeschBestaetigung !== id) {
       loeschBestaetigung = id;
@@ -264,6 +308,64 @@
         eintraege.filter((eintrag) => eintrag.art === art).map((eintrag) => eintrag.bezeichnung),
       ),
     ].sort((x, y) => x.localeCompare(y, 'de'));
+
+  /** Produkte im Sortiment plus einmalige Bezeichnungen der Einnahme-Einträge, für die Bezeichnungs-Vorschläge. */
+  const einnahmeVorschlaege = $derived.by(() => {
+    const produkteImSortiment = (produkte ?? [])
+      .filter((produkt) => produkt.sortimentAus === null)
+      .map((produkt) => produkt.name);
+    return [...new Set([...produkteImSortiment, ...bezeichnungsVorschlaege('einnahme')])].sort(
+      (x, y) => x.localeCompare(y, 'de'),
+    );
+  });
+
+  /** Einmalige Bezeichnungen der Ausgabe-Einträge, für die Bezeichnungs-Vorschläge. */
+  const ausgabeVorschlaege = $derived(bezeichnungsVorschlaege('ausgabe'));
+
+  /**
+   * Findet ein Produkt zur getippten Bezeichnung (case-insensitive, getrimmt);
+   * Preisvorschläge gibt es nur für Produkte im Sortiment, die „als Produkt
+   * anlegen?“-Frage dagegen prüft gegen alle Produkte.
+   */
+  const findeProdukt = (wert: string, nurImSortiment: boolean): Produkt | undefined =>
+    (produkte ?? []).find(
+      (produkt) =>
+        (!nurImSortiment || produkt.sortimentAus === null) &&
+        produkt.name.trim().toLowerCase() === wert.trim().toLowerCase(),
+    );
+
+  /** Ob die Bezeichnung bereits ein Produkt ist (case-insensitive, getrimmt). */
+  const produktBekannt = (name: string): boolean => findeProdukt(name, false) !== undefined;
+
+  /**
+   * Erkennt ein Produkt in der Bezeichnung und schlägt dessen Preis als
+   * Einzelpreis vor — überschreibbar. Läuft über einen Effekt auf die
+   * bind:value-Änderung des Bezeichnungsfelds, also sowohl beim Tippen als
+   * auch beim Übernehmen eines Vorschlags.
+   */
+  const produktVorschlagen = (entwurf: Entwurf) => {
+    if (entwurf.art !== 'einnahme') return;
+    const produkt = findeProdukt(entwurf.bezeichnung, true);
+    if (!produkt) return;
+    // Frisch gesetzt oder ein anderes Produkt gewählt → Vorschlag erneuern;
+    // hat die Nutzerin den Preis selbst übernommen, gilt er weiter.
+    if (entwurf.preisAutomatisch || entwurf.preisProduktId !== produkt.id) {
+      entwurf.einzelpreis = produkt.preis.toFixed(2).replace('.', ',');
+      entwurf.preisProduktId = produkt.id;
+    }
+    entwurf.preisAutomatisch = true;
+  };
+
+  // Der Preisvorschlag hängt allein an der Bezeichnung des offenen Editors.
+  $effect(() => {
+    if (neuOffen && neuerModus === 'buchung') produktVorschlagen(neuerEntwurf);
+    if (bearbeiteId !== null) produktVorschlagen(bearbeitungsEntwurf);
+  });
+
+  /** Tippt die Nutzerin selbst in das Einzelpreis-Feld, wird das Flag zurückgesetzt — der Vorschlag greift danach nie wieder (bis ein anderes Produkt gewählt wird). */
+  const preisManuell = (entwurf: Entwurf) => {
+    entwurf.preisAutomatisch = false;
+  };
 
   /** Feste Ausgaben-Kategorien plus bereits verwendete eigene. */
   const kategorieVorschlaege = $derived.by(() => {
@@ -303,34 +405,32 @@
 </script>
 
 {#snippet editorZellen(entwurf: Entwurf, modus: Modus, id?: string)}
-  <td class="cell-datum">
+  <div class="feld feld-datum">
     <input
       type="date"
       bind:value={entwurf.datum}
       aria-label="Datum"
       onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
     />
-  </td>
-  <td class="cell-buchung">
+  </div>
+  <div class="feld feld-buchung">
     {#if modus === 'gutschein'}
       <span class="fix-bezeichnung">Gutschein</span>
-      <input
-        type="text"
-        class="eingabe-klein"
-        bind:value={entwurf.person}
+      <VorschlagsEingabe
+        klein
+        bind:wert={entwurf.person}
+        vorschlaege={kundenVorschlaege}
         placeholder="Verkauft an"
-        aria-label="Verkauft an"
-        list="vorschlaege-person"
-        onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
+        ariaLabel="Verkauft an"
+        onKeydown={(event) => onZeileKeydown(event, entwurf, id)}
       />
     {:else if modus === 'ereignis'}
-      <input
-        type="text"
-        bind:value={entwurf.bezeichnung}
+      <VorschlagsEingabe
+        bind:wert={entwurf.bezeichnung}
+        vorschlaege={ereignisTypVorschlaege}
         placeholder="Ereignistyp, z. B. Tierarzt"
-        aria-label="Ereignistyp"
-        list="vorschlaege-ereignistyp"
-        onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
+        ariaLabel="Ereignistyp"
+        onKeydown={(event) => onZeileKeydown(event, entwurf, id)}
       />
       <input
         type="text"
@@ -341,31 +441,27 @@
         onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
       />
     {:else}
-      <input
-        type="text"
-        bind:value={entwurf.bezeichnung}
+      <VorschlagsEingabe
+        bind:wert={entwurf.bezeichnung}
+        vorschlaege={entwurf.art === 'einnahme' ? einnahmeVorschlaege : ausgabeVorschlaege}
         placeholder="Bezeichnung"
-        aria-label="Bezeichnung"
-        list={entwurf.art === 'einnahme' ? 'vorschlaege-einnahme' : 'vorschlaege-ausgabe'}
-        onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
+        ariaLabel="Bezeichnung"
+        onKeydown={(event) => onZeileKeydown(event, entwurf, id)}
       />
       {#if entwurf.art === 'einnahme'}
-        <input
-          type="text"
-          class="eingabe-klein"
-          bind:value={entwurf.person}
+        <VorschlagsEingabe
+          klein
+          bind:wert={entwurf.person}
+          vorschlaege={kundenVorschlaege}
           placeholder="Käufer (optional)"
-          aria-label="Käufer"
-          list="vorschlaege-person"
-          onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
+          ariaLabel="Käufer"
+          onKeydown={(event) => onZeileKeydown(event, entwurf, id)}
         />
       {/if}
     {/if}
-  </td>
-  <td class="cell-gruppe">
-    {#if modus === 'gutschein'}
-      <span class="leer-zelle" aria-hidden="true">—</span>
-    {:else if modus === 'ereignis'}
+  </div>
+  <div class="feld feld-gruppe">
+    {#if modus === 'gutschein'}{:else if modus === 'ereignis'}
       <select
         bind:value={entwurf.alpakaId}
         aria-label="Alpaka"
@@ -383,17 +479,16 @@
         <span>bezahlt</span>
       </label>
     {:else}
-      <input
-        type="text"
-        bind:value={entwurf.kategorie}
+      <VorschlagsEingabe
+        bind:wert={entwurf.kategorie}
+        vorschlaege={kategorieVorschlaege}
         placeholder="Kategorie"
-        aria-label="Kategorie"
-        list="vorschlaege-kategorie"
-        onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
+        ariaLabel="Kategorie"
+        onKeydown={(event) => onZeileKeydown(event, entwurf, id)}
       />
     {/if}
-  </td>
-  <td class="cell-ein">
+  </div>
+  <div class="feld feld-ein zahl">
     {#if modus === 'gutschein'}
       <input
         type="text"
@@ -438,15 +533,14 @@
           class="eingabe-zahl"
           bind:value={entwurf.einzelpreis}
           aria-label="Einzelpreis in Euro"
+          oninput={() => preisManuell(entwurf)}
           onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
         />
       </div>
       <span class="betrag-vorschau">{vorschauBetrag(entwurf)}</span>
-    {:else}
-      <span class="leer-zelle" aria-hidden="true">—</span>
     {/if}
-  </td>
-  <td class="cell-aus">
+  </div>
+  <div class="feld feld-aus zahl">
     {#if entwurf.art === 'ausgabe' && (modus === 'buchung' || modus === 'ereignis')}
       <input
         type="text"
@@ -456,11 +550,9 @@
         aria-label="Betrag in Euro"
         onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
       />
-    {:else}
-      <span class="leer-zelle" aria-hidden="true">—</span>
     {/if}
-  </td>
-  <td class="aktionen">
+  </div>
+  <div class="feld feld-aktionen">
     <button
       type="button"
       class="icon-button"
@@ -473,7 +565,17 @@
     <button type="button" class="icon-button" aria-label="Abbrechen" onclick={abbrechen}>
       <X />
     </button>
-  </td>
+  </div>
+{/snippet}
+
+{#snippet editorZeile(entwurf: Entwurf, modus: Modus, id?: string)}
+  <tr class="edit-zeile">
+    <td colspan="6" class="editor-zelle">
+      <div class="editor-felder">
+        {@render editorZellen(entwurf, modus, id)}
+      </div>
+    </td>
+  </tr>
 {/snippet}
 
 <div class="table-wrapper">
@@ -512,9 +614,7 @@
       </tr>
 
       {#if neuOffen}
-        <tr class="edit-zeile">
-          {@render editorZellen(neuerEntwurf, neuerModus)}
-        </tr>
+        {@render editorZeile(neuerEntwurf, neuerModus)}
         {#if formFehler}
           <tr class="fehler-zeile">
             <td colspan="6">{formFehler}</td>
@@ -522,11 +622,19 @@
         {/if}
       {/if}
 
+      {#if produktFrage}
+        <tr class="produkt-frage">
+          <td colspan="6">
+            <span class="frage-text">„{produktFrage.name}“ als Produkt anlegen?</span>
+            <button type="button" class="chip" onclick={produktAnlegen}>Anlegen</button>
+            <button type="button" class="chip" onclick={() => (produktFrage = null)}>Nein</button>
+          </td>
+        </tr>
+      {/if}
+
       {#each eintraege as eintrag (eintrag.id)}
         {#if bearbeiteId === eintrag.id}
-          <tr class="edit-zeile">
-            {@render editorZellen(bearbeitungsEntwurf, 'buchung', eintrag.id)}
-          </tr>
+          {@render editorZeile(bearbeitungsEntwurf, 'buchung', eintrag.id)}
           {#if formFehler}
             <tr class="fehler-zeile">
               <td colspan="6">{formFehler}</td>
@@ -601,32 +709,6 @@
     </tfoot>
   </table>
 </div>
-
-<datalist id="vorschlaege-einnahme">
-  {#each bezeichnungsVorschlaege('einnahme') as vorschlag (vorschlag)}
-    <option value={vorschlag}></option>
-  {/each}
-</datalist>
-<datalist id="vorschlaege-ausgabe">
-  {#each bezeichnungsVorschlaege('ausgabe') as vorschlag (vorschlag)}
-    <option value={vorschlag}></option>
-  {/each}
-</datalist>
-<datalist id="vorschlaege-kategorie">
-  {#each kategorieVorschlaege as vorschlag (vorschlag)}
-    <option value={vorschlag}></option>
-  {/each}
-</datalist>
-<datalist id="vorschlaege-person">
-  {#each kundenVorschlaege as vorschlag (vorschlag)}
-    <option value={vorschlag}></option>
-  {/each}
-</datalist>
-<datalist id="vorschlaege-ereignistyp">
-  {#each ereignisTypVorschlaege as vorschlag (vorschlag)}
-    <option value={vorschlag}></option>
-  {/each}
-</datalist>
 
 <style>
   .neu-leiste {
@@ -766,15 +848,34 @@
     color: #b00020;
   }
 
-  /* In-place-Editor: die Zellen sind die Eingabefelder. */
-  .edit-zeile td {
+  /* In-place-Editor: eine volle Editor-Zeile (colspan), deren Felder intern
+     wie die Tabellenspalten verteilt sind — so kann die Zeile auf schmalen
+     Viewports zweispaltig stapeln, ohne das Tabellen-Layout zu sprengen.
+     min-width: 0 hält die intrinsische Mindestbreite von Formularfeldern im
+     Zaun (WebKit lässt die Felder sonst über ihre Spalte hinauslaufen). */
+  .edit-zeile td.editor-zelle {
     background: var(--schurwolle);
-    padding: 0.35rem 0.3rem;
+    padding: 0.35rem 0.5rem;
     vertical-align: top;
+  }
+
+  .editor-felder {
+    display: grid;
+    /* Gleiche Proportionen wie die Tabellenspalten (13/24/17/21/16/9); fr
+       statt %, damit die Spalten-Abstände mitgerechnet werden und die Zeile
+       keinen horizontalen Scrollbalken erzeugt. */
+    grid-template-columns: 1.3fr 2.4fr 1.7fr 2.1fr 1.6fr 0.9fr;
+    gap: 0.35rem 0.6rem;
+  }
+
+  .feld-aktionen {
+    text-align: right;
   }
 
   .edit-zeile input:not([type='checkbox']) {
     width: 100%;
+    min-width: 0;
+    max-width: 100%;
     padding: 0.35rem 0.45rem;
     border: 1px solid rgba(0, 32, 73, 0.2);
     border-radius: 0.4rem;
@@ -782,6 +883,11 @@
     font-size: 0.95rem;
     background: #fff;
     color: var(--taubenblau);
+  }
+
+  /* Der Date-Input trägt in WebKit die stärkste intrinsische Breite. */
+  .edit-zeile input[type='date'] {
+    min-width: 0;
   }
 
   .edit-zeile input:focus {
@@ -863,13 +969,12 @@
     white-space: nowrap;
   }
 
-  .leer-zelle {
-    color: rgba(0, 32, 73, 0.4);
-  }
-
   .fix-bezeichnung {
-    display: block;
-    padding: 0.4rem 0;
+    /* Gleiche Höhe wie die Editor-Eingaben, damit Label und Datumsfeld auf
+       einer Linie stehen (Label vertikal zentriert zur Input-Höhe). */
+    display: flex;
+    align-items: center;
+    min-height: 2.35rem;
     font-weight: 600;
     color: var(--taubenblau);
   }
@@ -885,6 +990,19 @@
     font-size: 0.9rem;
   }
 
+  /* Inline-Frage „„Bezeichnung“ als Produkt anlegen?“ nach dem Speichern. */
+  .produkt-frage td {
+    background: rgba(141, 165, 211, 0.16);
+    font-size: 0.9rem;
+  }
+
+  .frage-text {
+    display: block;
+    margin-bottom: 0.35rem;
+    font-weight: 600;
+    color: var(--taubenblau);
+  }
+
   .visually-hidden {
     position: absolute;
     width: 1px;
@@ -893,8 +1011,50 @@
     clip: rect(0 0 0 0);
   }
 
+  /* Tablet-Portrait (z. B. iPad): die Editor-Zeile stapelt ihre Felder
+     zweispaltig, damit die Betragsfelder nicht in schmale Spalten gequetscht
+     werden; Phones nutzen die Karten-Variante unten weiter. */
+  @media (min-width: 721px) and (max-width: 1000px) {
+    .editor-felder {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .feld-datum {
+      grid-column: 1 / 2;
+    }
+
+    .feld-buchung {
+      grid-column: 1 / 3;
+      grid-row: 2;
+    }
+
+    .feld-gruppe {
+      grid-column: 2 / 3;
+      grid-row: 1;
+    }
+
+    .feld-ein {
+      grid-column: 1 / 3;
+      grid-row: 3;
+    }
+
+    .feld-aus {
+      grid-column: 1 / 3;
+      grid-row: 4;
+    }
+
+    .feld-aktionen {
+      grid-column: 1 / 3;
+      grid-row: 5;
+    }
+  }
+
   /* Mobile: jede Zeile als gestapelte Karte, volle Breite, kein Seitwärtsscroll. */
   @media (max-width: 720px) {
+    .editor-felder {
+      grid-template-columns: 1fr;
+    }
+
     .buchungen thead {
       display: none;
     }

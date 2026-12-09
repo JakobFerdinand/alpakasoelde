@@ -14,9 +14,18 @@
     type AbrechnungEintrag,
     type AbrechnungEintragRaw,
   } from '../../utils/abrechnung';
+  import {
+    normalizeProdukt,
+    normalizeProdukte,
+    sortProdukte,
+    type Produkt,
+    type ProduktBuchung,
+    type ProduktRaw,
+  } from '../../utils/produkte';
   import Jahresabschluss from './Jahresabschluss.svelte';
   import Kassenbuch from './Kassenbuch.svelte';
   import Monatsraster from './Monatsraster.svelte';
+  import Produkte from './Produkte.svelte';
 
   const gate = new RequestGate();
 
@@ -24,6 +33,7 @@
     { key: 'jahresabschluss', label: 'Jahresabschluss' },
     { key: 'kassenbuch', label: 'Kassenbuch' },
     { key: 'monatsraster', label: 'Monatsraster' },
+    { key: 'produkte', label: 'Produkte' },
   ] as const;
 
   const startTab = (): (typeof tabs)[number]['key'] => {
@@ -37,6 +47,7 @@
   let jahre = $state<number[] | null>(null);
   let tab = $state(startTab());
   let eintraege = $state<AbrechnungEintrag[] | null>(null);
+  let produkte = $state<Produkt[] | null>(null);
   let alpakas = $state<{ id: string; name: string }[] | null>(null);
   let fehler = $state('');
   let status = $state('');
@@ -135,7 +146,55 @@
     laden();
     jahreLaden();
     alpakasLaden();
+    produkteLaden();
   });
+
+  /**
+   * Stammdaten für den Produkt-Tab und die Kassenbuch-Vorschläge; scheitert
+   * das Laden, bleiben die Vorschläge leer und der Tab zeigt einen Fehler.
+   */
+  async function produkteLaden() {
+    const outcome = await apiRequest<unknown[]>('/api/produkte', {
+      fallback: 'Die Produkte konnten nicht geladen werden.',
+    });
+    if (outcome.ok && Array.isArray(outcome.data)) {
+      produkte = sortProdukte(normalizeProdukte(outcome.data as ProduktRaw[]));
+    }
+  }
+
+  /**
+   * Legt ein Produkt an oder ändert es (Name, Preis, Sortiment-Aus-Datum);
+   * meldet im Erfolgsfall null und aktualisiert die Liste lokal, sonst die
+   * Fehlermeldung der API.
+   */
+  async function produktSpeichern(produkt: ProduktBuchung, id?: string): Promise<string | null> {
+    const outcome = await apiRequest<unknown>(
+      id ? `/api/produkte/${encodeURIComponent(id)}` : '/api/produkte',
+      {
+        method: id ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(produkt),
+        fallback: 'Das Produkt konnte nicht gespeichert werden.',
+      },
+    );
+    if (!outcome.ok) {
+      if (outcome.kind === 'aborted') return 'Die Anfrage wurde abgebrochen.';
+      console.error(outcome.message);
+      statusAnzeigen(outcome.message, true);
+      return outcome.message;
+    }
+
+    const gespeichert = normalizeProdukt(outcome.data as ProduktRaw);
+    produkte = sortProdukte(
+      id
+        ? (produkte ?? []).map((bestand) => (bestand.id === id ? gespeichert : bestand))
+        : [...(produkte ?? []), gespeichert],
+    );
+    statusAnzeigen(
+      id ? 'Produkt wurde aktualisiert.' : `Produkt "${gespeichert.name}" wurde angelegt.`,
+    );
+    return null;
+  }
 
   /**
    * Die Jahre, die in den drei Quellen wirklich Daten haben; die Auswahl im
@@ -311,11 +370,15 @@
           {jahr}
           {eintraege}
           {alpakas}
+          {produkte}
           onSpeichern={buchungSpeichern}
           onLoeschen={buchungLoeschen}
           onGutscheinSpeichern={gutscheinSpeichern}
           onEreignisSpeichern={ereignisSpeichern}
+          onProduktAnlegen={produktSpeichern}
         />
+      {:else if tab === 'produkte'}
+        <Produkte {produkte} onSpeichern={produktSpeichern} />
       {:else}
         <Monatsraster {jahr} {eintraege} />
       {/if}
