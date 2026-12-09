@@ -1,9 +1,11 @@
 using System.Globalization;
 using DashboardApi.Features.Alpakas;
+using DashboardApi.Features.Abrechnung;
 using DashboardApi.Features.Gutscheine;
 using DashboardApi.Features.Messages;
 using DashboardApi.Features.PageViews;
 using dashboard_api.shared.entities;
+using AbrechnungsFeature = DashboardApi.Features.Abrechnung;
 using EventsFeature = DashboardApi.Features.Events.Events;
 
 namespace DashboardApi.Features.Assistant;
@@ -23,7 +25,7 @@ public static class AssistantTables
 {
 	/// <summary>Every assistant table in DDL, INSERT and schema-text order.</summary>
 	public static IReadOnlyList<IAssistantTable> All =>
-		[Seitenaufrufe.Tabelle, Nachrichten.Tabelle, Gutscheine.Tabelle, Alpakas.Tabelle, Ereignisse.Tabelle];
+		[Seitenaufrufe.Tabelle, Nachrichten.Tabelle, Gutscheine.Tabelle, Alpakas.Tabelle, Ereignisse.Tabelle, Abrechnung.Tabelle];
 
 	/// <summary>The generated CREATE TABLE statements of all tables.</summary>
 	public static string CreateSchemaSql => string.Join('\n', All.Select(table => table.CreateSql));
@@ -246,6 +248,66 @@ public static class AssistantTables
 		}
 	}
 
+	internal static class Abrechnung
+	{
+		internal static readonly IAssistantTable Tabelle = new AssistantTable<Zeile>(
+			"abrechnung",
+			"ein Einnahmen- oder Ausgabenposten der Farm, ohne Käufer",
+			[
+				Col<Zeile>("id", "TEXT", null, row => row.Id),
+				Col<Zeile>("quelle", "TEXT", "'buchung', 'gutschein' oder 'ereignis'", row => row.Quelle),
+				Col<Zeile>("art", "TEXT", "'einnahme' oder 'ausgabe'", row => row.Art),
+				Col<Zeile>("datum", "TEXT", null, row => row.Datum),
+				Col<Zeile>("monat", "TEXT", "'JJJJ-MM'", row => row.Monat),
+				Col<Zeile>("bezeichnung", "TEXT", null, row => row.Bezeichnung),
+				Col<Zeile>("kategorie", "TEXT", "bei Ausgaben, sonst NULL", row => row.Kategorie),
+				Col<Zeile>("anzahl", "REAL", null, row => row.Anzahl),
+				Col<Zeile>("einzelpreis", "REAL", null, row => row.Einzelpreis),
+				Col<Zeile>("betrag", "REAL", null, row => row.Betrag),
+				Col<Zeile>("bezahlt", "INTEGER", "1 = bezahlt", row => row.Bezahlt),
+			],
+			LoadAsync);
+
+		private static async Task<IReadOnlyList<Zeile>> LoadAsync(AssistantSources sources, CancellationToken cancellationToken)
+		{
+			List<Zeile> rows = [];
+			foreach (AbrechnungsFeature.EintragResult entry in await sources.Abrechnung
+				.HandleAlleAsync(cancellationToken).ConfigureAwait(false))
+			{
+				// Person (der Käufer) bleibt im Handler-Ergebnis und wird nie in die Datenbank übernommen.
+				string monat = entry.Datum.Length >= 7 ? entry.Datum[..7] : entry.Datum;
+				rows.Add(new Zeile(entry.Id, entry.Quelle, entry.Art, entry.Datum, monat, entry.Bezeichnung,
+					entry.Kategorie, entry.Anzahl, entry.Einzelpreis, entry.Betrag, entry.Bezahlt));
+			}
+
+			return rows;
+		}
+
+		private sealed record Zeile(
+			string Id, string Quelle, string Art, string Datum, string Monat, string Bezeichnung,
+			string? Kategorie, double Anzahl, double Einzelpreis, double Betrag, bool Bezahlt);
+
+		/// <summary>
+		/// Projects the merged positions into the tool's list record. Projected here rather than filtered
+		/// later: Person must never reach the model.
+		/// </summary>
+		internal static AssistantTools.AbrechnungsListe Liste(
+			IReadOnlyList<AbrechnungsFeature.EintragResult> eintraege, int jahr)
+		{
+			List<AssistantTools.AbrechnungsPosition> rows = eintraege
+				.Select(eintrag => new AssistantTools.AbrechnungsPosition(
+					eintrag.Quelle, eintrag.Art, eintrag.Datum, eintrag.Bezeichnung, eintrag.Kategorie,
+					eintrag.Anzahl, eintrag.Einzelpreis, eintrag.Betrag, eintrag.Bezahlt))
+				.ToList();
+
+			double einnahmen = rows.Where(row => row.Art == "einnahme").Sum(row => row.Betrag);
+			double ausgaben = rows.Where(row => row.Art == "ausgabe").Sum(row => row.Betrag);
+
+			var (kept, hinweis) = AssistantTools.Clamp(rows, AssistantTools.MaxRows);
+			return new(jahr, eintraege.Count, einnahmen, ausgaben, einnahmen - ausgaben, kept, hinweis);
+		}
+	}
+
 	private static class Ereignisse
 	{
 		internal static readonly IAssistantTable Tabelle = new AssistantTable<Zeile>(
@@ -289,13 +351,15 @@ public static class AssistantTables
 	}
 }
 
-/// <summary>The per-request binding of the tables to their five store interfaces.</summary>
+/// <summary>The per-request binding of the tables to their sources: the five store interfaces and the
+/// abrechnung handler whose merged list spans the three source tables.</summary>
 public sealed record AssistantSources(
 	GetPageViewStats.IPageViewReadStore PageViews,
 	GetMessages.IReadStore Messages,
 	IGutscheinStore Gutscheine,
 	GetAlpakas.IAlpakaReadStore Alpakas,
-	EventsFeature.IEventStore Events);
+	EventsFeature.IEventStore Events,
+	GetAbrechnung.Handler Abrechnung);
 
 /// <summary>One allowed column of a table: its SQLite type in the generated DDL, its hand-written annotation in
 /// the generated schema text, and the pure value function from the table's row to the inserted value.</summary>

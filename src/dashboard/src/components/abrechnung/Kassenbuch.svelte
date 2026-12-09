@@ -17,14 +17,32 @@
   let {
     jahr,
     eintraege,
+    alpakas,
     onSpeichern,
     onLoeschen,
+    onGutscheinSpeichern,
+    onEreignisSpeichern,
   }: {
     jahr: number;
     eintraege: AbrechnungEintrag[];
+    alpakas: { id: string; name: string }[] | null;
     onSpeichern: (buchung: AbrechnungBuchung, id?: string) => Promise<string | null>;
     onLoeschen: (id: string) => Promise<string | null>;
+    onGutscheinSpeichern: (gutschein: {
+      datum: string;
+      betrag: number;
+      verkauftAn: string;
+    }) => Promise<string | null>;
+    onEreignisSpeichern: (ereignis: {
+      datum: string;
+      eventTyp: string;
+      notiz: string;
+      alpakaId: string;
+      betrag: number;
+    }) => Promise<string | null>;
   } = $props();
+
+  type Modus = 'buchung' | 'gutschein' | 'ereignis';
 
   type Entwurf = {
     art: 'einnahme' | 'ausgabe';
@@ -32,6 +50,8 @@
     bezeichnung: string;
     kategorie: string;
     person: string;
+    notiz: string;
+    alpakaId: string;
     anzahl: string;
     einzelpreis: string;
     betrag: string;
@@ -44,6 +64,8 @@
     bezeichnung: '',
     kategorie: '',
     person: '',
+    notiz: '',
+    alpakaId: '',
     anzahl: '1',
     einzelpreis: '',
     betrag: '',
@@ -56,6 +78,8 @@
     bezeichnung: eintrag.bezeichnung,
     kategorie: eintrag.kategorie ?? '',
     person: eintrag.person ?? '',
+    notiz: '',
+    alpakaId: '',
     anzahl: String(eintrag.anzahl),
     einzelpreis: String(eintrag.einzelpreis),
     betrag: String(eintrag.betrag),
@@ -63,6 +87,7 @@
   });
 
   let neuOffen = $state(false);
+  let neuerModus = $state<'buchung' | 'gutschein' | 'ereignis'>('buchung');
   let neuerEntwurf = $state<Entwurf>(leererEntwurf('einnahme'));
   let bearbeiteId = $state<string | null>(null);
   let bearbeitungsEntwurf = $state<Entwurf>(leererEntwurf('einnahme'));
@@ -76,6 +101,27 @@
 
   const startNeu = (art: 'einnahme' | 'ausgabe') => {
     neuerEntwurf = leererEntwurf(art);
+    neuerModus = 'buchung';
+    bearbeiteId = null;
+    formFehler = '';
+    neuOffen = true;
+  };
+
+  /** Neue Gutschein-Zeile: fixe Bezeichnung, speichert in die Gutscheine-Tabelle. */
+  const startNeuGutschein = () => {
+    const entwurf = leererEntwurf('einnahme');
+    entwurf.bezeichnung = 'Gutschein';
+    neuerEntwurf = entwurf;
+    neuerModus = 'gutschein';
+    bearbeiteId = null;
+    formFehler = '';
+    neuOffen = true;
+  };
+
+  /** Neue Ereignis-Zeile: speichert ein Alpaka-Ereignis mit Kosten. */
+  const startNeuEreignis = () => {
+    neuerEntwurf = leererEntwurf('ausgabe');
+    neuerModus = 'ereignis';
     bearbeiteId = null;
     formFehler = '';
     neuOffen = true;
@@ -90,6 +136,7 @@
 
   const abbrechen = () => {
     neuOffen = false;
+    neuerModus = 'buchung';
     bearbeiteId = null;
     formFehler = '';
   };
@@ -107,8 +154,19 @@
     return toZahl(entwurf.betrag) > 0 ? formatCurrency(toZahl(entwurf.betrag)) : '';
   };
 
-  const validiere = (entwurf: Entwurf): string | null => {
+  const validiere = (entwurf: Entwurf, modus: Modus): string | null => {
     if (!entwurf.datum) return 'Bitte ein Datum angeben.';
+    if (modus === 'gutschein') {
+      if (!entwurf.person.trim()) return 'Bitte den Käufer angeben.';
+      if (toZahl(entwurf.betrag) <= 0) return 'Der Betrag muss größer als 0 sein.';
+      return null;
+    }
+    if (modus === 'ereignis') {
+      if (!entwurf.bezeichnung.trim()) return 'Bitte den Ereignistyp angeben.';
+      if (!entwurf.alpakaId) return 'Bitte ein Alpaka auswählen.';
+      if (toZahl(entwurf.betrag) <= 0) return 'Bitte Kosten größer als 0 angeben.';
+      return null;
+    }
     if (!entwurf.bezeichnung.trim()) return 'Bitte eine Bezeichnung angeben.';
     if (entwurf.art === 'einnahme') {
       if (toZahl(entwurf.anzahl) <= 0) return 'Die Anzahl muss größer als 0 sein.';
@@ -121,34 +179,52 @@
   };
 
   async function entwurfSpeichern(entwurf: Entwurf, id?: string) {
-    const fehler = validiere(entwurf);
+    const modus: Modus = id ? 'buchung' : neuerModus;
+    const fehler = validiere(entwurf, modus);
     if (fehler) {
       formFehler = fehler;
       return;
     }
 
     senden = true;
-    const buchung: AbrechnungBuchung =
-      entwurf.art === 'einnahme'
-        ? {
-            art: 'einnahme',
-            datum: entwurf.datum,
-            bezeichnung: entwurf.bezeichnung.trim(),
-            person: entwurf.person.trim() || null,
-            anzahl: toZahl(entwurf.anzahl),
-            einzelpreis: toZahl(entwurf.einzelpreis),
-            betrag: Math.round(toZahl(entwurf.anzahl) * toZahl(entwurf.einzelpreis) * 100) / 100,
-            bezahlt: entwurf.bezahlt,
-          }
-        : {
-            art: 'ausgabe',
-            datum: entwurf.datum,
-            bezeichnung: entwurf.bezeichnung.trim(),
-            kategorie: entwurf.kategorie.trim(),
-            betrag: toZahl(entwurf.betrag),
-          };
+    let error: string | null;
+    if (modus === 'gutschein') {
+      error = await onGutscheinSpeichern({
+        datum: entwurf.datum,
+        betrag: toZahl(entwurf.betrag),
+        verkauftAn: entwurf.person.trim(),
+      });
+    } else if (modus === 'ereignis') {
+      error = await onEreignisSpeichern({
+        datum: entwurf.datum,
+        eventTyp: entwurf.bezeichnung.trim(),
+        notiz: entwurf.notiz.trim(),
+        alpakaId: entwurf.alpakaId,
+        betrag: toZahl(entwurf.betrag),
+      });
+    } else {
+      const buchung: AbrechnungBuchung =
+        entwurf.art === 'einnahme'
+          ? {
+              art: 'einnahme',
+              datum: entwurf.datum,
+              bezeichnung: entwurf.bezeichnung.trim(),
+              person: entwurf.person.trim() || null,
+              anzahl: toZahl(entwurf.anzahl),
+              einzelpreis: toZahl(entwurf.einzelpreis),
+              betrag: Math.round(toZahl(entwurf.anzahl) * toZahl(entwurf.einzelpreis) * 100) / 100,
+              bezahlt: entwurf.bezahlt,
+            }
+          : {
+              art: 'ausgabe',
+              datum: entwurf.datum,
+              bezeichnung: entwurf.bezeichnung.trim(),
+              kategorie: entwurf.kategorie.trim(),
+              betrag: toZahl(entwurf.betrag),
+            };
+      error = await onSpeichern(buchung, id);
+    }
 
-    const error = await onSpeichern(buchung, id);
     senden = false;
     if (error) {
       formFehler = error;
@@ -204,9 +280,29 @@
         .sort((x, y) => x.localeCompare(y, 'de')),
     ];
   });
+
+  /** Bestehende Kunden aus Einnahmen-Zeilen (inkl. Gutschein-Käufern). */
+  const kundenVorschlaege = $derived.by(() => {
+    const kunden = new Set(
+      eintraege
+        .filter((eintrag) => eintrag.art === 'einnahme' && eintrag.person)
+        .map((eintrag) => eintrag.person as string),
+    );
+    return [...kunden].sort((x, y) => x.localeCompare(y, 'de'));
+  });
+
+  /** Ereignistypen aus den verknüpften Ereignis-Zeilen, für die Schnellerfassung. */
+  const ereignisTypVorschlaege = $derived.by(() => {
+    const typen = new Set(
+      eintraege
+        .filter((eintrag) => eintrag.quelle === 'ereignis' && eintrag.kategorie)
+        .map((eintrag) => eintrag.kategorie as string),
+    );
+    return [...typen].sort((x, y) => x.localeCompare(y, 'de'));
+  });
 </script>
 
-{#snippet editorZellen(entwurf: Entwurf, id?: string)}
+{#snippet editorZellen(entwurf: Entwurf, modus: Modus, id?: string)}
   <td class="cell-datum">
     <input
       type="date"
@@ -216,27 +312,72 @@
     />
   </td>
   <td class="cell-buchung">
-    <input
-      type="text"
-      bind:value={entwurf.bezeichnung}
-      placeholder="Bezeichnung"
-      aria-label="Bezeichnung"
-      list={entwurf.art === 'einnahme' ? 'vorschlaege-einnahme' : 'vorschlaege-ausgabe'}
-      onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
-    />
-    {#if entwurf.art === 'einnahme'}
+    {#if modus === 'gutschein'}
+      <span class="fix-bezeichnung">Gutschein</span>
       <input
         type="text"
         class="eingabe-klein"
         bind:value={entwurf.person}
-        placeholder="Käufer (optional)"
-        aria-label="Käufer"
+        placeholder="Verkauft an"
+        aria-label="Verkauft an"
+        list="vorschlaege-person"
         onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
       />
+    {:else if modus === 'ereignis'}
+      <input
+        type="text"
+        bind:value={entwurf.bezeichnung}
+        placeholder="Ereignistyp, z. B. Tierarzt"
+        aria-label="Ereignistyp"
+        list="vorschlaege-ereignistyp"
+        onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
+      />
+      <input
+        type="text"
+        class="eingabe-klein"
+        bind:value={entwurf.notiz}
+        placeholder="Notiz (optional)"
+        aria-label="Notiz"
+        onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
+      />
+    {:else}
+      <input
+        type="text"
+        bind:value={entwurf.bezeichnung}
+        placeholder="Bezeichnung"
+        aria-label="Bezeichnung"
+        list={entwurf.art === 'einnahme' ? 'vorschlaege-einnahme' : 'vorschlaege-ausgabe'}
+        onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
+      />
+      {#if entwurf.art === 'einnahme'}
+        <input
+          type="text"
+          class="eingabe-klein"
+          bind:value={entwurf.person}
+          placeholder="Käufer (optional)"
+          aria-label="Käufer"
+          list="vorschlaege-person"
+          onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
+        />
+      {/if}
     {/if}
   </td>
   <td class="cell-gruppe">
-    {#if entwurf.art === 'einnahme'}
+    {#if modus === 'gutschein'}
+      <span class="leer-zelle" aria-hidden="true">—</span>
+    {:else if modus === 'ereignis'}
+      <select
+        bind:value={entwurf.alpakaId}
+        aria-label="Alpaka"
+        disabled={alpakas === null}
+        onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
+      >
+        <option value="">{alpakas === null ? 'Alpakas laden…' : 'Alpaka wählen'}</option>
+        {#each alpakas ?? [] as alpaka (alpaka.id)}
+          <option value={alpaka.id}>{alpaka.name}</option>
+        {/each}
+      </select>
+    {:else if entwurf.art === 'einnahme'}
       <label class="checkbox klein">
         <input type="checkbox" bind:checked={entwurf.bezahlt} />
         <span>bezahlt</span>
@@ -253,7 +394,16 @@
     {/if}
   </td>
   <td class="cell-ein">
-    {#if entwurf.art === 'einnahme'}
+    {#if modus === 'gutschein'}
+      <input
+        type="text"
+        inputmode="decimal"
+        bind:value={entwurf.betrag}
+        placeholder="0,00"
+        aria-label="Betrag in Euro"
+        onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
+      />
+    {:else if entwurf.art === 'einnahme' && modus === 'buchung'}
       <div class="betrag-editor">
         <div class="stepper">
           <button
@@ -297,7 +447,7 @@
     {/if}
   </td>
   <td class="cell-aus">
-    {#if entwurf.art === 'ausgabe'}
+    {#if entwurf.art === 'ausgabe' && (modus === 'buchung' || modus === 'ereignis')}
       <input
         type="text"
         inputmode="decimal"
@@ -351,13 +501,19 @@
             <button type="button" class="chip" onclick={() => startNeu('ausgabe')}>
               <Plus /> Ausgabe
             </button>
+            <button type="button" class="chip" onclick={startNeuGutschein}>
+              <Plus /> Gutschein
+            </button>
+            <button type="button" class="chip" onclick={startNeuEreignis}>
+              <Plus /> Ereignis
+            </button>
           </div>
         </td>
       </tr>
 
       {#if neuOffen}
         <tr class="edit-zeile">
-          {@render editorZellen(neuerEntwurf)}
+          {@render editorZellen(neuerEntwurf, neuerModus)}
         </tr>
         {#if formFehler}
           <tr class="fehler-zeile">
@@ -369,7 +525,7 @@
       {#each eintraege as eintrag (eintrag.id)}
         {#if bearbeiteId === eintrag.id}
           <tr class="edit-zeile">
-            {@render editorZellen(bearbeitungsEntwurf, eintrag.id)}
+            {@render editorZellen(bearbeitungsEntwurf, 'buchung', eintrag.id)}
           </tr>
           {#if formFehler}
             <tr class="fehler-zeile">
@@ -461,6 +617,16 @@
     <option value={vorschlag}></option>
   {/each}
 </datalist>
+<datalist id="vorschlaege-person">
+  {#each kundenVorschlaege as vorschlag (vorschlag)}
+    <option value={vorschlag}></option>
+  {/each}
+</datalist>
+<datalist id="vorschlaege-ereignistyp">
+  {#each ereignisTypVorschlaege as vorschlag (vorschlag)}
+    <option value={vorschlag}></option>
+  {/each}
+</datalist>
 
 <style>
   .neu-leiste {
@@ -500,6 +666,43 @@
 
   .zahl {
     text-align: right;
+    white-space: nowrap;
+  }
+
+  /* Fixes Layout, damit die Editor-Eingaben nicht über die Spalten hinauslaufen. */
+  .buchungen {
+    table-layout: fixed;
+  }
+
+  .buchungen th:nth-child(1) {
+    width: 13%;
+  }
+
+  .buchungen th:nth-child(2) {
+    width: 24%;
+  }
+
+  .buchungen th:nth-child(3) {
+    width: 17%;
+  }
+
+  .buchungen th:nth-child(4) {
+    width: 21%;
+  }
+
+  .buchungen th:nth-child(5) {
+    width: 16%;
+  }
+
+  .buchungen th:nth-child(6) {
+    width: 9%;
+  }
+
+  .buchungen td {
+    overflow-wrap: break-word;
+  }
+
+  .datum-zelle {
     white-space: nowrap;
   }
 
@@ -625,7 +828,7 @@
   .stepper-knopf {
     background: var(--schurwolle);
     border: none;
-    width: 1.75rem;
+    width: 1.5rem;
     font-size: 1rem;
     font-weight: 700;
     color: var(--taubenblau);
@@ -640,7 +843,7 @@
   }
 
   .edit-zeile .eingabe-stueck {
-    width: 2.5rem;
+    width: 2rem;
     text-align: center;
     border: none !important;
     border-radius: 0 !important;
@@ -662,6 +865,17 @@
 
   .leer-zelle {
     color: rgba(0, 32, 73, 0.4);
+  }
+
+  .fix-bezeichnung {
+    display: block;
+    padding: 0.4rem 0;
+    font-weight: 600;
+    color: var(--taubenblau);
+  }
+
+  .edit-zeile select:disabled {
+    background: var(--schurwolle);
   }
 
   .fehler-zeile td {

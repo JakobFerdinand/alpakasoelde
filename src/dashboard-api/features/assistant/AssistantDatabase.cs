@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Microsoft.Data.Sqlite;
 using DashboardApi.Features.Alpakas;
+using DashboardApi.Features.Abrechnung;
 using DashboardApi.Features.Gutscheine;
 using DashboardApi.Features.Messages;
 using DashboardApi.Features.PageViews;
@@ -21,7 +22,8 @@ public sealed class AssistantDatabase(
 	GetMessages.IReadStore messages,
 	IGutscheinStore gutscheine,
 	GetAlpakas.IAlpakaReadStore alpakas,
-	EventsFeature.IEventStore events)
+	EventsFeature.IEventStore events,
+	GetAbrechnung.Handler abrechnung)
 {
 	public const int MaxSqlLength = 2000;
 
@@ -142,7 +144,7 @@ public sealed class AssistantDatabase(
 	private async Task LoadAsync(SqliteConnection connection, CancellationToken cancellationToken)
 	{
 		// The only per-request part: binding the static table shapes to this request's stores.
-		AssistantSources sources = new(pageViews, messages, gutscheine, alpakas, events);
+		AssistantSources sources = new(pageViews, messages, gutscheine, alpakas, events, abrechnung);
 
 		using SqliteTransaction transaction = connection.BeginTransaction();
 

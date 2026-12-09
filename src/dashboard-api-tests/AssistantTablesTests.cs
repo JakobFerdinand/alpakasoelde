@@ -31,6 +31,7 @@ public sealed class AssistantTablesTests
 	[InlineData("gutscheine")]
 	[InlineData("alpakas")]
 	[InlineData("ereignisse")]
+	[InlineData("abrechnung")]
 	public async Task Selecting_a_table_returns_exactly_the_columns_its_schema_text_promises(string table)
 	{
 		AssistantFixture fixture = new();
@@ -62,6 +63,10 @@ public sealed class AssistantTablesTests
 				fixture.Alpakas.Add(AssistantFixture.Alpaka("alpaka-1", "Richard"));
 				fixture.Events.Add(AssistantFixture.Event(
 					"alpaka-1", "e-1", "Scheren", new DateTimeOffset(2026, 5, 10, 0, 0, 0, TimeSpan.Zero), cost: 30));
+				break;
+			case "abrechnung":
+				fixture.Buchungen.Add(InMemoryAbrechnungStore.Buchung(
+					"b-1", "ausgabe", new DateTimeOffset(2026, 2, 14, 0, 0, 0, TimeSpan.Zero), 120));
 				break;
 		}
 	}
@@ -98,6 +103,9 @@ public sealed class AssistantTablesTests
 		  id, name, geburtsdatum
 		ereignisse — ein Ereignis eines Alpakas (ein gemeinsames Ereignis mehrerer Alpakas ergibt mehrere Zeilen)
 		  ereignis_id, alpaka_id, alpaka_name, typ, datum, monat, kommentar, kosten (oder NULL)
+		abrechnung — ein Einnahmen- oder Ausgabenposten der Farm, ohne Käufer
+		  id, quelle ('buchung', 'gutschein' oder 'ereignis'), art ('einnahme' oder 'ausgabe'), datum, monat ('JJJJ-MM'),
+		  bezeichnung, kategorie (bei Ausgaben, sonst NULL), anzahl, einzelpreis, betrag, bezahlt (1 = bezahlt)
 		""";
 
 	private const string OldDescriptionProse = """

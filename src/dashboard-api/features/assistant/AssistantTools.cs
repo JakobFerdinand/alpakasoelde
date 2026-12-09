@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Text.Json;
 using DashboardApi.Features.Alpakas;
+using DashboardApi.Features.Abrechnung;
 using DashboardApi.Features.Gutscheine;
 using DashboardApi.Features.Messages;
 using DashboardApi.Features.PageViews;
@@ -20,6 +21,7 @@ public sealed class AssistantTools(
 	GetMessageStats.Handler messageStats,
 	GetOldMessageCount.Handler oldMessageCount,
 	GetGutscheine.Handler gutscheine,
+	GetAbrechnung.Handler abrechnung,
 	GetAlpakas.Handler alpakas,
 	GetAlpakaById.Handler alpakaById,
 	EventsFeature.GetHandler events,
@@ -68,6 +70,7 @@ public sealed class AssistantTools(
 		AIFunctionFactory.Create(NachrichtenStatistikAsync, name: "nachrichten_statistik"),
 		AIFunctionFactory.Create(AlteNachrichtenAsync, name: "alte_nachrichten"),
 		AIFunctionFactory.Create(GutscheineAsync, name: "gutscheine"),
+		AIFunctionFactory.Create(AbrechnungAsync, name: "abrechnung"),
 		AIFunctionFactory.Create(AlpakasAsync, name: "alpakas"),
 		AIFunctionFactory.Create(AlpakaDetailAsync, name: "alpaka_detail"),
 		AIFunctionFactory.Create(EreignisseAsync, name: "ereignisse"),
@@ -233,6 +236,27 @@ public sealed class AssistantTools(
 			.ConfigureAwait(false);
 
 		return AssistantTables.Gutscheine.Liste(all, nurOffen);
+	}
+
+	[Description("""
+		Liefert die Ein-/Ausgaben der Farm für ein Jahr: jede Position mit Quelle ('buchung' = eigene Erfassung,
+		'gutschein' = verkaufter Gutschein, 'ereignis' = Alpaka-Ereignis mit Kosten), Art, Datum, Bezeichnung,
+		Kategorie, Anzahl, Einzelpreis, Betrag und Bezahlt-Status, dazu die Summen. Nutze dieses Werkzeug für
+		Fragen nach Einnahmen, Ausgaben, Gewinn und Posten der Abrechnung. Der Käufer wird aus Datenschutzgründen
+		nicht zurückgegeben.
+		""")]
+	public async Task<AbrechnungsListe> AbrechnungAsync(
+		[Description("Das Abrechnungsjahr, z. B. 2026.")] int jahr,
+		CancellationToken cancellationToken = default)
+	{
+		int year = Math.Clamp(jahr, 2000, 2100);
+		Record("abrechnung", new { jahr = year });
+
+		IReadOnlyList<EintragResult> all = await abrechnung
+			.HandleAsync(new GetAbrechnung.Query(year), cancellationToken)
+			.ConfigureAwait(false);
+
+		return AssistantTables.Abrechnung.Liste(all, year);
 	}
 
 	[Description("""
@@ -457,6 +481,26 @@ public sealed class AssistantTools(
 		int OffeneAnzahl,
 		double OffenerBetrag,
 		IReadOnlyList<GutscheinInfo> Gutscheine,
+		string? Hinweis);
+
+	public sealed record AbrechnungsPosition(
+		string Quelle,
+		string Art,
+		string Datum,
+		string Bezeichnung,
+		string? Kategorie,
+		double Anzahl,
+		double Einzelpreis,
+		double Betrag,
+		bool Bezahlt);
+
+	public sealed record AbrechnungsListe(
+		int Jahr,
+		int Anzahl,
+		double Einnahmen,
+		double Ausgaben,
+		double Saldo,
+		IReadOnlyList<AbrechnungsPosition> Positionen,
 		string? Hinweis);
 
 	public sealed record AlpakaInfo(string Id, string Name, string Geburtsdatum);

@@ -51,6 +51,24 @@ public sealed class AssistantToolsTests
 	}
 
 	[Fact]
+	public async Task Abrechnung_sums_the_year_but_never_hands_the_buyer_name_to_the_model()
+	{
+		AssistantFixture fixture = new();
+		fixture.Buchungen.Add(InMemoryAbrechnungStore.Buchung("b1", "einnahme", new DateTimeOffset(Now.Year, 4, 5, 0, 0, 0, TimeSpan.Zero), 30));
+		fixture.Events.Add(AssistantFixture.Event("alpaka-1", "e-1", "Tierarzt", new DateTimeOffset(Now.Year, 7, 22, 0, 0, 0, TimeSpan.Zero), cost: 16));
+
+		AssistantTools.AbrechnungsListe result = await fixture.BuildTools().AbrechnungAsync(Now.Year, Ct);
+
+		Assert.Equal(30, result.Einnahmen);
+		Assert.Equal(16, result.Ausgaben);
+		Assert.Equal(14, result.Saldo);
+
+		// Own entries carry buyer names; like Gutscheine they must not reach the payload.
+		string json = JsonSerializer.Serialize(result);
+		Assert.DoesNotContain("Person", json, StringComparison.Ordinal);
+	}
+
+	[Fact]
 	public async Task Alpakas_never_hand_a_signed_url_to_the_model()
 	{
 		AssistantFixture fixture = new();
@@ -252,6 +270,7 @@ public sealed class AssistantToolsTests
 				"nachrichten_statistik",
 				"alte_nachrichten",
 				"gutscheine",
+				"abrechnung",
 				"alpakas",
 				"alpaka_detail",
 				"ereignisse",

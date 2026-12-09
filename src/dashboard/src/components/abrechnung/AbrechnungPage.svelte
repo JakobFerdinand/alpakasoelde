@@ -6,6 +6,7 @@
   // Gutscheine (Einnahmen) und Alpaka-Ereignisse mit Kosten (Ausgaben).
   import { onMount } from 'svelte';
   import { apiRequest, RequestGate } from '../../utils/api';
+  import { normalizeGutschein, type GutscheinRaw } from '../../utils/gutschein';
   import {
     normalizeAbrechnungEintrag,
     normalizeAbrechnungEintraege,
@@ -33,8 +34,10 @@
   };
 
   let jahr = $state(new Date().getFullYear());
+  let jahre = $state<number[] | null>(null);
   let tab = $state(startTab());
   let eintraege = $state<AbrechnungEintrag[] | null>(null);
+  let alpakas = $state<{ id: string; name: string }[] | null>(null);
   let fehler = $state('');
   let status = $state('');
   let statusIstFehler = $state(false);
@@ -103,6 +106,7 @@
       );
     } else {
       eintraege = sortieren([...(eintraege ?? []), gespeichert]);
+      jahreLaden();
     }
     statusAnzeigen(
       id
@@ -127,7 +131,141 @@
     return null;
   }
 
-  onMount(laden);
+  onMount(() => {
+    laden();
+    jahreLaden();
+    alpakasLaden();
+  });
+
+  /**
+   * Die Jahre, die in den drei Quellen wirklich Daten haben; die Auswahl im
+   * Kopf zeigt nur diese. Enthält die Liste das aktuell gewählte Jahr nicht
+   * (z. B. beim ersten Aufruf ohne Daten), springt die Auswahl aufs neueste.
+   */
+  async function jahreLaden() {
+    const outcome = await apiRequest<number[]>('/api/abrechnung/jahre', {
+      fallback: 'Die Jahre konnten nicht geladen werden.',
+    });
+    if (outcome.ok && Array.isArray(outcome.data)) {
+      const optionen = outcome.data.filter((option) => typeof option === 'number');
+      if (optionen.length > 0) {
+        jahre = optionen;
+        if (!jahre.includes(jahr)) jahr = jahre[0];
+      }
+    }
+  }
+
+  /** Stammdaten für die Ereignis-Schnellerfassung; scheitert sie, bleibt die Auswahl einfach leer. */
+  async function alpakasLaden() {
+    const outcome = await apiRequest<unknown[]>('/api/alpakas', {
+      fallback: 'Alpakas konnten nicht geladen werden.',
+    });
+    if (outcome.ok && Array.isArray(outcome.data)) {
+      alpakas = outcome.data
+        .map((alpaka) => alpaka as { Id?: string; Name?: string })
+        .filter((alpaka) => typeof alpaka.Id === 'string' && typeof alpaka.Name === 'string')
+        .map((alpaka) => ({ id: alpaka.Id as string, name: alpaka.Name as string }))
+        .sort((x, y) => x.name.localeCompare(y.name, 'de'));
+    }
+  }
+
+  /**
+   * Erfasst einen neuen Gutschein direkt aus dem Kassenbuch über die
+   * bestehende Gutscheine-API und hängt die verknüpfte Zeile an.
+   */
+  async function gutscheinSpeichern(gutschein: {
+    datum: string;
+    betrag: number;
+    verkauftAn: string;
+  }): Promise<string | null> {
+    const outcome = await apiRequest<unknown>('/api/gutscheine', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        kaufdatum: gutschein.datum,
+        betrag: gutschein.betrag,
+        eingeloestAm: null,
+        verkauftAn: gutschein.verkauftAn,
+      }),
+      fallback: 'Der Gutschein konnte nicht gespeichert werden.',
+    });
+    if (!outcome.ok) {
+      if (outcome.kind === 'aborted') return 'Die Anfrage wurde abgebrochen.';
+      console.error(outcome.message);
+      return outcome.message;
+    }
+
+    const nummer = normalizeGutschein(outcome.data as GutscheinRaw).gutscheinnummer;
+    const zeile: AbrechnungEintrag = {
+      id: `g:${nummer}`,
+      quelle: 'gutschein',
+      art: 'einnahme',
+      datum: gutschein.datum,
+      bezeichnung: 'Gutschein',
+      kategorie: null,
+      person: gutschein.verkauftAn,
+      anzahl: 1,
+      einzelpreis: gutschein.betrag,
+      betrag: gutschein.betrag,
+      bezahlt: true,
+    };
+    eintraege = sortieren([...(eintraege ?? []), zeile]);
+    jahreLaden();
+    statusAnzeigen(`Gutschein ${nummer} wurde gespeichert.`);
+    return null;
+  }
+
+  /**
+   * Erfasst ein Alpaka-Ereignis mit Kosten direkt aus dem Kassenbuch über die
+   * bestehende Events-API und hängt die verknüpfte Zeile an.
+   */
+  async function ereignisSpeichern(ereignis: {
+    datum: string;
+    eventTyp: string;
+    notiz: string;
+    alpakaId: string;
+    betrag: number;
+  }): Promise<string | null> {
+    const outcome = await apiRequest<unknown>('/api/events', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        eventType: ereignis.eventTyp,
+        alpakaIds: [ereignis.alpakaId],
+        eventDate: ereignis.datum,
+        cost: ereignis.betrag,
+        comment: ereignis.notiz.trim() || null,
+      }),
+      fallback: 'Das Ereignis konnte nicht gespeichert werden.',
+    });
+    if (!outcome.ok) {
+      if (outcome.kind === 'aborted') return 'Die Anfrage wurde abgebrochen.';
+      console.error(outcome.message);
+      return outcome.message;
+    }
+
+    const sharedId =
+      (outcome.data as { Id?: string; id?: string } | null)?.Id ??
+      (outcome.data as { id?: string } | null)?.id ??
+      '';
+    const zeile: AbrechnungEintrag = {
+      id: `e:${sharedId}`,
+      quelle: 'ereignis',
+      art: 'ausgabe',
+      datum: ereignis.datum,
+      bezeichnung: ereignis.notiz.trim() || ereignis.eventTyp,
+      kategorie: ereignis.eventTyp,
+      person: null,
+      anzahl: 1,
+      einzelpreis: ereignis.betrag,
+      betrag: ereignis.betrag,
+      bezahlt: true,
+    };
+    eintraege = sortieren([...(eintraege ?? []), zeile]);
+    jahreLaden();
+    statusAnzeigen(`Ereignis "${zeile.bezeichnung}" wurde gespeichert.`);
+    return null;
+  }
 </script>
 
 <section class="section">
@@ -136,7 +274,7 @@
       <h2>Abrechnung {jahr}</h2>
       <div class="steuerung">
         <select class="jahr-select" bind:value={jahr} onchange={laden} aria-label="Jahr wählen">
-          {#each [jahr - 2, jahr - 1, jahr, jahr + 1] as option (option)}
+          {#each jahre ?? [jahr] as option (option)}
             <option value={option}>{option}</option>
           {/each}
         </select>
@@ -172,8 +310,11 @@
         <Kassenbuch
           {jahr}
           {eintraege}
+          {alpakas}
           onSpeichern={buchungSpeichern}
           onLoeschen={buchungLoeschen}
+          onGutscheinSpeichern={gutscheinSpeichern}
+          onEreignisSpeichern={ereignisSpeichern}
         />
       {:else}
         <Monatsraster {jahr} {eintraege} />

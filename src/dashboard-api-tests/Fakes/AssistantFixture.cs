@@ -1,3 +1,4 @@
+using DashboardApi.Features.Abrechnung;
 using DashboardApi.Features.Alpakas;
 using DashboardApi.Features.Assistant;
 using DashboardApi.Features.Gutscheine;
@@ -28,6 +29,8 @@ internal sealed class AssistantFixture
 
 	public List<EventEntity> Events { get; } = [];
 
+	public List<AbrechnungEntity> Buchungen { get; } = [];
+
 	public Dictionary<string, string> AlpakaNames { get; } = [];
 
 	public RecordingImageUrlSigner Signer { get; } = new();
@@ -39,6 +42,7 @@ internal sealed class AssistantFixture
 		InMemoryGutscheinStore gutscheine = new([.. Gutscheine]);
 		AlpakaStore alpakas = new(Alpakas);
 		EventStore events = new(Events);
+		InMemoryAbrechnungStore abrechnung = new([.. Buchungen]);
 
 		return new AssistantTools(
 			new GetPageViewStats.Handler(pageViews),
@@ -46,10 +50,11 @@ internal sealed class AssistantFixture
 			new GetMessageStats.Handler(messages),
 			new GetOldMessageCount.Handler(messages),
 			new GetGutscheine.Handler(gutscheine),
+			new GetAbrechnung.Handler(abrechnung, gutscheine, events),
 			new GetAlpakas.Handler(alpakas, Signer),
 			new GetAlpakaById.Handler(alpakas, Signer, events),
 			new EventsFeature.GetHandler(events, new AlpakaLookup(AlpakaNames)),
-			new AssistantDatabase(pageViews, messages, gutscheine, alpakas, events));
+			new AssistantDatabase(pageViews, messages, gutscheine, alpakas, events, new GetAbrechnung.Handler(abrechnung, gutscheine, events)));
 	}
 
 	/// <summary>Mirrors the registration in <c>Program.cs</c>, including the iteration cap and its guard.</summary>

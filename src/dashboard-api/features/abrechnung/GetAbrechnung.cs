@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using DashboardApi.Features.Events;
 using DashboardApi.Features.Gutscheine;
@@ -49,24 +50,45 @@ public sealed class GetAbrechnung
 		/// </summary>
 		public async Task<IReadOnlyList<EintragResult>> HandleAsync(Query query, CancellationToken cancellationToken)
 		{
-			DateTimeOffset start = new(query.Jahr, 1, 1, 0, 0, 0, TimeSpan.Zero);
-			DateTimeOffset ende = start.AddYears(1);
+			// Die Datumsspalte ist immer 'yyyy-MM-dd', deshalb genügt der Stringvergleich.
+			string start = $"{query.Jahr:D4}-01-01";
+			string ende = $"{query.Jahr + 1:D4}-01-01";
 
+			return (await HandleAlleAsync(cancellationToken).ConfigureAwait(false))
+				.Where(eintrag => string.CompareOrdinal(eintrag.Datum, start) >= 0 && string.CompareOrdinal(eintrag.Datum, ende) < 0)
+				.ToList();
+		}
+
+		/// <summary>Alle Jahre, die in den drei Quellen Positionen haben, neueste zuerst.</summary>
+		internal async Task<IReadOnlyList<int>> HandleJahreAsync(CancellationToken cancellationToken) =>
+			[
+				.. (await HandleAlleAsync(cancellationToken).ConfigureAwait(false))
+					.Select(eintrag => eintrag.Datum.Length >= 4
+						? int.Parse(eintrag.Datum.AsSpan(0, 4), CultureInfo.InvariantCulture)
+						: 0)
+					.Where(jahr => jahr > 0)
+					.Distinct()
+					.OrderByDescending(jahr => jahr),
+			];
+
+		/// <summary>
+		/// Alle Positionen aller Jahre, gemischt aus den drei Quellen; die Jahresansicht filtert davon.
+		/// Der Assistent liest über diese Methode, damit die Mischlogik nur hier existiert.
+		/// </summary>
+		internal async Task<IReadOnlyList<EintragResult>> HandleAlleAsync(CancellationToken cancellationToken)		{
 			List<EintragResult> eintraege = [];
 
 			eintraege.AddRange(
 				(await _store.GetAllAsync(cancellationToken).ConfigureAwait(false))
-				.Where(entity => entity.Datum >= start && entity.Datum < ende)
 				.Select(AbrechnungProjektion.VonBuchung));
 
 			eintraege.AddRange(
 				(await _gutscheinStore.GetAllAsync(cancellationToken).ConfigureAwait(false))
-				.Where(gutschein => GutscheinDates.ToDay(gutschein.Kaufdatum) >= start && GutscheinDates.ToDay(gutschein.Kaufdatum) < ende)
 				.Select(gutschein => AbrechnungProjektion.VonGutschein(gutschein.Gutscheinnummer, GutscheinDates.ToDay(gutschein.Kaufdatum), gutschein.Betrag, gutschein.VerkauftAn)));
 
 			eintraege.AddRange(
 				(await _eventStore.GetAllAsync(cancellationToken).ConfigureAwait(false))
-				.Where(ereignis => ereignis.Cost is > 0 && ereignis.EventDate >= start && ereignis.EventDate < ende)
+				.Where(ereignis => ereignis.Cost is > 0)
 				.GroupBy(ereignis => ereignis.SharedEventId)
 				.Select(gruppe => gruppe.First())
 				.Select(ereignis => AbrechnungProjektion.VonEreignis(ereignis.SharedEventId, ereignis.EventType, ereignis.Comment, GutscheinDates.ToDay(ereignis.EventDate), ereignis.Cost!.Value)));

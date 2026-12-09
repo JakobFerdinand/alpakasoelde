@@ -140,6 +140,10 @@ GET {{devbase}}/api/abrechnung?jahr=2025
 
 ###
 
+GET {{devbase}}/api/abrechnung/jahre
+
+###
+
 POST {{devbase}}/api/abrechnung
 Content-Type: application/json
 

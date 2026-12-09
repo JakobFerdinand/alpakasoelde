@@ -138,6 +138,20 @@ public sealed class AbrechnungHandlerTests
 	}
 
 	[Fact]
+	public async Task Die_Jahre_sammeln_sich_aus_allen_drei_Quellen_neueste_zuerst()
+	{
+		InMemoryAbrechnungStore store = new(
+			InMemoryAbrechnungStore.Buchung("b1", "einnahme", new DateTimeOffset(2026, 4, 2, 0, 0, 0, TimeSpan.Zero), 15));
+		InMemoryGutscheinStore gutscheine = new(InMemoryGutscheinStore.Gutschein("202401", new DateTimeOffset(2024, 12, 7, 0, 0, 0, TimeSpan.Zero)));
+		InMemoryEventStore ereignisse = new(InMemoryEventStore.Ereignis("s1", "Tierarzt", new DateTimeOffset(2025, 7, 22, 0, 0, 0, TimeSpan.Zero), 16));
+		GetAbrechnung.Handler handler = GetHandler(store, gutscheine, ereignisse);
+
+		IReadOnlyList<int> jahre = await handler.HandleJahreAsync(TestContext.Current.CancellationToken);
+
+		Assert.Equal([2026, 2025, 2024], jahre);
+	}
+
+	[Fact]
 	public async Task Die_Abrechnung_vermischt_Buchungen_Gutscheine_und_Ereignisse_des_Jahres()
 	{
 		InMemoryAbrechnungStore store = new(
