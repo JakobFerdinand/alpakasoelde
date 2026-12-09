@@ -1,0 +1,157 @@
+/**
+ * Abrechnung type definitions and normalization utilities.
+ *
+ * The API merges three sources into one list: own book entries ("buchung",
+ * editable), sold vouchers ("gutschein", read-only) and alpaka events with
+ * costs ("ereignis", read-only).
+ */
+
+export interface AbrechnungEintrag {
+  id: string;
+  quelle: 'buchung' | 'gutschein' | 'ereignis';
+  art: 'einnahme' | 'ausgabe';
+  datum: string;
+  bezeichnung: string;
+  kategorie: string | null;
+  person: string | null;
+  anzahl: number;
+  einzelpreis: number;
+  betrag: number;
+  zahlart: 'Bar' | 'Online' | null;
+  bezahlt: boolean;
+}
+
+export interface AbrechnungEintragRaw {
+  id?: string;
+  Id?: string;
+  quelle?: string;
+  Quelle?: string;
+  art?: string;
+  Art?: string;
+  datum?: string;
+  Datum?: string;
+  bezeichnung?: string;
+  Bezeichnung?: string;
+  kategorie?: string | null;
+  Kategorie?: string | null;
+  person?: string | null;
+  Person?: string | null;
+  anzahl?: number;
+  Anzahl?: number;
+  einzelpreis?: number;
+  Einzelpreis?: number;
+  betrag?: number;
+  Betrag?: number;
+  zahlart?: string | null;
+  Zahlart?: string | null;
+  bezahlt?: boolean;
+  Bezahlt?: boolean;
+}
+
+/**
+ * Normalizes an abrechnung entry to handle both camelCase and PascalCase field names.
+ */
+export const normalizeAbrechnungEintrag = (
+  eintrag: AbrechnungEintragRaw | null | undefined,
+): AbrechnungEintrag => ({
+  id: eintrag?.id ?? eintrag?.Id ?? '',
+  quelle: (eintrag?.quelle ?? eintrag?.Quelle ?? 'buchung') as AbrechnungEintrag['quelle'],
+  art: (eintrag?.art ?? eintrag?.Art ?? 'einnahme') as AbrechnungEintrag['art'],
+  datum: eintrag?.datum ?? eintrag?.Datum ?? '',
+  bezeichnung: eintrag?.bezeichnung ?? eintrag?.Bezeichnung ?? '',
+  kategorie: eintrag?.kategorie ?? eintrag?.Kategorie ?? null,
+  person: eintrag?.person ?? eintrag?.Person ?? null,
+  anzahl: eintrag?.anzahl ?? eintrag?.Anzahl ?? 1,
+  einzelpreis: eintrag?.einzelpreis ?? eintrag?.Einzelpreis ?? 0,
+  betrag: eintrag?.betrag ?? eintrag?.Betrag ?? 0,
+  zahlart: ((eintrag?.zahlart ?? eintrag?.Zahlart ?? null) as 'Bar' | 'Online') || null,
+  bezahlt: eintrag?.bezahlt ?? eintrag?.Bezahlt ?? true,
+});
+
+/**
+ * Normalizes an array of abrechnung entries.
+ */
+export const normalizeAbrechnungEintraege = (
+  eintraege: AbrechnungEintragRaw[] | null | undefined,
+): AbrechnungEintrag[] => {
+  if (!Array.isArray(eintraege)) return [];
+  return eintraege.map(normalizeAbrechnungEintrag);
+};
+
+export interface AbrechnungBuchung {
+  art: 'einnahme' | 'ausgabe';
+  datum: string;
+  bezeichnung: string;
+  kategorie?: string | null;
+  person?: string | null;
+  anzahl?: number | null;
+  einzelpreis?: number | null;
+  betrag?: number | null;
+  zahlart?: 'Bar' | 'Online' | null;
+  bezahlt?: boolean | null;
+}
+
+export const einnahmenSumme = (eintraege: AbrechnungEintrag[]): number =>
+  eintraege
+    .filter((eintrag) => eintrag.art === 'einnahme')
+    .reduce((summe, eintrag) => summe + eintrag.betrag, 0);
+
+export const ausgabenSumme = (eintraege: AbrechnungEintrag[]): number =>
+  eintraege
+    .filter((eintrag) => eintrag.art === 'ausgabe')
+    .reduce((summe, eintrag) => summe + eintrag.betrag, 0);
+
+export const offeneSumme = (eintraege: AbrechnungEintrag[]): number =>
+  eintraege
+    .filter((eintrag) => eintrag.art === 'einnahme' && !eintrag.bezahlt)
+    .reduce((summe, eintrag) => summe + eintrag.betrag, 0);
+
+export interface Summierung {
+  schluessel: string;
+  betrag: number;
+}
+
+/** Einnahmen grouped by product (own entries by description, vouchers together). */
+export const nachProdukt = (eintraege: AbrechnungEintrag[]): Summierung[] => {
+  const map = new Map<string, number>();
+  for (const eintrag of eintraege) {
+    if (eintrag.art !== 'einnahme') continue;
+    const produkt = eintrag.quelle === 'gutschein' ? 'Gutschein' : eintrag.bezeichnung;
+    map.set(produkt, (map.get(produkt) ?? 0) + eintrag.betrag);
+  }
+  return [...map.entries()]
+    .map(([schluessel, betrag]) => ({ schluessel, betrag }))
+    .sort((x, y) => y.betrag - x.betrag);
+};
+
+/** Ausgaben grouped by category (own entries by category, events by event type). */
+export const nachKategorie = (eintraege: AbrechnungEintrag[]): Summierung[] => {
+  const map = new Map<string, number>();
+  for (const eintrag of eintraege) {
+    if (eintrag.art !== 'ausgabe') continue;
+    const kategorie = eintrag.kategorie || 'Sonstiges';
+    map.set(kategorie, (map.get(kategorie) ?? 0) + eintrag.betrag);
+  }
+  return [...map.entries()]
+    .map(([schluessel, betrag]) => ({ schluessel, betrag }))
+    .sort((x, y) => y.betrag - x.betrag);
+};
+
+export interface MonatsSummen {
+  einnahmen: number;
+  ausgaben: number;
+}
+
+export const monatsSummen = (eintraege: AbrechnungEintrag[]): MonatsSummen[] => {
+  const monate = Array.from({ length: 12 }, () => ({ einnahmen: 0, ausgaben: 0 }));
+  for (const eintrag of eintraege) {
+    const monat = Number(eintrag.datum.slice(5, 7)) - 1;
+    if (monat < 0 || monat > 11) continue;
+    if (eintrag.art === 'einnahme') {
+      monate[monat].einnahmen += eintrag.betrag;
+    } else {
+      monate[monat].ausgaben += eintrag.betrag;
+    }
+  }
+  return monate;
+};

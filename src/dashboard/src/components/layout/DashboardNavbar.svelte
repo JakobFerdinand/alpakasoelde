@@ -31,6 +31,7 @@
         { href: '/', label: 'Übersicht' },
         { href: '/alpakas', label: 'Alpakas' },
         { href: '/gutscheine', label: 'Gutscheine' },
+        { href: '/abrechnung', label: 'Abrechnung' },
         { href: '/assistent', label: 'Assistent' },
       ],
     },
