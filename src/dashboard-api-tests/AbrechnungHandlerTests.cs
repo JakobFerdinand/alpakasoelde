@@ -28,7 +28,7 @@ public sealed class AbrechnungHandlerTests
 		AddAbrechnungEintrag.Handler handler = AddHandler(store);
 
 		var (result, error) = await handler.HandleAsync(
-			new BuchungsCommand("einnahme", "2025-04-05", "Schuheinlagen", null, "Claudia", 3, 15, null, "Bar", null),
+			new BuchungsCommand("einnahme", "2025-04-05", "Schuheinlagen", null, "Claudia", 3, 15, null, null),
 			TestContext.Current.CancellationToken);
 
 		Assert.Null(error);
@@ -51,7 +51,7 @@ public sealed class AbrechnungHandlerTests
 		AddAbrechnungEintrag.Handler handler = AddHandler(store);
 
 		var (result, error) = await handler.HandleAsync(
-			new BuchungsCommand("ausgabe", "2025-02-14", "Heufutter", "Heu & Futter", null, 99, 99, 120, null, null),
+			new BuchungsCommand("ausgabe", "2025-02-14", "Heufutter", "Heu & Futter", null, 99, 99, 120, null),
 			TestContext.Current.CancellationToken);
 
 		Assert.Null(error);
@@ -68,7 +68,7 @@ public sealed class AbrechnungHandlerTests
 		AddAbrechnungEintrag.Handler handler = AddHandler(store);
 
 		var (_, error) = await handler.HandleAsync(
-			new BuchungsCommand("ausgabe", "2025-02-14", "Heufutter", "  ", null, null, null, 120, null, null),
+			new BuchungsCommand("ausgabe", "2025-02-14", "Heufutter", "  ", null, null, null, 120, null),
 			TestContext.Current.CancellationToken);
 
 		Assert.Equal("Die Kategorie darf nicht leer sein.", error);
@@ -84,24 +84,10 @@ public sealed class AbrechnungHandlerTests
 		AddAbrechnungEintrag.Handler handler = AddHandler(store);
 
 		var (_, error) = await handler.HandleAsync(
-			new BuchungsCommand(art, "2025-04-05", "Schuheinlagen", null, null, 1, 15, null, null, null),
+			new BuchungsCommand(art, "2025-04-05", "Schuheinlagen", null, null, 1, 15, null, null),
 			TestContext.Current.CancellationToken);
 
 		Assert.Equal("Die Buchungsart muss 'einnahme' oder 'ausgabe' sein.", error);
-		Assert.Empty(store.Entities);
-	}
-
-	[Fact]
-	public async Task Eine_unbekannte_Zahlungsart_wird_abgelehnt()
-	{
-		InMemoryAbrechnungStore store = new();
-		AddAbrechnungEintrag.Handler handler = AddHandler(store);
-
-		var (_, error) = await handler.HandleAsync(
-			new BuchungsCommand("einnahme", "2025-04-05", "Schuheinlagen", null, null, 1, 15, null, "PayPal", null),
-			TestContext.Current.CancellationToken);
-
-		Assert.Equal("Die Zahlungsart muss 'Bar' oder 'Online' sein.", error);
 		Assert.Empty(store.Entities);
 	}
 
@@ -114,7 +100,7 @@ public sealed class AbrechnungHandlerTests
 
 		var (result, error) = await handler.HandleAsync(
 			new UpdateAbrechnungEintrag.Command("b1"),
-			new BuchungsCommand("einnahme", "2025-04-06", "Schuheinlagen", null, "Claudia", 2, 15, null, "Online", false),
+			new BuchungsCommand("einnahme", "2025-04-06", "Schuheinlagen", null, "Claudia", 2, 15, null, false),
 			TestContext.Current.CancellationToken);
 
 		Assert.Null(error);
@@ -123,7 +109,7 @@ public sealed class AbrechnungHandlerTests
 		Assert.Equal(30, result.Betrag);
 		Assert.False(result.Bezahlt);
 		Assert.Equal(1, store.UpdateCount);
-		Assert.Equal("Online", Assert.Single(store.Entities).Zahlart);
+		Assert.False(Assert.Single(store.Entities).Bezahlt);
 	}
 
 	[Fact]
@@ -134,7 +120,7 @@ public sealed class AbrechnungHandlerTests
 
 		var (_, error) = await handler.HandleAsync(
 			new UpdateAbrechnungEintrag.Command("fehlt"),
-			new BuchungsCommand("ausgabe", "2025-02-14", "Heufutter", "Heu & Futter", null, null, null, 120, null, null),
+			new BuchungsCommand("ausgabe", "2025-02-14", "Heufutter", "Heu & Futter", null, null, null, 120, null),
 			TestContext.Current.CancellationToken);
 
 		Assert.Equal(UpdateAbrechnungEintrag.Handler.NichtGefunden, error);
