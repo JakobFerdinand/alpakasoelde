@@ -240,4 +240,26 @@
     color: var(--schurwolle);
     font-weight: 700;
   }
+
+  @media (max-width: 720px) {
+    .kopf h2 {
+      font-size: 1.5rem;
+    }
+
+    .steuerung {
+      flex-direction: column;
+      align-items: stretch;
+      width: 100%;
+    }
+
+    .jahr-select,
+    .tabs button {
+      padding: 0.45rem 0.6rem;
+      font-size: 0.9rem;
+    }
+
+    .tabs {
+      justify-content: space-between;
+    }
+  }
 </style>

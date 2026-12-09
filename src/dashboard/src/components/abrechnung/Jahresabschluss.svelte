@@ -197,6 +197,10 @@
   }
 
   @media (max-width: 720px) {
+    .saldo-leiste {
+      grid-template-columns: 1fr;
+    }
+
     .spalten {
       grid-template-columns: 1fr;
     }

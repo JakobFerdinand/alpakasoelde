@@ -298,8 +298,8 @@
           {@render entwurfZeile(bearbeitungsEntwurf, eintrag.id)}
         {:else}
           <tr class:offen-zeile={eintrag.art === 'einnahme' && !eintrag.bezahlt}>
-            <td>{formatDate(eintrag.datum)}</td>
-            <td>
+            <td class="datum-zelle">{formatDate(eintrag.datum)}</td>
+            <td class="buchung-zelle">
               {eintrag.bezeichnung}{eintrag.anzahl > 1 ? ` ×${eintrag.anzahl}` : ''}
               {#if eintrag.person}
                 · {eintrag.person}
@@ -308,19 +308,19 @@
                 <span class="badge offen-badge">offen</span>
               {/if}
             </td>
-            <td>
+            <td class="gruppe-zelle">
               {eintrag.kategorie ?? eintrag.zahlart ?? '—'}
               {#if eintrag.quelle !== 'buchung'}
                 <span class="badge">{quelleLabel(eintrag.quelle)}</span>
               {/if}
             </td>
-            <td class="zahl ein">
+            <td class="zahl ein" class:leer={eintrag.art !== 'einnahme'}>
               {eintrag.art === 'einnahme' ? formatCurrency(eintrag.betrag) : ''}
             </td>
-            <td class="zahl aus">
+            <td class="zahl aus" class:leer={eintrag.art !== 'ausgabe'}>
               {eintrag.art === 'ausgabe' ? formatCurrency(eintrag.betrag) : ''}
             </td>
-            <td class="aktionen">
+            <td class="aktionen" class:leer={eintrag.quelle !== 'buchung'}>
               {#if eintrag.quelle === 'buchung'}
                 <button
                   type="button"
@@ -353,13 +353,13 @@
     </tbody>
     <tfoot>
       <tr>
-        <td colspan="3">Summe {jahr}</td>
-        <td class="zahl ein">{formatCurrency(einnahmen)}</td>
-        <td class="zahl aus">{formatCurrency(ausgaben)}</td>
-        <td></td>
+        <td class="summen-label" colspan="3">Summe {jahr}</td>
+        <td class="zahl ein" class:leer={einnahmen === 0}>{formatCurrency(einnahmen)}</td>
+        <td class="zahl aus" class:leer={ausgaben === 0}>{formatCurrency(ausgaben)}</td>
+        <td class="leer"></td>
       </tr>
       <tr>
-        <td colspan="3">Saldo (Einnahmen − Ausgaben)</td>
+        <td class="summen-label" colspan="3">Saldo (Einnahmen − Ausgaben)</td>
         <td class="zahl saldo" colspan="3">{formatCurrency(saldo)}</td>
       </tr>
     </tfoot>
@@ -568,6 +568,84 @@
   @media (max-width: 900px) {
     .formular {
       grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  /* Mobile: jede Zeile als gestapelte Karte, volle Breite, kein Seitwärtsscroll. */
+  @media (max-width: 720px) {
+    .buchungen thead {
+      display: none;
+    }
+
+    .buchungen,
+    .buchungen tbody,
+    .buchungen tfoot {
+      display: block;
+      width: 100%;
+    }
+
+    .buchungen tr {
+      display: block;
+      border-bottom: 1px solid rgba(0, 32, 73, 0.1);
+    }
+
+    .buchungen td {
+      display: block;
+      width: 100%;
+      padding: 0.2rem 0.5rem;
+      border-bottom: none;
+    }
+
+    .neu-zeile td,
+    .edit-zeile td {
+      padding: 0.5rem;
+    }
+
+    .buchungen tbody tr:not(.neu-zeile):not(.edit-zeile) {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      grid-template-areas:
+        'buchung aktionen'
+        'datum datum'
+        'gruppe gruppe'
+        'ein ein'
+        'aus aus';
+      padding: 0.4rem 0;
+    }
+
+    .datum-zelle {
+      grid-area: datum;
+      color: rgba(0, 32, 73, 0.6);
+      font-size: 0.85rem;
+    }
+
+    .buchung-zelle {
+      grid-area: buchung;
+      font-weight: 600;
+    }
+
+    .gruppe-zelle {
+      grid-area: gruppe;
+    }
+
+    td.zahl.ein {
+      grid-area: ein;
+    }
+
+    td.zahl.aus {
+      grid-area: aus;
+    }
+
+    .aktionen {
+      grid-area: aktionen;
+    }
+
+    td.leer {
+      display: none;
+    }
+
+    tfoot .summen-label {
+      padding-left: 0.5rem;
     }
   }
 </style>
