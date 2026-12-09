@@ -14,7 +14,6 @@ public sealed class AbrechnungEntity : ITableEntity
 	public double Anzahl { get; set; } = 1;
 	public double Einzelpreis { get; set; }
 	public double Betrag { get; set; }
-	public string? Zahlart { get; set; }
 	public bool Bezahlt { get; set; } = true;
 
 	public string PartitionKey { get; set; } = "AbrechnungPartition";

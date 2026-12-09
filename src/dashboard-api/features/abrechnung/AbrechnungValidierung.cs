@@ -17,7 +17,6 @@ public sealed record BuchungsCommand(
 	double? Anzahl,
 	double? Einzelpreis,
 	double? Betrag,
-	string? Zahlart,
 	bool? Bezahlt);
 
 /// <summary>Geteilte Validierung von Add und Update.</summary>
@@ -52,18 +51,11 @@ public static class AbrechnungValidierung
 			return (null, "Die Bezeichnung darf höchstens 200 Zeichen enthalten.");
 		}
 
-		string? zahlart = command.Zahlart is null ? null : command.Zahlart.Trim();
-		if (zahlart is { Length: > 0 } and not ("Bar" or "Online"))
-		{
-			return (null, "Die Zahlungsart muss 'Bar' oder 'Online' sein.");
-		}
-
 		AbrechnungEntity entity = new()
 		{
 			Art = art,
 			Datum = datum,
 			Bezeichnung = bezeichnung,
-			Zahlart = string.IsNullOrEmpty(zahlart) ? null : zahlart,
 		};
 
 		if (art == ArtEinnahme)

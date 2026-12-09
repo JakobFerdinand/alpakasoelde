@@ -20,7 +20,6 @@ public sealed record EintragResult(
 	double Anzahl,
 	double Einzelpreis,
 	double Betrag,
-	string? Zahlart,
 	bool Bezahlt);
 
 public static class AbrechnungProjektion
@@ -36,7 +35,6 @@ public static class AbrechnungProjektion
 		entity.Anzahl,
 		entity.Einzelpreis,
 		entity.Betrag,
-		entity.Zahlart,
 		entity.Bezahlt);
 
 	internal static EintragResult VonGutschein(string gutscheinnummer, DateTimeOffset kaufdatum, double betrag, string? verkauftAn) => new(
@@ -50,7 +48,6 @@ public static class AbrechnungProjektion
 		1,
 		betrag,
 		betrag,
-		null,
 		true);
 
 	internal static EintragResult VonEreignis(string sharedEventId, string eventType, string? kommentar, DateTimeOffset eventDate, double cost) => new(
@@ -64,6 +61,5 @@ public static class AbrechnungProjektion
 		1,
 		cost,
 		cost,
-		null,
 		true);
 }

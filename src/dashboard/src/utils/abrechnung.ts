@@ -17,7 +17,6 @@ export interface AbrechnungEintrag {
   anzahl: number;
   einzelpreis: number;
   betrag: number;
-  zahlart: 'Bar' | 'Online' | null;
   bezahlt: boolean;
 }
 
@@ -42,8 +41,6 @@ export interface AbrechnungEintragRaw {
   Einzelpreis?: number;
   betrag?: number;
   Betrag?: number;
-  zahlart?: string | null;
-  Zahlart?: string | null;
   bezahlt?: boolean;
   Bezahlt?: boolean;
 }
@@ -64,7 +61,6 @@ export const normalizeAbrechnungEintrag = (
   anzahl: eintrag?.anzahl ?? eintrag?.Anzahl ?? 1,
   einzelpreis: eintrag?.einzelpreis ?? eintrag?.Einzelpreis ?? 0,
   betrag: eintrag?.betrag ?? eintrag?.Betrag ?? 0,
-  zahlart: ((eintrag?.zahlart ?? eintrag?.Zahlart ?? null) as 'Bar' | 'Online') || null,
   bezahlt: eintrag?.bezahlt ?? eintrag?.Bezahlt ?? true,
 });
 
@@ -87,7 +83,6 @@ export interface AbrechnungBuchung {
   anzahl?: number | null;
   einzelpreis?: number | null;
   betrag?: number | null;
-  zahlart?: 'Bar' | 'Online' | null;
   bezahlt?: boolean | null;
 }
 
@@ -129,7 +124,7 @@ export const nachKategorie = (eintraege: AbrechnungEintrag[]): Summierung[] => {
   const map = new Map<string, number>();
   for (const eintrag of eintraege) {
     if (eintrag.art !== 'ausgabe') continue;
-    const kategorie = eintrag.kategorie || 'Sonstiges';
+    const kategorie = eintrag.kategorie || 'Weiteres';
     map.set(kategorie, (map.get(kategorie) ?? 0) + eintrag.betrag);
   }
   return [...map.entries()]

@@ -50,7 +50,6 @@ public sealed class AddAbrechnungEintrag
 			payload.Anzahl,
 			payload.Einzelpreis,
 			payload.Betrag,
-			payload.Zahlart,
 			payload.Bezahlt);
 
 		var (result, error) = await _handler.HandleAsync(command, req.FunctionContext.CancellationToken).ConfigureAwait(false);
@@ -74,7 +73,6 @@ public sealed class AddAbrechnungEintrag
 		public double? Anzahl { get; init; }
 		public double? Einzelpreis { get; init; }
 		public double? Betrag { get; init; }
-		public string? Zahlart { get; init; }
 		public bool? Bezahlt { get; init; }
 	}
 

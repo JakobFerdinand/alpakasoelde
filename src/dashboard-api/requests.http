@@ -150,7 +150,6 @@ Content-Type: application/json
   "person": "Claudia",
   "anzahl": 3,
   "einzelpreis": 15,
-  "zahlart": "Bar",
   "bezahlt": true
 }
 
@@ -181,7 +180,6 @@ Content-Type: application/json
   "person": "Claudia",
   "anzahl": 2,
   "einzelpreis": 15,
-  "zahlart": "Online",
   "bezahlt": false
 }
 
