@@ -1,9 +1,10 @@
 <script lang="ts">
   // Editierbare Eingabetabelle: alle Buchungen eines Jahres mit getrennten
-  // Ein-/Aus-Spalten und Summenzeile. Eigene Buchungen ("buchung") lassen
-  // sich anlegen, ändern und löschen; die verknüpften Quellen (verkaufte
-  // Gutscheine, Alpaka-Ereignisse mit Kosten) erscheinen schreibgeschützt
-  // mit Herkunfts-Badge.
+  // Ein-/Aus-Spalten und Summenzeile. Die Zeile ist die Eingabe: Bearbeiten
+  // passiert direkt in den Zellen, "+ Einnahme/+ Ausgabe" fügt oben eine neue
+  // Zeile ein; Enter speichert, Escape bricht ab. Die verknüpften Quellen
+  // (verkaufte Gutscheine, Alpaka-Ereignisse mit Kosten) erscheinen
+  // schreibgeschützt mit Herkunfts-Badge.
   import { formatCurrency, formatDate } from '../../utils/formatters';
   import {
     ausgabenSumme,
@@ -11,7 +12,7 @@
     type AbrechnungBuchung,
     type AbrechnungEintrag,
   } from '../../utils/abrechnung';
-  import { Pencil, Plus, Trash2 } from '@lucide/svelte';
+  import { Check, Pencil, Plus, Trash2, X } from '@lucide/svelte';
 
   let {
     jahr,
@@ -96,17 +97,17 @@
     formFehler = '';
   };
 
+  const toZahl = (wert: string): number => {
+    const zahl = Number(String(wert).replace(',', '.'));
+    return Number.isFinite(zahl) ? zahl : 0;
+  };
+
   const vorschauBetrag = (entwurf: Entwurf): string => {
     if (entwurf.art === 'einnahme') {
       const betrag = toZahl(entwurf.anzahl) * toZahl(entwurf.einzelpreis);
-      return betrag > 0 ? formatCurrency(Math.round(betrag * 100) / 100) : '—';
+      return betrag > 0 ? formatCurrency(Math.round(betrag * 100) / 100) : '';
     }
-    return toZahl(entwurf.betrag) > 0 ? formatCurrency(toZahl(entwurf.betrag)) : '—';
-  };
-
-  const toZahl = (wert: string): number => {
-    const zahl = Number(wert.replace(',', '.'));
-    return Number.isFinite(zahl) ? zahl : 0;
+    return toZahl(entwurf.betrag) > 0 ? formatCurrency(toZahl(entwurf.betrag)) : '';
   };
 
   const validiere = (entwurf: Entwurf): string | null => {
@@ -160,6 +161,17 @@
     abbrechen();
   }
 
+  /** Enter speichert die Zeile, Escape bricht ab. */
+  const onZeileKeydown = (event: KeyboardEvent, entwurf: Entwurf, id?: string) => {
+    if (event.key === 'Enter' && !senden) {
+      event.preventDefault();
+      entwurfSpeichern(entwurf, id);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      abbrechen();
+    }
+  };
+
   async function loeschen(id: string) {
     if (loeschBestaetigung !== id) {
       loeschBestaetigung = id;
@@ -174,92 +186,113 @@
     quelle === 'gutschein' ? 'Gutschein' : 'Ereignis';
 </script>
 
-{#snippet entwurfZeile(entwurf: Entwurf, id?: string)}
-  <tr class="edit-zeile">
-    <td colspan="6">
-      <div class="formular">
-        <div class="art-wechsel" role="group" aria-label="Buchungsart">
-          <button
-            type="button"
-            class:art-aktiv={entwurf.art === 'einnahme'}
-            onclick={() => (entwurf.art = 'einnahme')}
-          >
-            Einnahme
-          </button>
-          <button
-            type="button"
-            class:art-aktiv-ausgabe={entwurf.art === 'ausgabe'}
-            onclick={() => (entwurf.art = 'ausgabe')}
-          >
-            Ausgabe
-          </button>
-        </div>
-        <label>
-          <span>Datum</span>
-          <input type="date" bind:value={entwurf.datum} required />
-        </label>
-        <label>
-          <span>Bezeichnung</span>
-          <input type="text" bind:value={entwurf.bezeichnung} placeholder="z. B. Schuheinlagen" />
-        </label>
-        {#if entwurf.art === 'einnahme'}
-          <label>
-            <span>Käufer</span>
-            <input type="text" bind:value={entwurf.person} placeholder="optional" />
-          </label>
-          <label>
-            <span>Anzahl</span>
-            <input type="number" step="any" min="0" bind:value={entwurf.anzahl} />
-          </label>
-          <label>
-            <span>Einzelpreis (€)</span>
-            <input type="number" step="any" min="0" bind:value={entwurf.einzelpreis} />
-          </label>
-          <label>
-            <span>Zahlart</span>
-            <select bind:value={entwurf.zahlart}>
-              <option value="">—</option>
-              <option value="Bar">Bar</option>
-              <option value="Online">Online</option>
-            </select>
-          </label>
-          <label class="checkbox">
-            <input type="checkbox" bind:checked={entwurf.bezahlt} />
-            <span>bezahlt</span>
-          </label>
-        {:else}
-          <label>
-            <span>Kategorie</span>
-            <input type="text" bind:value={entwurf.kategorie} placeholder="z. B. Heu & Futter" />
-          </label>
-          <label>
-            <span>Betrag (€)</span>
-            <input type="number" step="any" min="0" bind:value={entwurf.betrag} />
-          </label>
-        {/if}
-        <div class="vorschau">
-          <span>Betrag</span>
-          <strong>{vorschauBetrag(entwurf)}</strong>
-        </div>
-        <div class="form-aktionen">
-          {#if formFehler}
-            <p class="form-fehler">{formFehler}</p>
-          {/if}
-          <button type="button" class="ghost-button" onclick={abbrechen} disabled={senden}>
-            Abbrechen
-          </button>
-          <button
-            type="button"
-            class="primary-button"
-            disabled={senden}
-            onclick={() => entwurfSpeichern(entwurf, id)}
-          >
-            {id ? 'Änderungen speichern' : 'Buchung speichern'}
-          </button>
-        </div>
+{#snippet editorZellen(entwurf: Entwurf, id?: string)}
+  <td class="cell-datum">
+    <input
+      type="date"
+      bind:value={entwurf.datum}
+      aria-label="Datum"
+      onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
+    />
+  </td>
+  <td class="cell-buchung">
+    <input
+      type="text"
+      bind:value={entwurf.bezeichnung}
+      placeholder="Bezeichnung"
+      aria-label="Bezeichnung"
+      onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
+    />
+    {#if entwurf.art === 'einnahme'}
+      <input
+        type="text"
+        class="eingabe-klein"
+        bind:value={entwurf.person}
+        placeholder="Käufer (optional)"
+        aria-label="Käufer"
+        onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
+      />
+    {/if}
+  </td>
+  <td class="cell-gruppe">
+    {#if entwurf.art === 'einnahme'}
+      <select
+        bind:value={entwurf.zahlart}
+        aria-label="Zahlart"
+        onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
+      >
+        <option value="">—</option>
+        <option value="Bar">Bar</option>
+        <option value="Online">Online</option>
+      </select>
+      <label class="checkbox klein">
+        <input type="checkbox" bind:checked={entwurf.bezahlt} />
+        <span>bezahlt</span>
+      </label>
+    {:else}
+      <input
+        type="text"
+        bind:value={entwurf.kategorie}
+        placeholder="Kategorie"
+        aria-label="Kategorie"
+        onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
+      />
+    {/if}
+  </td>
+  <td class="cell-ein">
+    {#if entwurf.art === 'einnahme'}
+      <div class="betrag-editor">
+        <input
+          type="text"
+          inputmode="decimal"
+          class="eingabe-zahl"
+          bind:value={entwurf.anzahl}
+          aria-label="Anzahl"
+          onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
+        />
+        <span aria-hidden="true">×</span>
+        <input
+          type="text"
+          inputmode="decimal"
+          class="eingabe-zahl"
+          bind:value={entwurf.einzelpreis}
+          aria-label="Einzelpreis in Euro"
+          onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
+        />
       </div>
-    </td>
-  </tr>
+      <span class="betrag-vorschau">{vorschauBetrag(entwurf)}</span>
+    {:else}
+      <span class="leer-zelle" aria-hidden="true">—</span>
+    {/if}
+  </td>
+  <td class="cell-aus">
+    {#if entwurf.art === 'ausgabe'}
+      <input
+        type="text"
+        inputmode="decimal"
+        bind:value={entwurf.betrag}
+        placeholder="0,00"
+        aria-label="Betrag in Euro"
+        onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
+      />
+    {:else}
+      <span class="leer-zelle" aria-hidden="true">—</span>
+    {/if}
+  </td>
+  <td class="aktionen">
+    <button
+      type="button"
+      class="icon-button"
+      aria-label={id ? 'Änderungen speichern' : 'Buchung speichern'}
+      disabled={senden}
+      onclick={() => entwurfSpeichern(entwurf, id)}
+    >
+      <Check />
+    </button>
+    <button type="button" class="icon-button" aria-label="Abbrechen" onclick={abbrechen}>
+      <X />
+    </button>
+  </td>
 {/snippet}
 
 <div class="table-wrapper">
@@ -271,14 +304,16 @@
         <th>Gruppe</th>
         <th class="zahl">Einnahmen</th>
         <th class="zahl">Ausgaben</th>
-        <th class="aktionen-th"><span class="visually-hidden">Aktionen</span></th>
+        <th class="aktionen-th">
+          <span class="visually-hidden">Aktionen</span>
+        </th>
       </tr>
     </thead>
     <tbody>
       <tr class="neu-zeile">
         <td colspan="6">
           <div class="neu-leiste">
-            <span class="hinweis">Neue Buchung:</span>
+            <span class="hinweis">Neue Zeile:</span>
             <button type="button" class="chip" onclick={() => startNeu('einnahme')}>
               <Plus /> Einnahme
             </button>
@@ -290,12 +325,26 @@
       </tr>
 
       {#if neuOffen}
-        {@render entwurfZeile(neuerEntwurf)}
+        <tr class="edit-zeile">
+          {@render editorZellen(neuerEntwurf)}
+        </tr>
+        {#if formFehler}
+          <tr class="fehler-zeile">
+            <td colspan="6">{formFehler}</td>
+          </tr>
+        {/if}
       {/if}
 
       {#each eintraege as eintrag (eintrag.id)}
         {#if bearbeiteId === eintrag.id}
-          {@render entwurfZeile(bearbeitungsEntwurf, eintrag.id)}
+          <tr class="edit-zeile">
+            {@render editorZellen(bearbeitungsEntwurf, eintrag.id)}
+          </tr>
+          {#if formFehler}
+            <tr class="fehler-zeile">
+              <td colspan="6">{formFehler}</td>
+            </tr>
+          {/if}
         {:else}
           <tr class:offen-zeile={eintrag.art === 'einnahme' && !eintrag.bezahlt}>
             <td class="datum-zelle">{formatDate(eintrag.datum)}</td>
@@ -467,94 +516,77 @@
     color: #b00020;
   }
 
+  /* In-place-Editor: die Zellen sind die Eingabefelder. */
   .edit-zeile td {
     background: var(--schurwolle);
+    padding: 0.35rem 0.3rem;
+    vertical-align: top;
   }
 
-  .formular {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 0.75rem;
-    align-items: end;
-    padding: 0.25rem 0;
-  }
-
-  .formular label {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    font-size: 0.85rem;
-    font-weight: 600;
-  }
-
-  .formular label.checkbox {
-    flex-direction: row;
-    align-items: center;
-    gap: 0.4rem;
-  }
-
-  .formular input:not([type='checkbox']),
-  .formular select {
-    padding: 0.5rem 0.6rem;
-    border: 1px solid rgba(0, 32, 73, 0.15);
+  .edit-zeile input:not([type='checkbox']),
+  .edit-zeile select {
+    width: 100%;
+    padding: 0.35rem 0.45rem;
+    border: 1px solid rgba(0, 32, 73, 0.2);
     border-radius: 0.4rem;
     font-family: inherit;
     font-size: 0.95rem;
     background: #fff;
-    width: 100%;
-  }
-
-  .art-wechsel {
-    display: inline-flex;
-    border: 1px solid rgba(0, 32, 73, 0.2);
-    border-radius: 0.5rem;
-    overflow: hidden;
-  }
-
-  .art-wechsel button {
-    background: #fff;
-    border: none;
-    padding: 0.45rem 0.8rem;
-    font-family: inherit;
-    font-size: 0.9rem;
     color: var(--taubenblau);
-    cursor: pointer;
   }
 
-  .art-wechsel .art-aktiv {
-    background: var(--weidegruen);
-    color: var(--schurwolle);
-    font-weight: 700;
+  .edit-zeile input:focus,
+  .edit-zeile select:focus {
+    outline: 2px solid var(--taubenblau);
+    outline-offset: 1px;
   }
 
-  .art-wechsel .art-aktiv-ausgabe {
-    background: var(--backstein);
-    color: var(--schurwolle);
-    font-weight: 700;
+  .eingabe-klein {
+    margin-top: 0.3rem;
+    font-size: 0.85rem !important;
   }
 
-  .vorschau {
-    display: flex;
-    flex-direction: column;
-    font-size: 0.85rem;
-  }
-
-  .vorschau strong {
-    font-size: 1.05rem;
-  }
-
-  .form-aktionen {
-    grid-column: 1 / -1;
-    display: flex;
-    justify-content: flex-end;
+  .checkbox {
+    display: inline-flex;
     align-items: center;
-    gap: 0.75rem;
+    gap: 0.3rem;
+    margin-top: 0.3rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    white-space: nowrap;
   }
 
-  .form-fehler {
-    margin: 0;
+  .betrag-editor {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    justify-content: flex-end;
+  }
+
+  .eingabe-zahl {
+    width: 4.5rem !important;
+    text-align: right;
+  }
+
+  .betrag-vorschau {
+    display: block;
+    margin-top: 0.25rem;
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--weidegruen);
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .leer-zelle {
+    color: rgba(0, 32, 73, 0.4);
+  }
+
+  .fehler-zeile td {
+    background: rgba(176, 0, 32, 0.08);
     color: #b00020;
     font-weight: 600;
+    font-size: 0.9rem;
   }
 
   .visually-hidden {
@@ -563,12 +595,6 @@
     height: 1px;
     overflow: hidden;
     clip: rect(0 0 0 0);
-  }
-
-  @media (max-width: 900px) {
-    .formular {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
   }
 
   /* Mobile: jede Zeile als gestapelte Karte, volle Breite, kein Seitwärtsscroll. */
@@ -597,11 +623,12 @@
     }
 
     .neu-zeile td,
-    .edit-zeile td {
-      padding: 0.5rem;
+    .edit-zeile td,
+    .fehler-zeile td {
+      padding: 0.35rem 0.5rem;
     }
 
-    .buchungen tbody tr:not(.neu-zeile):not(.edit-zeile) {
+    .buchungen tbody tr:not(.neu-zeile):not(.edit-zeile):not(.fehler-zeile) {
       display: grid;
       grid-template-columns: 1fr auto;
       grid-template-areas:
@@ -642,6 +669,18 @@
 
     td.leer {
       display: none;
+    }
+
+    .betrag-editor {
+      justify-content: flex-start;
+    }
+
+    .eingabe-zahl {
+      width: 6rem !important;
+    }
+
+    .betrag-vorschau {
+      text-align: left;
     }
 
     tfoot .summen-label {
