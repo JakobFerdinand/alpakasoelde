@@ -35,7 +35,7 @@ Alpakasölde: a public Astro marketing site and an internal Astro+Svelte dashboa
 ## Dashboard — `src/dashboard`
 
 - `src/pages/*.astro` are thin wrappers mounting Svelte islands with `client:only="svelte"`; logic lives in `src/components` (grouped into `alpakas/`, `gutscheine/`, `messages/`, `pageviews/`, `assistant/`, `overview/`, `ui/`, `layout/`), helpers in `src/utils`, charts on `layerchart` + `d3-scale`.
-- Routes follow the same split: business pages sit at `/alpakas` + `/alpakas/detail` and `/gutscheine`, website-management pages under `/website/*`, and the SPA fallback in `staticwebapp.config.json` rewrites any path without a built file to `/index.html`, so path-shaped dynamic routes are impossible — the alpaka detail carries its id as `?id=` on `/alpakas/detail`.
+- Routes follow the same split: business pages sit at `/alpakas` + `/alpakas/detail`, `/gutscheine` and `/abrechnung`, website-management pages under `/website/*`, and the SPA fallback in `staticwebapp.config.json` rewrites any path without a built file to `/index.html`, so path-shaped dynamic routes are impossible — the alpaka detail carries its id as `?id=` on `/alpakas/detail`.
 - Use `@lucide/svelte` in Svelte and `lucide-astro` in `.astro` for icons; add no other icon source.
 - Data comes from same-origin `/api/...` fetches resolved by the SWA linked API, and there is no base-URL setting, so a dashboard running on `pnpm dev` alone has no API.
 - Access control is SWA EasyAuth: `staticwebapp.config.json` limits `/*` to roles `admin` and `collaborator`, and `DashboardNavbar.svelte` reads `/.auth/me`.
@@ -55,11 +55,12 @@ Alpakasölde: a public Astro marketing site and an internal Astro+Svelte dashboa
 - The two APIs now use different OpenAI SDKs (`website-api` on `Azure.AI.OpenAI` 2.1.0, `dashboard-api` on `OpenAI` 2.12.0); they are separate projects, so keep the versions apart rather than unifying one side alone.
 - `features/messages/SpamClassifier.cs` fails open: missing config or any Azure OpenAI error classifies as legit and still emails, while spam is stored with `IsSpam = true` and never emailed.
 - Alpaka images sit in a private `alpakas` blob container and are served as short-lived SAS URLs signed with `AZURE_STORAGE_ACCOUNT_NAME`/`AZURE_STORAGE_ACCOUNT_KEY`, so those are required beyond `StorageConnection` and a key rotation must be followed by `sync-swappsettings.sh`.
+- `GET /api/abrechnung?jahr=` merges three sources into one Ein/Ausgaben list: own book entries from the `abrechnung` table (the only source accepting POST/PUT/DELETE), sold vouchers as Einnahmen at Kaufdatum, and alpaka events with `Cost` as Ausgaben deduped by `SharedEventId`; ids of derived rows carry `g:`/`e:` prefixes and are read-only.
 - Both `local.settings.json` are committed with empty placeholder values — never paste real connection strings or keys into them.
 
 ## Storage invariants
 
-- Partition keys: `alpakas` → `AlpakaPartition`, `messages` → `ContactPartition`, `gutscheine` → `GutscheinePartition`, `events` → the AlpakaId, `pageviews` → `Pv|{yyyy-MM-dd}`.
+- Partition keys: `alpakas` → `AlpakaPartition`, `messages` → `ContactPartition`, `gutscheine` → `GutscheinePartition`, `events` → the AlpakaId, `pageviews` → `Pv|{yyyy-MM-dd}`, `abrechnung` → `AbrechnungPartition`.
 - A Gutschein's RowKey is its Gutscheinnummer in `{year}{NN}` form, and the server assigns the number from the Kaufdatum year when the field is left empty, rejecting collisions with 'Die angegebene Gutscheinnummer existiert bereits.'
 - One dashboard event covering several alpakas is N rows sharing a `SharedEventId`; write them together and group by it when reading.
 - The `pageviews` table also holds a `Cleanup`/`last` marker row driving the 36-month purge that piggybacks on writes, so always query it with a `PartitionKey ge 'Pv|…' and le 'Pv|…'` range rather than scanning.

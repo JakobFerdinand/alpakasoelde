@@ -134,6 +134,63 @@ Content-Type: application/json
 
 ###
 
+# Abrechnung: alle Quellen eines Jahres (Buchungen + Gutscheine + Ereignisse)
+
+GET {{devbase}}/api/abrechnung?jahr=2025
+
+###
+
+POST {{devbase}}/api/abrechnung
+Content-Type: application/json
+
+{
+  "art": "einnahme",
+  "datum": "2025-04-05",
+  "bezeichnung": "Schuheinlagen",
+  "person": "Claudia",
+  "anzahl": 3,
+  "einzelpreis": 15,
+  "zahlart": "Bar",
+  "bezahlt": true
+}
+
+###
+
+POST {{devbase}}/api/abrechnung
+Content-Type: application/json
+
+{
+  "art": "ausgabe",
+  "datum": "2025-02-14",
+  "bezeichnung": "Heufutter",
+  "kategorie": "Heu & Futter",
+  "betrag": 120
+}
+
+###
+
+@buchungsId=00000000-0000-0000-0000-000000000000
+
+PUT {{devbase}}/api/abrechnung/{{buchungsId}}
+Content-Type: application/json
+
+{
+  "art": "einnahme",
+  "datum": "2025-04-06",
+  "bezeichnung": "Schuheinlagen",
+  "person": "Claudia",
+  "anzahl": 2,
+  "einzelpreis": 15,
+  "zahlart": "Online",
+  "bezahlt": false
+}
+
+###
+
+DELETE {{devbase}}/api/abrechnung/{{buchungsId}}
+
+###
+
 # Pageview sessions
 
 GET {{base}}/api/pageviews/sessions

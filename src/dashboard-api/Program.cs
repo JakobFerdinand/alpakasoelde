@@ -3,6 +3,7 @@ using Azure.Data.Tables;
 using Azure.Storage.Blobs;
 using DashboardApi.Features.Alpakas;
 using DashboardApi.Features.Assistant;
+using DashboardApi.Features.Abrechnung;
 using DashboardApi.Features.Events;
 using DashboardApi.Features.Gutscheine;
 using DashboardApi.Features.Messages;
@@ -99,6 +100,11 @@ var host = new HostBuilder()
         services.AddScoped<Events.IEventStore, Events.TableEventStore>();
         services.AddScoped<Events.IAlpakaLookupStore, Events.TableAlpakaLookupStore>();
         services.AddScoped<IGutscheinStore, TableGutscheinStore>();
+        services.AddScoped<GetAbrechnung.Handler>();
+        services.AddScoped<AddAbrechnungEintrag.Handler>();
+        services.AddScoped<UpdateAbrechnungEintrag.Handler>();
+        services.AddScoped<DeleteAbrechnungEintrag.Handler>();
+        services.AddScoped<IAbrechnungStore, TableAbrechnungStore>();
     })
     .Build();
 
