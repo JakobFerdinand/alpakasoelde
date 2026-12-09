@@ -193,6 +193,61 @@ DELETE {{devbase}}/api/abrechnung/{{buchungsId}}
 
 ###
 
+# Produkte: Stammdaten für Kassenbuch-Vorschläge und Sortiment-Übersicht
+
+GET {{devbase}}/api/produkte
+
+###
+
+POST {{devbase}}/api/produkte
+Content-Type: application/json
+
+{
+  "name": "Wollsocken",
+  "preis": 19.5,
+  "sortimentAus": null
+}
+
+###
+
+@produktId=00000000-0000-0000-0000-000000000000
+
+PUT {{devbase}}/api/produkte/{{produktId}}
+Content-Type: application/json
+
+{
+  "name": "Wollsocken",
+  "preis": 21,
+  "sortimentAus": null
+}
+
+###
+
+# Aus dem Sortiment nehmen (leer = wieder ins Sortiment)
+
+PUT {{devbase}}/api/produkte/{{produktId}}
+Content-Type: application/json
+
+{
+  "name": "Wollsocken",
+  "preis": 21,
+  "sortimentAus": "2026-12-31"
+}
+
+###
+
+# Expect 400, doppelter Produktname
+
+POST {{devbase}}/api/produkte
+Content-Type: application/json
+
+{
+  "name": "wollsocken",
+  "preis": 19.5
+}
+
+###
+
 # Pageview sessions
 
 GET {{base}}/api/pageviews/sessions

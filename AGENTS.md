@@ -40,6 +40,7 @@ Alpakasölde: a public Astro marketing site and an internal Astro+Svelte dashboa
 - Data comes from same-origin `/api/...` fetches resolved by the SWA linked API, and there is no base-URL setting, so a dashboard running on `pnpm dev` alone has no API.
 - Access control is SWA EasyAuth: `staticwebapp.config.json` limits `/*` to roles `admin` and `collaborator`, and `DashboardNavbar.svelte` reads `/.auth/me`.
 - API JSON casing is inconsistent, which is why `utils/gutschein.ts` and `utils/events.ts` normalize camelCase and PascalCase keys — reuse those normalizers instead of trusting one casing.
+- The Kassenbuch's suggestion fields use the custom `VorschlagsEingabe.svelte` (fixed-positioned list from the input's `getBoundingClientRect()`), because native `<datalist>` popups never appear on the iPad; any new suggestion field there must follow that pattern.
 
 ## APIs — `src/website-api`, `src/dashboard-api`
 
@@ -56,11 +57,12 @@ Alpakasölde: a public Astro marketing site and an internal Astro+Svelte dashboa
 - `features/messages/SpamClassifier.cs` fails open: missing config or any Azure OpenAI error classifies as legit and still emails, while spam is stored with `IsSpam = true` and never emailed.
 - Alpaka images sit in a private `alpakas` blob container and are served as short-lived SAS URLs signed with `AZURE_STORAGE_ACCOUNT_NAME`/`AZURE_STORAGE_ACCOUNT_KEY`, so those are required beyond `StorageConnection` and a key rotation must be followed by `sync-swappsettings.sh`.
 - `GET /api/abrechnung?jahr=` merges three sources into one Ein/Ausgaben list: own book entries from the `abrechnung` table (the only source accepting POST/PUT/DELETE), sold vouchers as Einnahmen at Kaufdatum, and alpaka events with `Cost` as Ausgaben deduped by `SharedEventId`; ids of derived rows carry `g:`/`e:` prefixes and are read-only. `GET /api/abrechnung/jahre` lists the years that have data and drives the Abrechnung page's year selector; `GET /api/abrechnung`'s handler also feeds the assistant's `abrechnung` table and tool — without the buyer column, like `gutscheine` without `VerkauftAn`.
+- `GET/POST /api/produkte` and `PUT /api/produkte/{id}` back the Abrechnung page's Produkte tab and the Kassenbuch price suggestions: name + price plus an optional `SortimentAus` day (empty = im Sortiment), duplicate names rejected case-insensitively with 'Ein Produkt mit diesem Namen existiert bereits.'; there is no delete — out-of-sortiment products stay listed and marked.
 - Both `local.settings.json` are committed with empty placeholder values — never paste real connection strings or keys into them.
 
 ## Storage invariants
 
-- Partition keys: `alpakas` → `AlpakaPartition`, `messages` → `ContactPartition`, `gutscheine` → `GutscheinePartition`, `events` → the AlpakaId, `pageviews` → `Pv|{yyyy-MM-dd}`, `abrechnung` → `AbrechnungPartition`.
+- Partition keys: `alpakas` → `AlpakaPartition`, `messages` → `ContactPartition`, `gutscheine` → `GutscheinePartition`, `events` → the AlpakaId, `pageviews` → `Pv|{yyyy-MM-dd}`, `abrechnung` → `AbrechnungPartition`, `produkte` → `ProduktePartition`.
 - A Gutschein's RowKey is its Gutscheinnummer in `{year}{NN}` form, and the server assigns the number from the Kaufdatum year when the field is left empty, rejecting collisions with 'Die angegebene Gutscheinnummer existiert bereits.'
 - One dashboard event covering several alpakas is N rows sharing a `SharedEventId`; write them together and group by it when reading.
 - The `pageviews` table also holds a `Cleanup`/`last` marker row driving the 36-month purge that piggybacks on writes, so always query it with a `PartitionKey ge 'Pv|…' and le 'Pv|…'` range rather than scanning.

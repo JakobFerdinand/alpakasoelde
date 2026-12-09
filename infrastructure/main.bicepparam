@@ -7,6 +7,7 @@ param tables = [
   'events'
   'gutscheine'
   'messages'
+  'produkte'
   'abrechnung'
 ]
 param containers = [

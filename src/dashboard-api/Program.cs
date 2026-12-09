@@ -8,6 +8,7 @@ using DashboardApi.Features.Events;
 using DashboardApi.Features.Gutscheine;
 using DashboardApi.Features.Messages;
 using DashboardApi.Features.PageViews;
+using DashboardApi.Features.Produkte;
 using DashboardApi.Shared;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
@@ -105,6 +106,10 @@ var host = new HostBuilder()
         services.AddScoped<UpdateAbrechnungEintrag.Handler>();
         services.AddScoped<DeleteAbrechnungEintrag.Handler>();
         services.AddScoped<IAbrechnungStore, TableAbrechnungStore>();
+        services.AddScoped<GetProdukte.Handler>();
+        services.AddScoped<AddProdukt.Handler>();
+        services.AddScoped<UpdateProdukt.Handler>();
+        services.AddScoped<IProduktStore, TableProduktStore>();
     })
     .Build();
 
