@@ -35,7 +35,6 @@
     anzahl: string;
     einzelpreis: string;
     betrag: string;
-    zahlart: '' | 'Bar' | 'Online';
     bezahlt: boolean;
   };
 
@@ -48,7 +47,6 @@
     anzahl: '1',
     einzelpreis: '',
     betrag: '',
-    zahlart: '',
     bezahlt: true,
   });
 
@@ -61,7 +59,6 @@
     anzahl: String(eintrag.anzahl),
     einzelpreis: String(eintrag.einzelpreis),
     betrag: String(eintrag.betrag),
-    zahlart: eintrag.zahlart ?? '',
     bezahlt: eintrag.bezahlt,
   });
 
@@ -141,7 +138,6 @@
             anzahl: toZahl(entwurf.anzahl),
             einzelpreis: toZahl(entwurf.einzelpreis),
             betrag: Math.round(toZahl(entwurf.anzahl) * toZahl(entwurf.einzelpreis) * 100) / 100,
-            zahlart: entwurf.zahlart || null,
             bezahlt: entwurf.bezahlt,
           }
         : {
@@ -184,6 +180,30 @@
 
   const quelleLabel = (quelle: AbrechnungEintrag['quelle']): string =>
     quelle === 'gutschein' ? 'Gutschein' : 'Ereignis';
+
+  /** Einmalige Bezeichnungen der bestehenden Einträge, nach Buchungsart, für die Vorschläge des Bezeichnungs-Dropdowns. */
+  const bezeichnungsVorschlaege = (art: AbrechnungEintrag['art']): string[] =>
+    [
+      ...new Set(
+        eintraege.filter((eintrag) => eintrag.art === art).map((eintrag) => eintrag.bezeichnung),
+      ),
+    ].sort((x, y) => x.localeCompare(y, 'de'));
+
+  /** Feste Ausgaben-Kategorien plus bereits verwendete eigene. */
+  const kategorieVorschlaege = $derived.by(() => {
+    const feste = ['Futter', 'Tierarzt', 'Produkte', 'Utensilien', 'Weiteres'];
+    const eigene = new Set(
+      eintraege
+        .filter((eintrag) => eintrag.art === 'ausgabe' && eintrag.kategorie)
+        .map((eintrag) => eintrag.kategorie as string),
+    );
+    return [
+      ...feste,
+      ...[...eigene]
+        .filter((kategorie) => !feste.includes(kategorie))
+        .sort((x, y) => x.localeCompare(y, 'de')),
+    ];
+  });
 </script>
 
 {#snippet editorZellen(entwurf: Entwurf, id?: string)}
@@ -201,6 +221,7 @@
       bind:value={entwurf.bezeichnung}
       placeholder="Bezeichnung"
       aria-label="Bezeichnung"
+      list={entwurf.art === 'einnahme' ? 'vorschlaege-einnahme' : 'vorschlaege-ausgabe'}
       onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
     />
     {#if entwurf.art === 'einnahme'}
@@ -216,15 +237,6 @@
   </td>
   <td class="cell-gruppe">
     {#if entwurf.art === 'einnahme'}
-      <select
-        bind:value={entwurf.zahlart}
-        aria-label="Zahlart"
-        onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
-      >
-        <option value="">—</option>
-        <option value="Bar">Bar</option>
-        <option value="Online">Online</option>
-      </select>
       <label class="checkbox klein">
         <input type="checkbox" bind:checked={entwurf.bezahlt} />
         <span>bezahlt</span>
@@ -235,6 +247,7 @@
         bind:value={entwurf.kategorie}
         placeholder="Kategorie"
         aria-label="Kategorie"
+        list="vorschlaege-kategorie"
         onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
       />
     {/if}
@@ -242,14 +255,32 @@
   <td class="cell-ein">
     {#if entwurf.art === 'einnahme'}
       <div class="betrag-editor">
-        <input
-          type="text"
-          inputmode="decimal"
-          class="eingabe-zahl"
-          bind:value={entwurf.anzahl}
-          aria-label="Anzahl"
-          onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
-        />
+        <div class="stepper">
+          <button
+            type="button"
+            class="stepper-knopf"
+            aria-label="Anzahl verringern (Minimum 1)"
+            onclick={() => (entwurf.anzahl = String(Math.max(1, toZahl(entwurf.anzahl) - 1)))}
+          >
+            −
+          </button>
+          <input
+            type="text"
+            inputmode="decimal"
+            class="eingabe-stueck"
+            bind:value={entwurf.anzahl}
+            aria-label="Anzahl"
+            onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
+          />
+          <button
+            type="button"
+            class="stepper-knopf"
+            aria-label="Anzahl erhöhen"
+            onclick={() => (entwurf.anzahl = String(toZahl(entwurf.anzahl) + 1))}
+          >
+            +
+          </button>
+        </div>
         <span aria-hidden="true">×</span>
         <input
           type="text"
@@ -358,7 +389,7 @@
               {/if}
             </td>
             <td class="gruppe-zelle">
-              {eintrag.kategorie ?? eintrag.zahlart ?? '—'}
+              {eintrag.kategorie ?? '—'}
               {#if eintrag.quelle !== 'buchung'}
                 <span class="badge">{quelleLabel(eintrag.quelle)}</span>
               {/if}
@@ -414,6 +445,22 @@
     </tfoot>
   </table>
 </div>
+
+<datalist id="vorschlaege-einnahme">
+  {#each bezeichnungsVorschlaege('einnahme') as vorschlag (vorschlag)}
+    <option value={vorschlag}></option>
+  {/each}
+</datalist>
+<datalist id="vorschlaege-ausgabe">
+  {#each bezeichnungsVorschlaege('ausgabe') as vorschlag (vorschlag)}
+    <option value={vorschlag}></option>
+  {/each}
+</datalist>
+<datalist id="vorschlaege-kategorie">
+  {#each kategorieVorschlaege as vorschlag (vorschlag)}
+    <option value={vorschlag}></option>
+  {/each}
+</datalist>
 
 <style>
   .neu-leiste {
@@ -523,8 +570,7 @@
     vertical-align: top;
   }
 
-  .edit-zeile input:not([type='checkbox']),
-  .edit-zeile select {
+  .edit-zeile input:not([type='checkbox']) {
     width: 100%;
     padding: 0.35rem 0.45rem;
     border: 1px solid rgba(0, 32, 73, 0.2);
@@ -535,8 +581,7 @@
     color: var(--taubenblau);
   }
 
-  .edit-zeile input:focus,
-  .edit-zeile select:focus {
+  .edit-zeile input:focus {
     outline: 2px solid var(--taubenblau);
     outline-offset: 1px;
   }
@@ -566,6 +611,43 @@
   .eingabe-zahl {
     width: 4.5rem !important;
     text-align: right;
+  }
+
+  .stepper {
+    display: inline-flex;
+    align-items: stretch;
+    border: 1px solid rgba(0, 32, 73, 0.2);
+    border-radius: 0.4rem;
+    background: #fff;
+    overflow: hidden;
+  }
+
+  .stepper-knopf {
+    background: var(--schurwolle);
+    border: none;
+    width: 1.75rem;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--taubenblau);
+    cursor: pointer;
+    padding: 0;
+    line-height: 1;
+    font-family: inherit;
+  }
+
+  .stepper-knopf:hover {
+    background: rgba(0, 32, 73, 0.08);
+  }
+
+  .edit-zeile .eingabe-stueck {
+    width: 2.5rem;
+    text-align: center;
+    border: none !important;
+    border-radius: 0 !important;
+  }
+
+  .eingabe-stueck:focus {
+    outline-offset: -2px;
   }
 
   .betrag-vorschau {
@@ -677,6 +759,10 @@
 
     .eingabe-zahl {
       width: 6rem !important;
+    }
+
+    .edit-zeile .eingabe-stueck {
+      width: 2.5rem;
     }
 
     .betrag-vorschau {
