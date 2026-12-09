@@ -52,7 +52,6 @@ public sealed class UpdateAbrechnungEintrag
 			payload.Anzahl,
 			payload.Einzelpreis,
 			payload.Betrag,
-			payload.Zahlart,
 			payload.Bezahlt);
 
 		var (result, error) = await _handler.HandleAsync(new Command(id), command, req.FunctionContext.CancellationToken).ConfigureAwait(false);
@@ -78,7 +77,6 @@ public sealed class UpdateAbrechnungEintrag
 		public double? Anzahl { get; init; }
 		public double? Einzelpreis { get; init; }
 		public double? Betrag { get; init; }
-		public string? Zahlart { get; init; }
 		public bool? Bezahlt { get; init; }
 	}
 
