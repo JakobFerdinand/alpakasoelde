@@ -76,26 +76,29 @@
     schliessen();
   };
 
-  // Solange die Liste offen ist: Scrollen (auch in tieferen Containern) und
-  // Fenstergröße verschieben die fixed positionierte Liste → schließen.
-  // Scrollen innerhalb der Liste selbst lässt sie offen.
+  // Solange die Liste offen ist, folgt sie bei Scrollen (auch in tieferen
+  // Containern) und bei Fenster-/Keyboard-Änderungen einfach dem Input:
+  // Neu positionieren statt schließen — das iPad scrollt beim Fokussieren
+  // das Feld in den sichtbaren Bereich und schiebt die Tastatur ein, ein
+  // Schließen darauf würde die Liste sofort wieder wegflackern lassen.
+  // Scrollen innerhalb der Liste selbst verschiebt das Input nicht.
   $effect(() => {
     if (!offen) return;
-    const schliessenBeiScroll = (event: Event) => {
+    const nachfuehren = (event: Event) => {
       if (event.target === liste) return;
-      schliessen();
+      positionieren();
     };
     const schliessenBeiAussen = (event: PointerEvent) => {
       const ziel = event.target as Node;
       if (feld?.contains(ziel) || liste?.contains(ziel)) return;
       schliessen();
     };
-    window.addEventListener('scroll', schliessenBeiScroll, true);
-    window.addEventListener('resize', schliessenBeiScroll);
+    window.addEventListener('scroll', nachfuehren, true);
+    window.addEventListener('resize', nachfuehren);
     window.addEventListener('pointerdown', schliessenBeiAussen);
     return () => {
-      window.removeEventListener('scroll', schliessenBeiScroll, true);
-      window.removeEventListener('resize', schliessenBeiScroll);
+      window.removeEventListener('scroll', nachfuehren, true);
+      window.removeEventListener('resize', nachfuehren);
       window.removeEventListener('pointerdown', schliessenBeiAussen);
     };
   });
