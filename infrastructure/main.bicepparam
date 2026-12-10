@@ -4,7 +4,6 @@ param storageAccountName = 'alpakasoelde'
 param storageLocation = 'germanywestcentral'
 param tables = [
   'alpakas'
-  'events'
   'gutscheine'
   'messages'
   'produkte'

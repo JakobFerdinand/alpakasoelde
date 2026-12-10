@@ -3,6 +3,7 @@ using System.Linq;
 using Azure;
 using Azure.Data.Tables;
 using dashboard_api.shared.entities;
+using DashboardApi.Features.Abrechnung;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Http;
 using Microsoft.Extensions.Logging;
@@ -59,7 +60,7 @@ public sealed class GetAlpakaById
 
     public interface IEventReadStore
     {
-        Task<IReadOnlyList<EventEntity>> GetByAlpakaIdAsync(string alpakaId, CancellationToken cancellationToken);
+        Task<IReadOnlyList<AbrechnungEntity>> GetByAlpakaIdAsync(string alpakaId, CancellationToken cancellationToken);
     }
 
     public sealed class TableReadStore(TableServiceClient tableServiceClient) : IReadStore
@@ -96,19 +97,20 @@ public sealed class GetAlpakaById
                 return null;
             }
 
-            IReadOnlyList<EventEntity> events = await _eventReadStore
+            IReadOnlyList<AbrechnungEntity> events = await _eventReadStore
                 .GetByAlpakaIdAsync(query.Id, cancellationToken)
                 .ConfigureAwait(false);
 
             List<EventResult> eventResults = events
-                .OrderByDescending(e => e.EventDate)
+                .OrderByDescending(e => e.Datum)
                 .ThenByDescending(e => e.RowKey)
                 .Select(e => new EventResult(
                     e.RowKey,
-                    e.EventType,
-                    e.EventDate.ToString("yyyy-MM-dd"),
-                    e.Comment,
-                    e.Cost))
+                    e.Bezeichnung,
+                    e.Datum.ToString("yyyy-MM-dd"),
+                    e.Notiz,
+                    // Betrag 0 ist ein reines Ereignis ohne Kosten.
+                    e.Betrag == 0 ? null : e.Betrag))
                 .ToList();
 
             string? signedUrl = _imageSigner.TrySignReadUrl(alpaka.ImageUrl, TimeSpan.FromMinutes(30));
@@ -116,17 +118,23 @@ public sealed class GetAlpakaById
         }
     }
 
+    /// <summary>
+    /// Ereignisse sind Abrechnungs-Ausgaben mit Tierbezug: die Zeilen der
+    /// Abrechnungstabelle, deren AlpakaIds den gesuchten Key enthalten.
+    /// </summary>
     public sealed class TableEventReadStore(TableServiceClient tableServiceClient) : IEventReadStore
     {
         private readonly TableServiceClient _tableServiceClient = tableServiceClient;
 
-        public async Task<IReadOnlyList<EventEntity>> GetByAlpakaIdAsync(string alpakaId, CancellationToken cancellationToken)
+        public async Task<IReadOnlyList<AbrechnungEntity>> GetByAlpakaIdAsync(string alpakaId, CancellationToken cancellationToken)
         {
-            TableClient tableClient = _tableServiceClient.GetTableClient("events");
+            TableClient tableClient = _tableServiceClient.GetTableClient("abrechnung");
             await tableClient.CreateIfNotExistsAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
 
-            List<EventEntity> events = tableClient
-                .Query<EventEntity>(e => e.PartitionKey == alpakaId)
+            List<AbrechnungEntity> events = tableClient
+                .Query<AbrechnungEntity>()
+                .Where(e => AbrechnungProjektion.AlpakaIdListe(e.AlpakaIds)
+                    .Contains(alpakaId, StringComparer.OrdinalIgnoreCase))
                 .ToList();
 
             return events;

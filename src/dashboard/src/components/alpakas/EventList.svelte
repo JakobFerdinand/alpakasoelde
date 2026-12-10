@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  // Ereignisliste (in der Praxis: die Events des Alpaka-Detail-Endpunkts);
+  // die Daten kommen per Prop, es gibt keinen eigenen Fetch — die ehemalige
+  // /api/events-Schnellabfrage ist mit der Tabellen-Vereinheitlichung
+  // entfallen (docs/adr/0003).
   import {
     CircleEllipsis,
     Scissors,
@@ -11,33 +14,23 @@
   } from '@lucide/svelte';
   import { formatCurrency, formatDate } from '../../utils/formatters';
   import { EVENT_TYPE_ICON_KEYS, normalizeEvents, type EventListItem } from '../../utils/events';
-  import { apiRequest, RequestGate } from '../../utils/api';
-
-  const gate = new RequestGate();
 
   let {
     id,
-    fetchUrl,
     emptyText = 'Keine Ereignisse vorhanden.',
     loadingText = 'Lade Ereignisse...',
     showAlpakaNames = true,
     events = null,
   }: {
     id: string;
-    fetchUrl?: string;
     emptyText?: string;
     loadingText?: string;
     showAlpakaNames?: boolean;
     events?: EventListItem[] | null;
   } = $props();
 
-  let fetched = $state<EventListItem[]>([]);
-  let loading = $state(true);
-  let error = $state('');
-
-  const items = $derived(fetchUrl ? fetched : normalizeEvents(events));
-  const isLoading = $derived(fetchUrl ? loading : events === null);
-  const hasError = $derived(fetchUrl ? error !== '' : false);
+  const items = $derived(normalizeEvents(events));
+  const isLoading = $derived(events === null);
 
   const hasCosts = $derived(items.some((event) => !Number.isNaN(Number(event.cost))));
   const totalCost = $derived(
@@ -51,7 +44,6 @@
   function hasCost(cost: number | string | null | undefined): boolean {
     return !Number.isNaN(Number(cost));
   }
-
   function eventIcon(eventType: string | undefined): typeof CircleEllipsis {
     const normalizedType = (eventType ?? '').trim().toLowerCase();
     switch (EVENT_TYPE_ICON_KEYS[normalizedType]) {
@@ -71,37 +63,11 @@
         return CircleEllipsis;
     }
   }
-
-  async function load() {
-    const signal = gate.start();
-    loading = true;
-    error = '';
-    const outcome = await apiRequest<unknown>(fetchUrl ?? '/api/events', {
-      signal,
-      fallback: 'Ereignisse konnten nicht geladen werden.',
-    });
-    if (!gate.isCurrent(signal)) return;
-    if (outcome.ok) {
-      fetched = normalizeEvents(outcome.data);
-    } else if (outcome.kind !== 'aborted') {
-      console.error(outcome.message);
-      error = 'Ereignisse konnten nicht geladen werden.';
-    }
-    loading = false;
-  }
-
-  onMount(() => {
-    if (!fetchUrl) return;
-    load();
-    return () => gate.dispose();
-  });
 </script>
 
 <div {id} class={`events-content${isLoading ? ' loading' : ''}`}>
   {#if isLoading}
     <p class="loading-text">{loadingText}</p>
-  {:else if hasError}
-    <p class="error">{error}</p>
   {:else if items.length === 0}
     <p class="empty">{emptyText}</p>
   {:else}

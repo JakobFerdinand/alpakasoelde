@@ -16,6 +16,12 @@ public sealed class AbrechnungEntity : ITableEntity
 	public double Betrag { get; set; }
 	public bool Bezahlt { get; set; } = true;
 
+	/// <summary>Alpaka-RowKeys, durch ';' getrennt — leer bedeutet kein Tierbezug.</summary>
+	public string AlpakaIds { get; set; } = string.Empty;
+
+	/// <summary>Freie Notiz, z. B. die früheren Ereignis-Kommentare.</summary>
+	public string? Notiz { get; set; }
+
 	public string PartitionKey { get; set; } = "AbrechnungPartition";
 	public string RowKey { get; set; } = Guid.NewGuid().ToString();
 	public DateTimeOffset? Timestamp { get; set; }

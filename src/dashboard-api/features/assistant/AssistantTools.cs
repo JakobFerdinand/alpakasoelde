@@ -6,7 +6,6 @@ using DashboardApi.Features.Gutscheine;
 using DashboardApi.Features.Messages;
 using DashboardApi.Features.PageViews;
 using Microsoft.Extensions.AI;
-using EventsFeature = DashboardApi.Features.Events.Events;
 
 namespace DashboardApi.Features.Assistant;
 
@@ -24,7 +23,6 @@ public sealed class AssistantTools(
 	GetAbrechnung.Handler abrechnung,
 	GetAlpakas.Handler alpakas,
 	GetAlpakaById.Handler alpakaById,
-	EventsFeature.GetHandler events,
 	AssistantDatabase database)
 {
 	/// <summary>Rows handed to the model per tool call.</summary>
@@ -240,10 +238,10 @@ public sealed class AssistantTools(
 
 	[Description("""
 		Liefert die Ein-/Ausgaben der Farm für ein Jahr: jede Position mit Quelle ('buchung' = eigene Erfassung,
-		'gutschein' = verkaufter Gutschein, 'ereignis' = Alpaka-Ereignis mit Kosten), Art, Datum, Bezeichnung,
-		Kategorie, Anzahl, Einzelpreis, Betrag und Bezahlt-Status, dazu die Summen. Nutze dieses Werkzeug für
-		Fragen nach Einnahmen, Ausgaben, Gewinn und Posten der Abrechnung. Der Käufer wird aus Datenschutzgründen
-		nicht zurückgegeben.
+		'gutschein' = verkaufter Gutschein), Art, Datum, Bezeichnung, Kategorie, Anzahl, Einzelpreis, Betrag und
+		Bezahlt-Status, dazu die Summen. Ereignisse sind Ausgaben mit Tierbezug; Ausgaben ohne Betrag sind reine
+		Ereignisse ohne Kosten. Nutze dieses Werkzeug für Fragen nach Einnahmen, Ausgaben, Gewinn und Posten der
+		Abrechnung. Der Käufer wird aus Datenschutzgründen nicht zurückgegeben.
 		""")]
 	public async Task<AbrechnungsListe> AbrechnungAsync(
 		[Description("Das Abrechnungsjahr, z. B. 2026.")] int jahr,
@@ -304,8 +302,9 @@ public sealed class AssistantTools(
 	}
 
 	[Description("""
-		Listet die Ereignisse der Farm (Scheren, Impfung, Tierarzt und Ähnliches) mit Datum, Kommentar, Kosten
-		und den beteiligten Alpakas, optional auf einen Zeitraum eingeschränkt. Nutze dieses Werkzeug für
+		Listet die Ereignisse der Farm (Scheren, Impfung, Tierarzt und Ähnliches) mit Datum, Notiz, Kosten
+		und den beteiligten Alpakas, optional auf einen Zeitraum eingeschränkt. Ereignisse sind Abrechnungs-
+		Ausgaben mit Tierbezug, reine Ereignisse ohne Kosten tragen keinen Betrag. Nutze dieses Werkzeug für
 		Fragen wie 'Wann war das letzte Scheren?' oder 'Was ist im Juni passiert?'.
 		""")]
 	public async Task<EreignisListe> EreignisseAsync(
@@ -317,15 +316,31 @@ public sealed class AssistantTools(
 		DateOnly? to = ParseDate(bisDatum);
 		Record("ereignisse", new { vonDatum = from?.ToString("yyyy-MM-dd"), bisDatum = to?.ToString("yyyy-MM-dd") });
 
-		IReadOnlyList<EventsFeature.EventResult> all = await events
-			.HandleAsync(new EventsFeature.GetQuery(), cancellationToken)
+		// Ereignisse sind die Abrechnungs-Buchungen mit Tierbezug; die Namen kommen aus der Alpaka-Liste.
+		IReadOnlyList<EintragResult> alleEintraege = await abrechnung
+			.HandleAlleAsync(cancellationToken)
 			.ConfigureAwait(false);
+		Dictionary<string, string> names = (await alpakas
+			.HandleAsync(new GetAlpakas.Query(), cancellationToken)
+			.ConfigureAwait(false))
+			.ToDictionary(alpaka => alpaka.Id, alpaka => alpaka.Name, StringComparer.OrdinalIgnoreCase);
 
-		// The handler loads the whole table and sorts newest first; the window is applied here.
-		List<EventsFeature.EventResult> filtered = all
+		// The projection loads the whole table and sorts newest first; the window is applied here.
+		List<EreignisInfo> filtered = alleEintraege
+			.Where(eintrag => eintrag.AlpakaIds.Count > 0)
+			.SelectMany(eintrag => eintrag.AlpakaIds.Select(alpakaId => new EreignisInfo(
+				eintrag.Id,
+				eintrag.Bezeichnung,
+				eintrag.Datum,
+				eintrag.Notiz,
+				eintrag.Betrag == 0 ? null : eintrag.Betrag,
+				eintrag.AlpakaIds,
+				[.. eintrag.AlpakaIds.Select(id => names.GetValueOrDefault(id))])))
 			.Where(e => DateOnly.TryParse(e.EventDate, out DateOnly date)
 				&& (from is null || date >= from)
 				&& (to is null || date <= to))
+			.OrderByDescending(e => e.EventDate)
+			.ThenByDescending(e => e.Id)
 			.ToList();
 
 		var (rows, hinweis) = Clamp(filtered, MaxRows);
@@ -514,7 +529,16 @@ public sealed class AssistantTools(
 		IReadOnlyList<GetAlpakaById.EventResult> Ereignisse,
 		string? Hinweis);
 
-	public sealed record EreignisListe(int Anzahl, IReadOnlyList<EventsFeature.EventResult> Ereignisse, string? Hinweis);
+	public sealed record EreignisInfo(
+		string Id,
+		string EventType,
+		string EventDate,
+		string? Comment,
+		double? Cost,
+		IReadOnlyList<string> AlpakaIds,
+		IReadOnlyList<string?> AlpakaNames);
+
+	public sealed record EreignisListe(int Anzahl, IReadOnlyList<EreignisInfo> Ereignisse, string? Hinweis);
 
 	public sealed record DatenAbfrage(
 		IReadOnlyList<string> Spalten,

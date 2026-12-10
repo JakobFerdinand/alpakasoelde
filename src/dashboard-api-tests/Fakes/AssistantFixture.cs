@@ -9,7 +9,6 @@ using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging.Abstractions;
 using AssistantFeature = DashboardApi.Features.Assistant.Assistant;
-using EventsFeature = DashboardApi.Features.Events.Events;
 
 namespace DashboardApi.Tests.Fakes;
 
@@ -27,11 +26,10 @@ internal sealed class AssistantFixture
 
 	public List<AlpakaEntity> Alpakas { get; } = [];
 
-	public List<EventEntity> Events { get; } = [];
+	/// <summary>Ereignisse sind Abrechnungs-Ausgaben mit Tierbezug und landen in der Abrechnung.</summary>
+	public List<AbrechnungEntity> Ereignisse { get; } = [];
 
 	public List<AbrechnungEntity> Buchungen { get; } = [];
-
-	public Dictionary<string, string> AlpakaNames { get; } = [];
 
 	public RecordingImageUrlSigner Signer { get; } = new();
 
@@ -41,8 +39,7 @@ internal sealed class AssistantFixture
 		PageViewStore pageViews = new(PageViews);
 		InMemoryGutscheinStore gutscheine = new([.. Gutscheine]);
 		AlpakaStore alpakas = new(Alpakas);
-		EventStore events = new(Events);
-		InMemoryAbrechnungStore abrechnung = new([.. Buchungen]);
+		InMemoryAbrechnungStore abrechnung = new([.. Buchungen, .. Ereignisse]);
 
 		return new AssistantTools(
 			new GetPageViewStats.Handler(pageViews),
@@ -50,11 +47,10 @@ internal sealed class AssistantFixture
 			new GetMessageStats.Handler(messages),
 			new GetOldMessageCount.Handler(messages),
 			new GetGutscheine.Handler(gutscheine),
-			new GetAbrechnung.Handler(abrechnung, gutscheine, events),
+			new GetAbrechnung.Handler(abrechnung, gutscheine),
 			new GetAlpakas.Handler(alpakas, Signer),
-			new GetAlpakaById.Handler(alpakas, Signer, events),
-			new EventsFeature.GetHandler(events, new AlpakaLookup(AlpakaNames)),
-			new AssistantDatabase(pageViews, messages, gutscheine, alpakas, events, new GetAbrechnung.Handler(abrechnung, gutscheine, events)));
+			new GetAlpakaById.Handler(alpakas, Signer, new EreignisReadStore(abrechnung)),
+			new AssistantDatabase(pageViews, messages, gutscheine, alpakas, new GetAbrechnung.Handler(abrechnung, gutscheine)));
 	}
 
 	/// <summary>Mirrors the registration in <c>Program.cs</c>, including the iteration cap and its guard.</summary>
@@ -88,15 +84,22 @@ internal sealed class AssistantFixture
 		RowKey = id
 	};
 
-	public static EventEntity Event(string alpakaId, string rowKey, string eventType, DateTimeOffset eventDate, double? cost = null, string? comment = null) => new()
+	/// <summary>
+	/// Baut ein Ereignis als Abrechnungs-Ausgabe mit Tierbezug: Betrag 0 ist ein
+	/// reines Ereignis ohne Kosten.
+	/// </summary>
+	public static AbrechnungEntity Ereignis(string alpakaId, string rowKey, string eventType, DateTimeOffset eventDate, double? cost = null, string? notiz = null) => new()
 	{
-		EventType = eventType,
-		EventDate = eventDate,
-		Cost = cost,
-		Comment = comment,
-		PartitionKey = alpakaId,
 		RowKey = rowKey,
-		SharedEventId = rowKey
+		Art = "ausgabe",
+		Datum = eventDate,
+		Bezeichnung = eventType,
+		Notiz = notiz,
+		AlpakaIds = alpakaId,
+		Anzahl = 1,
+		Einzelpreis = cost ?? 0,
+		Betrag = cost ?? 0,
+		Bezahlt = true
 	};
 
 	public static MessageEntity Message(int daysAgo, bool isSpam = false) => new()
@@ -131,21 +134,12 @@ internal sealed class AssistantFixture
 			=> Task.FromResult(entities.Find(entity => entity.RowKey == id));
 	}
 
-	private sealed class EventStore(List<EventEntity> entities) : EventsFeature.IEventStore, GetAlpakaById.IEventReadStore
+	/// <summary>Liest die Ereignisse eines Alpakas aus der Abrechnung, so wie es die Tabelle tut.</summary>
+	private sealed class EreignisReadStore(InMemoryAbrechnungStore store) : GetAlpakaById.IEventReadStore
 	{
-		public Task<IReadOnlyList<EventEntity>> GetAllAsync(CancellationToken cancellationToken)
-			=> Task.FromResult<IReadOnlyList<EventEntity>>(entities);
-
-		public Task<IReadOnlyList<EventEntity>> GetByAlpakaIdAsync(string alpakaId, CancellationToken cancellationToken)
-			=> Task.FromResult<IReadOnlyList<EventEntity>>([.. entities.Where(entity => entity.PartitionKey == alpakaId)]);
-
-		public Task AddAsync(EventEntity entity, CancellationToken cancellationToken)
-			=> throw new NotSupportedException("The assistant is read-only.");
-	}
-
-	private sealed class AlpakaLookup(Dictionary<string, string> names) : EventsFeature.IAlpakaLookupStore
-	{
-		public Task<IDictionary<string, string>> GetNamesAsync(CancellationToken cancellationToken)
-			=> Task.FromResult<IDictionary<string, string>>(names);
+		public Task<IReadOnlyList<AbrechnungEntity>> GetByAlpakaIdAsync(string alpakaId, CancellationToken cancellationToken)
+			=> Task.FromResult<IReadOnlyList<AbrechnungEntity>>([.. store.Entities
+				.Where(entity => AbrechnungProjektion.AlpakaIdListe(entity.AlpakaIds)
+					.Contains(alpakaId, StringComparer.OrdinalIgnoreCase))]);
 	}
 }

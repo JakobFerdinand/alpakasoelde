@@ -2,8 +2,8 @@
   // Einnahmen/Ausgaben-Rechnung: drei Ansichten auf denselben Daten.
   // "Jahresabschluss" und "Monatsraster" sind Übersichten, "Kassenbuch" ist
   // die editierbare Eingabetabelle. Die Liste kommt aus /api/abrechnung und
-  // enthält neben eigenen Buchungen die verknüpften Quellen: verkaufte
-  // Gutscheine (Einnahmen) und Alpaka-Ereignisse mit Kosten (Ausgaben).
+  // enthält neben eigenen Buchungen (Ereignisse sind Ausgaben mit Alpaka-
+  // Bezug darunter) die verknüpften verkauften Gutscheine als Einnahmen.
   import { onMount } from 'svelte';
   import { apiRequest, RequestGate, type ApiResult } from '../../utils/api';
   import { normalizeGutschein, type GutscheinRaw } from '../../utils/gutschein';
@@ -223,7 +223,7 @@
     }
   }
 
-  /** Stammdaten für die Ereignis-Schnellerfassung; scheitert sie, bleibt die Auswahl einfach leer. */
+  /** Stammdaten für die Alpaka-Auswahl in der Ausgabe-Erfassung; scheitert sie, bleibt die Auswahl einfach leer. */
   async function alpakasLaden() {
     const outcome = await apiRequest<unknown[]>('/api/alpakas', {
       fallback: 'Alpakas konnten nicht geladen werden.',
@@ -263,40 +263,6 @@
     jahreLaden();
     if (await eintraegeLaden()) statusAnzeigen(`Gutschein ${nummer} wurde gespeichert.`);
     else statusAnzeigen('Die Abrechnung konnte nicht geladen werden.', true);
-    return null;
-  }
-
-  /**
-   * Erfasst ein Alpaka-Ereignis mit Kosten direkt aus dem Kassenbuch über die
-   * bestehende Events-API; die verknüpfte Zeile liefert danach der Server.
-   */
-  async function ereignisSpeichern(ereignis: {
-    datum: string;
-    eventTyp: string;
-    notiz: string;
-    alpakaId: string;
-    betrag: number;
-  }): Promise<string | null> {
-    const outcome = await apiRequest<unknown>('/api/events', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        eventType: ereignis.eventTyp,
-        alpakaIds: [ereignis.alpakaId],
-        eventDate: ereignis.datum,
-        cost: ereignis.betrag,
-        comment: ereignis.notiz.trim() || null,
-      }),
-      fallback: 'Das Ereignis konnte nicht gespeichert werden.',
-    });
-    if (!outcome.ok) return anfrageFehlgeschlagen(outcome);
-
-    jahreLaden();
-    if (await eintraegeLaden()) {
-      statusAnzeigen(`Ereignis "${ereignis.notiz.trim() || ereignis.eventTyp}" wurde gespeichert.`);
-    } else {
-      statusAnzeigen('Die Abrechnung konnte nicht geladen werden.', true);
-    }
     return null;
   }
 </script>
@@ -348,7 +314,6 @@
           onSpeichern={buchungSpeichern}
           onLoeschen={buchungLoeschen}
           onGutscheinSpeichern={gutscheinSpeichern}
-          onEreignisSpeichern={ereignisSpeichern}
           onProduktAnlegen={produktSpeichern}
         />
       {:else if tab === 'produkte'}

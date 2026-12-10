@@ -4,7 +4,6 @@ using Azure.Storage.Blobs;
 using DashboardApi.Features.Alpakas;
 using DashboardApi.Features.Assistant;
 using DashboardApi.Features.Abrechnung;
-using DashboardApi.Features.Events;
 using DashboardApi.Features.Gutscheine;
 using DashboardApi.Features.Messages;
 using DashboardApi.Features.PageViews;
@@ -37,8 +36,6 @@ var host = new HostBuilder()
         services.AddScoped<DeleteMessage.Handler>();
         services.AddScoped<GetPageViewStats.Handler>();
         services.AddScoped<GetPageViewSessions.Handler>();
-        services.AddScoped<Events.GetHandler>();
-        services.AddScoped<Events.AddHandler>();
         services.AddScoped<GetGutscheine.Handler>();
         services.AddScoped<AddGutschein.Handler>();
         services.AddScoped<RedeemGutschein.Handler>();
@@ -98,8 +95,6 @@ var host = new HostBuilder()
         services.AddScoped<GetMessages.IReadStore, GetMessages.TableReadStore>();
         services.AddScoped<GetPageViewStats.IPageViewReadStore, GetPageViewStats.TablePageViewReadStore>();
         services.AddScoped<DeleteMessage.IStore, DeleteMessage.TableStore>();
-        services.AddScoped<Events.IEventStore, Events.TableEventStore>();
-        services.AddScoped<Events.IAlpakaLookupStore, Events.TableAlpakaLookupStore>();
         services.AddScoped<IGutscheinStore, TableGutscheinStore>();
         services.AddScoped<GetAbrechnung.Handler>();
         services.AddScoped<AddAbrechnungEintrag.Handler>();

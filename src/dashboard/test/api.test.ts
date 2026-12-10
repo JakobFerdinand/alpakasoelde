@@ -117,14 +117,14 @@ describe('apiRequest', () => {
       throw TypeError('fetch failed');
     });
 
-    const outcome = await apiRequest('/api/events', {
-      fallback: 'Ereignisse konnten nicht geladen werden.',
+    const outcome = await apiRequest('/api/abrechnung', {
+      fallback: 'Die Abrechnung konnte nicht geladen werden.',
     });
 
     expect(outcome).toEqual({
       ok: false,
       kind: 'network',
-      message: 'Ereignisse konnten nicht geladen werden.',
+      message: 'Die Abrechnung konnte nicht geladen werden.',
     });
   });
 

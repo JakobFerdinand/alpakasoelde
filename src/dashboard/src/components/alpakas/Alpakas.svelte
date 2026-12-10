@@ -88,16 +88,22 @@
     }
     eventDateInput.setCustomValidity('');
 
+    const betrag = eventCost ? Number(eventCost) : 0;
+
+    // Ereignisse sind Abrechnungs-Ausgaben mit Tierbezug; der Ereignistyp
+    // dient als Kategorie, wenn Kosten anfallen.
     const payload = {
-      eventType,
+      art: 'ausgabe',
+      datum: eventDate,
+      bezeichnung: eventType,
+      kategorie: betrag > 0 ? eventType : null,
+      notiz: eventComment.trim() || null,
       alpakaIds: selectedAlpakaIds,
-      eventDate,
-      cost: eventCost ? Number(eventCost) : null,
-      comment: eventComment.trim() || null,
+      betrag,
     };
 
     eventSubmitting = true;
-    const outcome = await apiRequest<unknown>('/api/events', {
+    const outcome = await apiRequest<unknown>('/api/abrechnung', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -159,8 +165,10 @@
           id="add-alpaka-toggle"
           class="add-btn"
           aria-label="Neues Alpaka hinzufügen"
-          onclick={() => (alpakaModalOpen = true)}>+</button
+          onclick={() => (alpakaModalOpen = true)}
         >
+          +
+        </button>
       </div>
     </div>
     <table id="alpaka-table" class="alpaka-table">
@@ -321,9 +329,9 @@
           placeholder="Details zum Ereignis"
           bind:value={eventComment}></textarea>
       </FormField>
-      <button type="submit" class="primary-button" disabled={eventSubmitting}
-        >Ereignis speichern</button
-      >
+      <button type="submit" class="primary-button" disabled={eventSubmitting}>
+        Ereignis speichern
+      </button>
     </form>
   </Modal>
 </section>

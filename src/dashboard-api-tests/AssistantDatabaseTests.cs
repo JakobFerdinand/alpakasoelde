@@ -83,7 +83,7 @@ public sealed class AssistantDatabaseTests
 	{
 		AssistantFixture fixture = new();
 		fixture.Alpakas.Add(AssistantFixture.Alpaka("alpaka-1", "Richard"));
-		fixture.Events.Add(AssistantFixture.Event("alpaka-1", "e-1", "Scheren", new DateTimeOffset(2026, 5, 10, 0, 0, 0, TimeSpan.Zero), cost: 30));
+		fixture.Ereignisse.Add(AssistantFixture.Ereignis("alpaka-1", "e-1", "Scheren", new DateTimeOffset(2026, 5, 10, 0, 0, 0, TimeSpan.Zero), cost: 30));
 		fixture.Gutscheine.Add(InMemoryGutscheinStore.Gutschein("202501", DateTimeOffset.UtcNow.AddDays(-9)));
 
 		AssistantTools.DatenAbfrage events = await Ask(fixture, "SELECT alpaka_name, typ, monat, kosten FROM ereignisse");

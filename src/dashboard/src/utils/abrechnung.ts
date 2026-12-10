@@ -1,19 +1,21 @@
 /**
  * Abrechnung type definitions and normalization utilities.
  *
- * The API merges three sources into one list: own book entries ("buchung",
- * editable), sold vouchers ("gutschein", read-only) and alpaka events with
- * costs ("ereignis", read-only).
+ * The API merges two sources into one list: own book entries ("buchung",
+ * editable — Ereignisse sind Ausgaben mit Alpaka-Bezug darunter) and sold
+ * vouchers ("gutschein", read-only).
  */
 
 export interface AbrechnungEintrag {
   id: string;
-  quelle: 'buchung' | 'gutschein' | 'ereignis';
+  quelle: 'buchung' | 'gutschein';
   art: 'einnahme' | 'ausgabe';
   datum: string;
   bezeichnung: string;
   kategorie: string | null;
   person: string | null;
+  notiz: string | null;
+  alpakaIds: string[];
   anzahl: number;
   einzelpreis: number;
   betrag: number;
@@ -35,6 +37,10 @@ export interface AbrechnungEintragRaw {
   Kategorie?: string | null;
   person?: string | null;
   Person?: string | null;
+  notiz?: string | null;
+  Notiz?: string | null;
+  alpakaIds?: string[];
+  AlpakaIds?: string[];
   anzahl?: number;
   Anzahl?: number;
   einzelpreis?: number;
@@ -58,6 +64,12 @@ export const normalizeAbrechnungEintrag = (
   bezeichnung: eintrag?.bezeichnung ?? eintrag?.Bezeichnung ?? '',
   kategorie: eintrag?.kategorie ?? eintrag?.Kategorie ?? null,
   person: eintrag?.person ?? eintrag?.Person ?? null,
+  notiz: eintrag?.notiz ?? eintrag?.Notiz ?? null,
+  alpakaIds: Array.isArray(eintrag?.alpakaIds)
+    ? eintrag.alpakaIds
+    : Array.isArray(eintrag?.AlpakaIds)
+      ? eintrag.AlpakaIds
+      : [],
   anzahl: eintrag?.anzahl ?? eintrag?.Anzahl ?? 1,
   einzelpreis: eintrag?.einzelpreis ?? eintrag?.Einzelpreis ?? 0,
   betrag: eintrag?.betrag ?? eintrag?.Betrag ?? 0,
@@ -80,6 +92,8 @@ export interface AbrechnungBuchung {
   bezeichnung: string;
   kategorie?: string | null;
   person?: string | null;
+  notiz?: string | null;
+  alpakaIds?: string[] | null;
   anzahl?: number | null;
   einzelpreis?: number | null;
   betrag?: number | null;

@@ -2,9 +2,9 @@
   // Editierbare Eingabetabelle: alle Buchungen eines Jahres mit getrennten
   // Ein-/Aus-Spalten und Summenzeile. Die Zeile ist die Eingabe: Bearbeiten
   // passiert direkt in den Zellen, "+ Einnahme/+ Ausgabe" fügt oben eine neue
-  // Zeile ein; Enter speichert, Escape bricht ab. Die verknüpften Quellen
-  // (verkaufte Gutscheine, Alpaka-Ereignisse mit Kosten) erscheinen
-  // schreibgeschützt mit Herkunfts-Badge.
+  // Zeile ein; Enter speichert, Escape bricht ab. Eine Ausgabe mit Alpaka-
+  // Auswahl ist ein Ereignis, mit Betrag 0 ein reines Ereignis ohne Kosten.
+  // Verkaufte Gutscheine erscheinen schreibgeschützt mit Herkunfts-Badge.
   import { formatCurrency, formatDate, parseGermanNumber as toZahl } from '../../utils/formatters';
   import {
     ausgabenSumme,
@@ -25,7 +25,6 @@
     onSpeichern,
     onLoeschen,
     onGutscheinSpeichern,
-    onEreignisSpeichern,
     onProduktAnlegen,
   }: {
     jahr: number;
@@ -39,17 +38,10 @@
       betrag: number;
       verkauftAn: string;
     }) => Promise<string | null>;
-    onEreignisSpeichern: (ereignis: {
-      datum: string;
-      eventTyp: string;
-      notiz: string;
-      alpakaId: string;
-      betrag: number;
-    }) => Promise<string | null>;
     onProduktAnlegen: (produkt: { name: string; preis: number }) => Promise<string | null>;
   } = $props();
 
-  type Modus = 'buchung' | 'gutschein' | 'ereignis';
+  type Modus = 'buchung' | 'gutschein';
 
   type Entwurf = {
     art: 'einnahme' | 'ausgabe';
@@ -58,7 +50,8 @@
     kategorie: string;
     person: string;
     notiz: string;
-    alpakaId: string;
+    /** Tierbezug: Ereignisse sind Ausgaben mit mindestens einem Alpaka. */
+    alpakaIds: string[];
     anzahl: string;
     einzelpreis: string;
     betrag: string;
@@ -81,7 +74,7 @@
     kategorie: '',
     person: '',
     notiz: '',
-    alpakaId: '',
+    alpakaIds: [],
     anzahl: '1',
     einzelpreis: '',
     betrag: '',
@@ -98,8 +91,8 @@
       bezeichnung: eintrag.bezeichnung,
       kategorie: eintrag.kategorie ?? '',
       person: eintrag.person ?? '',
-      notiz: '',
-      alpakaId: '',
+      notiz: eintrag.notiz ?? '',
+      alpakaIds: [...eintrag.alpakaIds],
       anzahl: String(eintrag.anzahl),
       einzelpreis: String(eintrag.einzelpreis),
       betrag: String(eintrag.betrag),
@@ -112,7 +105,7 @@
   };
 
   let neuOffen = $state(false);
-  let neuerModus = $state<'buchung' | 'gutschein' | 'ereignis'>('buchung');
+  let neuerModus = $state<'buchung' | 'gutschein'>('buchung');
   let neuerEntwurf = $state<Entwurf>(leererEntwurf('einnahme'));
   let bearbeiteId = $state<string | null>(null);
   let bearbeitungsEntwurf = $state<Entwurf>(leererEntwurf('einnahme'));
@@ -150,15 +143,6 @@
     neuOffen = true;
   };
 
-  /** Neue Ereignis-Zeile: speichert ein Alpaka-Ereignis mit Kosten. */
-  const startNeuEreignis = () => {
-    neuerEntwurf = leererEntwurf('ausgabe');
-    neuerModus = 'ereignis';
-    bearbeiteId = null;
-    formFehler = '';
-    neuOffen = true;
-  };
-
   const startBearbeiten = (eintrag: AbrechnungEintrag) => {
     neuOffen = false;
     bearbeitungsEntwurf = entwurfVon(eintrag);
@@ -188,19 +172,19 @@
       if (toZahl(entwurf.betrag) <= 0) return 'Der Betrag muss größer als 0 sein.';
       return null;
     }
-    if (modus === 'ereignis') {
-      if (!entwurf.bezeichnung.trim()) return 'Bitte den Ereignistyp angeben.';
-      if (!entwurf.alpakaId) return 'Bitte ein Alpaka auswählen.';
-      if (toZahl(entwurf.betrag) <= 0) return 'Bitte Kosten größer als 0 angeben.';
-      return null;
-    }
     if (!entwurf.bezeichnung.trim()) return 'Bitte eine Bezeichnung angeben.';
     if (entwurf.art === 'einnahme') {
       if (toZahl(entwurf.anzahl) <= 0) return 'Die Anzahl muss größer als 0 sein.';
       if (toZahl(entwurf.einzelpreis) <= 0) return 'Der Einzelpreis muss größer als 0 sein.';
     } else {
-      if (toZahl(entwurf.betrag) <= 0) return 'Der Betrag muss größer als 0 sein.';
-      if (!entwurf.kategorie.trim()) return 'Bitte eine Kategorie angeben.';
+      if (toZahl(entwurf.betrag) < 0) return 'Der Betrag darf nicht negativ sein.';
+      // Betrag 0 ist ein reines Ereignis ohne Kosten und braucht einen Tierbezug.
+      if (toZahl(entwurf.betrag) === 0 && entwurf.alpakaIds.length === 0) {
+        return 'Bei Betrag 0 bitte mindestens ein Alpaka auswählen.';
+      }
+      if (toZahl(entwurf.betrag) > 0 && !entwurf.kategorie.trim()) {
+        return 'Bitte eine Kategorie angeben.';
+      }
     }
     return null;
   };
@@ -221,14 +205,6 @@
         betrag: toZahl(entwurf.betrag),
         verkauftAn: entwurf.person.trim(),
       });
-    } else if (modus === 'ereignis') {
-      error = await onEreignisSpeichern({
-        datum: entwurf.datum,
-        eventTyp: entwurf.bezeichnung.trim(),
-        notiz: entwurf.notiz.trim(),
-        alpakaId: entwurf.alpakaId,
-        betrag: toZahl(entwurf.betrag),
-      });
     } else {
       const buchung: AbrechnungBuchung =
         entwurf.art === 'einnahme'
@@ -246,7 +222,9 @@
               art: 'ausgabe',
               datum: entwurf.datum,
               bezeichnung: entwurf.bezeichnung.trim(),
-              kategorie: entwurf.kategorie.trim(),
+              kategorie: entwurf.kategorie.trim() || null,
+              notiz: entwurf.notiz.trim() || null,
+              alpakaIds: entwurf.alpakaIds.length > 0 ? entwurf.alpakaIds : null,
               betrag: toZahl(entwurf.betrag),
             };
       error = await onSpeichern(buchung, id);
@@ -291,7 +269,13 @@
   }
 
   const quelleLabel = (quelle: AbrechnungEintrag['quelle']): string =>
-    quelle === 'gutschein' ? 'Gutschein' : 'Ereignis';
+    quelle === 'gutschein' ? 'Gutschein' : 'Buchung';
+
+  /** Alpaka-Namen zu den Tier-Ids einer Zeile, für die Darstellung im Kassenbuch. */
+  const alpakaNamen = (alpakaIds: string[]): string[] =>
+    alpakaIds
+      .map((id) => (alpakas ?? []).find((alpaka) => alpaka.id === id)?.name ?? null)
+      .filter((name): name is string => name !== null);
 
   /** Einmalige Bezeichnungen der bestehenden Einträge, nach Buchungsart, für die Vorschläge des Bezeichnungs-Dropdowns. */
   const bezeichnungsVorschlaege = (art: AbrechnungEintrag['art']): string[] =>
@@ -393,16 +377,6 @@
     );
     return [...kunden].sort((x, y) => x.localeCompare(y, 'de'));
   });
-
-  /** Ereignistypen aus den verknüpften Ereignis-Zeilen, für die Schnellerfassung. */
-  const ereignisTypVorschlaege = $derived.by(() => {
-    const typen = new Set(
-      eintraege
-        .filter((eintrag) => eintrag.quelle === 'ereignis' && eintrag.kategorie)
-        .map((eintrag) => eintrag.kategorie as string),
-    );
-    return [...typen].sort((x, y) => x.localeCompare(y, 'de'));
-  });
 </script>
 
 {#snippet feldBuchung(entwurf: Entwurf, modus: Modus, id?: string)}
@@ -416,22 +390,6 @@
         placeholder="Verkauft an"
         ariaLabel="Verkauft an"
         onKeydown={(event) => onZeileKeydown(event, entwurf, id)}
-      />
-    {:else if modus === 'ereignis'}
-      <VorschlagsEingabe
-        bind:wert={entwurf.bezeichnung}
-        vorschlaege={ereignisTypVorschlaege}
-        placeholder="Ereignistyp, z. B. Tierarzt"
-        ariaLabel="Ereignistyp"
-        onKeydown={(event) => onZeileKeydown(event, entwurf, id)}
-      />
-      <input
-        type="text"
-        class="eingabe-klein"
-        bind:value={entwurf.notiz}
-        placeholder="Notiz (optional)"
-        aria-label="Notiz"
-        onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
       />
     {:else}
       <VorschlagsEingabe
@@ -450,6 +408,15 @@
           ariaLabel="Käufer"
           onKeydown={(event) => onZeileKeydown(event, entwurf, id)}
         />
+      {:else}
+        <input
+          type="text"
+          class="eingabe-klein"
+          bind:value={entwurf.notiz}
+          placeholder="Notiz (optional)"
+          aria-label="Notiz"
+          onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
+        />
       {/if}
     {/if}
   </div>
@@ -457,25 +424,31 @@
 
 {#snippet feldGruppe(entwurf: Entwurf, modus: Modus, id?: string)}
   <div class="feld feld-gruppe">
-    {#if modus === 'gutschein'}{:else if modus === 'ereignis'}
-      <select
-        bind:value={entwurf.alpakaId}
-        aria-label="Alpaka"
-        disabled={alpakas === null}
-        onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
-      >
-        <option value="">{alpakas === null ? 'Alpakas laden…' : 'Alpaka wählen'}</option>
-        {#each alpakas ?? [] as alpaka (alpaka.id)}
-          <option value={alpaka.id}>{alpaka.name}</option>
-        {/each}
-      </select>
-    {:else if entwurf.art === 'einnahme'}
+    {#if modus === 'gutschein'}{:else if entwurf.art === 'einnahme'}
       <label class="checkbox klein">
         <input type="checkbox" bind:checked={entwurf.bezahlt} />
         <span>bezahlt</span>
       </label>
     {:else}
+      <select
+        multiple
+        size={2}
+        bind:value={entwurf.alpakaIds}
+        aria-label="Alpakas, Mehrfachauswahl für Ereignisse"
+        disabled={alpakas === null}
+        onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
+      >
+        {#if alpakas === null}
+          <option value="">Alpakas laden…</option>
+        {:else if alpakas.length === 0}
+          <option value="">Kein Alpaka vorhanden</option>
+        {/if}
+        {#each alpakas ?? [] as alpaka (alpaka.id)}
+          <option value={alpaka.id}>{alpaka.name}</option>
+        {/each}
+      </select>
       <VorschlagsEingabe
+        klein
         bind:wert={entwurf.kategorie}
         vorschlaege={kategorieVorschlaege}
         placeholder="Kategorie"
@@ -555,7 +528,7 @@
     {/if}
   </div>
   <div class="feld feld-aus zahl">
-    {#if entwurf.art === 'ausgabe' && (modus === 'buchung' || modus === 'ereignis')}
+    {#if entwurf.art === 'ausgabe' && modus === 'buchung'}
       <input
         type="text"
         inputmode="decimal"
@@ -620,9 +593,6 @@
             <button type="button" class="chip-knopf" onclick={startNeuGutschein}>
               <Plus /> Gutschein
             </button>
-            <button type="button" class="chip-knopf" onclick={startNeuEreignis}>
-              <Plus /> Ereignis
-            </button>
           </div>
         </td>
       </tr>
@@ -670,6 +640,14 @@
               {#if eintrag.person}
                 · {eintrag.person}
               {/if}
+              {#if eintrag.notiz}
+                · {eintrag.notiz}
+              {/if}
+              {#if eintrag.art === 'ausgabe' && eintrag.alpakaIds.length > 0}
+                <span class="badge badge-himmelblau">
+                  {alpakaNamen(eintrag.alpakaIds).join(', ') || 'Ereignis'}
+                </span>
+              {/if}
               {#if eintrag.art === 'einnahme' && !eintrag.bezahlt}
                 <span class="badge badge-backstein">offen</span>
               {/if}
@@ -677,8 +655,10 @@
             <td class="zahl ein" class:leer={eintrag.art !== 'einnahme'}>
               {eintrag.art === 'einnahme' ? formatCurrency(eintrag.betrag) : ''}
             </td>
-            <td class="zahl aus" class:leer={eintrag.art !== 'ausgabe'}>
-              {eintrag.art === 'ausgabe' ? formatCurrency(eintrag.betrag) : ''}
+            <td class="zahl aus" class:leer={eintrag.art !== 'ausgabe' || eintrag.betrag === 0}>
+              {eintrag.art === 'ausgabe' && eintrag.betrag > 0
+                ? formatCurrency(eintrag.betrag)
+                : ''}
             </td>
             <td class="aktionen" class:leer={eintrag.quelle !== 'buchung'}>
               {#if eintrag.quelle === 'buchung'}

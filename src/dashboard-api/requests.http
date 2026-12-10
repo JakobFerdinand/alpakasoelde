@@ -89,20 +89,40 @@ DELETE {{devbase}}/api/messages/{{messageId}}
 
 ###
 
-POST {{devbase}}/api/events
+# Ereignisse sind Abrechnungs-Ausgaben mit Tierbezug; Betrag 0 ist ein
+# reines Ereignis ohne Kosten und braucht mindestens ein Alpaka.
+
+POST {{devbase}}/api/abrechnung
 Content-Type: application/json
 
 {
-  "eventType": "Impfen",
+  "art": "ausgabe",
+  "datum": "2024-06-01",
+  "bezeichnung": "Impfen",
+  "kategorie": "Impfen",
+  "notiz": "Impftermin beim Tierarzt",
   "alpakaIds": ["REPLACE-WITH-ALPAKA-ID"],
-  "eventDate": "2024-06-01",
-  "cost": 45.5,
-  "comment": "Impftermin beim Tierarzt"
+  "betrag": 45.5
 }
 
 ###
 
-GET {{devbase}}/api/events
+POST {{devbase}}/api/abrechnung
+Content-Type: application/json
+
+{
+  "art": "ausgabe",
+  "datum": "2024-06-15",
+  "bezeichnung": "Nägel schneiden",
+  "alpakaIds": ["REPLACE-WITH-ALPAKA-ID"],
+  "betrag": 0
+}
+
+###
+
+# Alle Jahre in einem Rutsch, für die Hof-Übersicht
+
+GET {{base}}/api/abrechnung?jahr=alle
 
 ###
 
@@ -312,8 +332,7 @@ Content-Type: application/json
 ###
 
 # Assistant — needs two tools: today's date first, then the events
-POST {{base}}/api/assistant
-Content-Type: application/json
+POST {{base}}/api/assistantContent-Type: application/json
 
 {
   "question": "Wann war das letzte Scheren, und wie lange ist das her?"

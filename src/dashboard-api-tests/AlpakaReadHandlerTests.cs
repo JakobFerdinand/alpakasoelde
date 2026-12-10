@@ -1,3 +1,4 @@
+using DashboardApi.Features.Abrechnung;
 using DashboardApi.Features.Alpakas;
 using DashboardApi.Tests.Fakes;
 using dashboard_api.shared.entities;
@@ -18,10 +19,11 @@ public sealed class AlpakaReadHandlerTests
 			=> Task.FromResult(entity is not null && entity.RowKey == id ? entity : null);
 	}
 
-	private sealed class StubEventReadStore(params EventEntity[] events) : GetAlpakaById.IEventReadStore
+	private sealed class StubEventReadStore(params AbrechnungEntity[] events) : GetAlpakaById.IEventReadStore
 	{
-		public Task<IReadOnlyList<EventEntity>> GetByAlpakaIdAsync(string alpakaId, CancellationToken cancellationToken)
-			=> Task.FromResult<IReadOnlyList<EventEntity>>([.. events.Where(e => e.PartitionKey == alpakaId)]);
+		public Task<IReadOnlyList<AbrechnungEntity>> GetByAlpakaIdAsync(string alpakaId, CancellationToken cancellationToken)
+			=> Task.FromResult<IReadOnlyList<AbrechnungEntity>>([.. events
+				.Where(e => AbrechnungProjektion.AlpakaIdListe(e.AlpakaIds).Contains(alpakaId, StringComparer.OrdinalIgnoreCase))]);
 	}
 
 	private static AlpakaEntity Alpaka(string id, string name, string? imageUrl) => new()
@@ -32,15 +34,18 @@ public sealed class AlpakaReadHandlerTests
 		RowKey = id
 	};
 
-	private static EventEntity Event(string rowKey, string eventType, DateTimeOffset eventDate, double? cost = null, string? comment = null) => new()
+	private static AbrechnungEntity Event(string rowKey, string eventType, DateTimeOffset eventDate, double? cost = null, string? notiz = null, string alpakaId = "alpaka-1") => new()
 	{
-		EventType = eventType,
-		EventDate = eventDate,
-		Cost = cost,
-		Comment = comment,
-		PartitionKey = "alpaka-1",
 		RowKey = rowKey,
-		SharedEventId = rowKey
+		Art = "ausgabe",
+		Datum = eventDate,
+		Bezeichnung = eventType,
+		Notiz = notiz,
+		AlpakaIds = alpakaId,
+		Anzahl = 1,
+		Einzelpreis = cost ?? 0,
+		Betrag = cost ?? 0,
+		Bezahlt = true
 	};
 
 	private static DateTimeOffset Day(int month, int day) => new(2025, month, day, 0, 0, 0, TimeSpan.Zero);
@@ -85,7 +90,7 @@ public sealed class AlpakaReadHandlerTests
 			new StubByIdStore(Alpaka("alpaka-1", "Richard", "https://storage/alpakas/richard.jpg")),
 			signer,
 			new StubEventReadStore(
-				Event("e-mai", "Scheren", Day(5, 2), cost: 180, comment: "Ganze Herde"),
+				Event("e-mai", "Scheren", Day(5, 2), cost: 180, notiz: "Ganze Herde"),
 				Event("e-juni", "Impfen", Day(6, 1)),
 				Event("e-april", "Entwurmen", Day(4, 1))));
 
@@ -106,13 +111,10 @@ public sealed class AlpakaReadHandlerTests
 	[Fact]
 	public async Task The_detail_only_lists_events_of_that_alpaka()
 	{
-		EventEntity otherAlpakasEvent = Event("e-fremd", "Impfen", Day(6, 1));
-		otherAlpakasEvent.PartitionKey = "alpaka-2";
-
 		GetAlpakaById.Handler handler = new(
 			new StubByIdStore(Alpaka("alpaka-1", "Richard", null)),
 			new RecordingImageUrlSigner(),
-			new StubEventReadStore(Event("e-mai", "Scheren", Day(5, 2)), otherAlpakasEvent));
+			new StubEventReadStore(Event("e-mai", "Scheren", Day(5, 2)), Event("e-fremd", "Impfen", Day(6, 1), alpakaId: "alpaka-2")));
 
 		GetAlpakaById.Result? detail = await handler.HandleAsync(new GetAlpakaById.Query("alpaka-1"), TestContext.Current.CancellationToken);
 

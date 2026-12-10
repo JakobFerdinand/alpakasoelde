@@ -7,6 +7,8 @@ namespace DashboardApi.Features.Abrechnung;
 /// Ein Abrechnungs-Buchungssatz, wie ihn Add und Update annehmen. Für eine
 /// Einnahme wird der Betrag aus Anzahl × Einzelpreis gerechnet, für eine
 /// Ausgabe wird Anzahl/Einzelpreis ignoriert und der Betrag direkt gesetzt.
+/// Eine Ausgabe mit Tierbezug (AlpakaIds) ist ein Ereignis; mit Betrag 0 ist
+/// sie ein reines Ereignis ohne Kosten.
 /// </summary>
 public sealed record BuchungsCommand(
 	string Art,
@@ -17,7 +19,9 @@ public sealed record BuchungsCommand(
 	double? Anzahl,
 	double? Einzelpreis,
 	double? Betrag,
-	bool? Bezahlt);
+	bool? Bezahlt,
+	List<string>? AlpakaIds,
+	string? Notiz);
 
 /// <summary>Eine Buchung, wie sie das Dashboard im Anfrageinhalt von Add und Update schickt.</summary>
 public sealed record BuchungsRequest
@@ -31,6 +35,8 @@ public sealed record BuchungsRequest
 	public double? Einzelpreis { get; init; }
 	public double? Betrag { get; init; }
 	public bool? Bezahlt { get; init; }
+	public List<string>? AlpakaIds { get; init; }
+	public string? Notiz { get; init; }
 
 	public BuchungsCommand ToCommand() => new(
 		Art ?? string.Empty,
@@ -41,7 +47,9 @@ public sealed record BuchungsRequest
 		Anzahl,
 		Einzelpreis,
 		Betrag,
-		Bezahlt);
+		Bezahlt,
+		AlpakaIds,
+		Notiz);
 }
 
 /// <summary>Geteilte Validierung von Add und Update.</summary>
@@ -76,15 +84,34 @@ public static class AbrechnungValidierung
 			return (null, "Die Bezeichnung darf höchstens 200 Zeichen enthalten.");
 		}
 
+		// Tierbezug: getrimmt, ohne Leerzeichen-Einträge, ohne Duplikate.
+		List<string> alpakaIds = [.. (command.AlpakaIds ?? [])
+			.Where(id => !string.IsNullOrWhiteSpace(id))
+			.Select(id => id.Trim())
+			.Distinct(StringComparer.OrdinalIgnoreCase)];
+
+		string? notiz = string.IsNullOrWhiteSpace(command.Notiz) ? null : command.Notiz.Trim();
+		if (notiz is { Length: > 1000 })
+		{
+			return (null, "Die Notiz darf maximal 1000 Zeichen enthalten.");
+		}
+
 		AbrechnungEntity entity = new()
 		{
 			Art = art,
 			Datum = datum,
 			Bezeichnung = bezeichnung,
+			AlpakaIds = string.Join(';', alpakaIds),
+			Notiz = notiz,
 		};
 
 		if (art == ArtEinnahme)
 		{
+			if (alpakaIds.Count > 0)
+			{
+				return (null, "Einnahmen können keinem Alpaka zugeordnet werden.");
+			}
+
 			double anzahl = command.Anzahl ?? 1;
 			if (anzahl <= 0)
 			{
@@ -113,13 +140,19 @@ public static class AbrechnungValidierung
 		}
 		else
 		{
-			if (command.Betrag is null or <= 0)
+			if (command.Betrag is null or < 0)
 			{
-				return (null, "Der Betrag muss größer als 0 sein.");
+				return (null, "Der Betrag darf nicht negativ sein.");
+			}
+
+			// Betrag 0 ist ein reines Ereignis ohne Kosten und braucht einen Tierbezug.
+			if (command.Betrag.Value == 0 && alpakaIds.Count == 0)
+			{
+				return (null, "Eine Ausgabe ohne Betrag muss mindestens ein Alpaka zugeordnet bekommen.");
 			}
 
 			string kategorie = command.Kategorie?.Trim() ?? string.Empty;
-			if (kategorie.Length == 0)
+			if (command.Betrag.Value > 0 && kategorie.Length == 0)
 			{
 				return (null, "Die Kategorie darf nicht leer sein.");
 			}
@@ -132,7 +165,7 @@ public static class AbrechnungValidierung
 			entity.Anzahl = 1;
 			entity.Einzelpreis = command.Betrag.Value;
 			entity.Betrag = command.Betrag.Value;
-			entity.Kategorie = kategorie;
+			entity.Kategorie = kategorie.Length == 0 ? null : kategorie;
 			entity.Person = null;
 			entity.Bezahlt = true;
 		}

@@ -55,7 +55,7 @@ public sealed class AssistantToolsTests
 	{
 		AssistantFixture fixture = new();
 		fixture.Buchungen.Add(InMemoryAbrechnungStore.Buchung("b1", "einnahme", new DateTimeOffset(Now.Year, 4, 5, 0, 0, 0, TimeSpan.Zero), 30));
-		fixture.Events.Add(AssistantFixture.Event("alpaka-1", "e-1", "Tierarzt", new DateTimeOffset(Now.Year, 7, 22, 0, 0, 0, TimeSpan.Zero), cost: 16));
+		fixture.Ereignisse.Add(AssistantFixture.Ereignis("alpaka-1", "e-1", "Tierarzt", new DateTimeOffset(Now.Year, 7, 22, 0, 0, 0, TimeSpan.Zero), cost: 16));
 
 		AssistantTools.AbrechnungsListe result = await fixture.BuildTools().AbrechnungAsync(Now.Year, Ct);
 
@@ -88,7 +88,7 @@ public sealed class AssistantToolsTests
 	{
 		AssistantFixture fixture = new();
 		fixture.Alpakas.Add(AssistantFixture.Alpaka("alpaka-1", "Richard", "https://storage/alpakas/richard.jpg"));
-		fixture.Events.Add(AssistantFixture.Event("alpaka-1", "e-1", "Scheren", Now.AddDays(-30)));
+		fixture.Ereignisse.Add(AssistantFixture.Ereignis("alpaka-1", "e-1", "Scheren", Now.AddDays(-30)));
 
 		AssistantTools.AlpakaDetail? result = await fixture.BuildTools().AlpakaDetailAsync("alpaka-1", Ct);
 
@@ -110,10 +110,10 @@ public sealed class AssistantToolsTests
 	public async Task Ereignisse_are_capped_at_fifty_rows_and_say_so()
 	{
 		AssistantFixture fixture = new();
-		fixture.AlpakaNames["alpaka-1"] = "Richard";
+		fixture.Alpakas.Add(AssistantFixture.Alpaka("alpaka-1", "Richard"));
 		for (int i = 0; i < 60; i++)
 		{
-			fixture.Events.Add(AssistantFixture.Event("alpaka-1", $"e-{i}", "Scheren", Now.AddDays(-i)));
+			fixture.Ereignisse.Add(AssistantFixture.Ereignis("alpaka-1", $"e-{i}", "Scheren", Now.AddDays(-i)));
 		}
 
 		AssistantTools.EreignisListe result = await fixture.BuildTools().EreignisseAsync(cancellationToken: Ct);
@@ -127,10 +127,10 @@ public sealed class AssistantToolsTests
 	public async Task Ereignisse_are_filtered_to_the_requested_window()
 	{
 		AssistantFixture fixture = new();
-		fixture.AlpakaNames["alpaka-1"] = "Richard";
-		fixture.Events.Add(AssistantFixture.Event("alpaka-1", "e-mai", "Scheren", new DateTimeOffset(2025, 5, 20, 0, 0, 0, TimeSpan.Zero)));
-		fixture.Events.Add(AssistantFixture.Event("alpaka-1", "e-juni", "Impfung", new DateTimeOffset(2025, 6, 12, 0, 0, 0, TimeSpan.Zero)));
-		fixture.Events.Add(AssistantFixture.Event("alpaka-1", "e-juli", "Tierarzt", new DateTimeOffset(2025, 7, 3, 0, 0, 0, TimeSpan.Zero)));
+		fixture.Alpakas.Add(AssistantFixture.Alpaka("alpaka-1", "Richard"));
+		fixture.Ereignisse.Add(AssistantFixture.Ereignis("alpaka-1", "e-mai", "Scheren", new DateTimeOffset(2025, 5, 20, 0, 0, 0, TimeSpan.Zero)));
+		fixture.Ereignisse.Add(AssistantFixture.Ereignis("alpaka-1", "e-juni", "Impfung", new DateTimeOffset(2025, 6, 12, 0, 0, 0, TimeSpan.Zero)));
+		fixture.Ereignisse.Add(AssistantFixture.Ereignis("alpaka-1", "e-juli", "Tierarzt", new DateTimeOffset(2025, 7, 3, 0, 0, 0, TimeSpan.Zero)));
 
 		AssistantTools.EreignisListe result = await fixture.BuildTools().EreignisseAsync("2025-06-01", "2025-06-30", Ct);
 

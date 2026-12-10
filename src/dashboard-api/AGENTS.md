@@ -3,10 +3,10 @@
 - Endpoints are `AuthorizationLevel.Function` because SWA injects the key; `website-api` is the reverse, so keep each side as it is.
 - Put each endpoint in one vertical slice under `features/<area>/` (`[Function]` class, `Command`/`Query`/`Result` records, store interface, `Handler`), with shared table entities in `shared/entities`.
 - POST/PUT functions read the body through `JsonBodyReader.ReadAsync<T>` in `shared/`, and a request DTO shared by Add and Update lives once in the slice's `*Validierung.cs` with a `ToCommand()`.
-- Partition keys: `alpakas` → `AlpakaPartition`, `gutscheine` → `GutscheinePartition`, `events` → the AlpakaId, `abrechnung` → `AbrechnungPartition`, `produkte` → `ProduktePartition`.
+- Partition keys: `alpakas` → `AlpakaPartition`, `gutscheine` → `GutscheinePartition`, `abrechnung` → `AbrechnungPartition`, `produkte` → `ProduktePartition`.
 - A Gutschein's RowKey is its Gutscheinnummer in `{year}{NN}` form; the server assigns it from the Kaufdatum year when left empty and rejects collisions with 'Die angegebene Gutscheinnummer existiert bereits.'
-- An event covering several alpakas is N rows sharing a `SharedEventId`; write them together and group by it when reading.
-- `GET /api/abrechnung` merges three sources; derived rows carry `g:`/`e:` ids and are read-only (see `docs/adr/0002-abrechnung-merges-three-sources.md`).
+- Ereignisse sind Abrechnungs-Ausgaben mit Tierbezug: `AlpakaIds` (';'-getrennt) in der Abrechnung-Entity, Betrag 0 nur mit Tierbezug (see `docs/adr/0003-ereignisse-sind-abrechnungs-ausgaben.md`); die `events`-Tabelle und `/api/events` sind entfallen.
+- `GET /api/abrechnung` merges two sources; voucher rows carry `g:` ids and are read-only, `?jahr=alle` skips the year filter (see `docs/adr/0003-ereignisse-sind-abrechnungs-ausgaben.md`).
 - Produkte have no delete endpoint: set `SortimentAus` instead, and reject duplicate names case-insensitively.
 - The assistant talks to Azure OpenAI through `Microsoft.Agents.AI` and the `OpenAI` SDK; keep this stack to itself instead of unifying it with `website-api`'s `Azure.AI.OpenAI`.
 - `features/assistant/` is read-only by construction and keeps conversation state in the browser as a serialised `AgentSession`, not in a table.

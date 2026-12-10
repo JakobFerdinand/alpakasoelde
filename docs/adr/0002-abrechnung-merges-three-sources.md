@@ -1,5 +1,7 @@
 # Abrechnung merges three sources into one list
 
+> **Superseded by [ADR 0003](0003-ereignisse-sind-abrechnungs-ausgaben.md):** Ereignisse sind eigene Abrechnungs-Ausgaben mit Tierbezug; der Merge reduziert sich auf zwei Quellen. Der folgende Stand beschreibt die frühere Lösung.
+
 `GET /api/abrechnung?jahr=` (handler in `src/dashboard-api/features/abrechnung/GetAbrechnung.cs`) merges three sources into one Ein/Ausgaben list: own book entries from the `abrechnung` table, sold vouchers (Gutscheine) as Einnahmen at their Kaufdatum, and alpaka events with `Cost` as Ausgaben, deduplicated by `SharedEventId`.
 
 ## Considered options

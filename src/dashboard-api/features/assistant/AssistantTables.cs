@@ -6,7 +6,6 @@ using DashboardApi.Features.Messages;
 using DashboardApi.Features.PageViews;
 using dashboard_api.shared.entities;
 using AbrechnungsFeature = DashboardApi.Features.Abrechnung;
-using EventsFeature = DashboardApi.Features.Events.Events;
 
 namespace DashboardApi.Features.Assistant;
 
@@ -255,7 +254,7 @@ public static class AssistantTables
 			"ein Einnahmen- oder Ausgabenposten der Farm, ohne Käufer",
 			[
 				Col<Zeile>("id", "TEXT", null, row => row.Id),
-				Col<Zeile>("quelle", "TEXT", "'buchung', 'gutschein' oder 'ereignis'", row => row.Quelle),
+				Col<Zeile>("quelle", "TEXT", "'buchung' oder 'gutschein'", row => row.Quelle),
 				Col<Zeile>("art", "TEXT", "'einnahme' oder 'ausgabe'", row => row.Art),
 				Col<Zeile>("datum", "TEXT", null, row => row.Datum),
 				Col<Zeile>("monat", "TEXT", "'JJJJ-MM'", row => row.Monat),
@@ -320,13 +319,14 @@ public static class AssistantTables
 				Col<Zeile>("typ", "TEXT", null, row => row.Typ),
 				Col<Zeile>("datum", "TEXT", null, row => row.Datum),
 				Col<Zeile>("monat", "TEXT", null, row => row.Monat),
-				Col<Zeile>("kommentar", "TEXT", null, row => row.Kommentar),
-				Col<Zeile>("kosten", "REAL", "oder NULL", row => row.Kosten),
+				Col<Zeile>("notiz", "TEXT", null, row => row.Notiz),
+				Col<Zeile>("kosten", "REAL", "oder NULL bei reinen Ereignissen ohne Kosten", row => row.Kosten),
 			],
 			LoadAsync);
 
 		private static async Task<IReadOnlyList<Zeile>> LoadAsync(AssistantSources sources, CancellationToken cancellationToken)
 		{
+			// Ereignisse sind die Abrechnungs-Buchungen mit Tierbezug; die Namen kommen aus der Alpaka-Tabelle.
 			Dictionary<string, string> names = [];
 			foreach (AlpakaEntity animal in await sources.Alpakas.GetAllAsync(cancellationToken).ConfigureAwait(false))
 			{
@@ -334,12 +334,16 @@ public static class AssistantTables
 			}
 
 			List<Zeile> rows = [];
-			foreach (EventEntity entry in await sources.Events.GetAllAsync(cancellationToken).ConfigureAwait(false))
+			foreach (AbrechnungsFeature.EintragResult entry in await sources.Abrechnung
+				.HandleAlleAsync(cancellationToken).ConfigureAwait(false))
 			{
-				// SharedEventId stays behind: ereignis_id is the per-row key, a shared event appears once per alpaka.
-				var (_, datum, monat, _, _, _) = Moment(entry.EventDate);
-				rows.Add(new Zeile(entry.RowKey, entry.PartitionKey, names.GetValueOrDefault(entry.PartitionKey),
-					entry.EventType, datum, monat, entry.Comment, entry.Cost));
+				// datum ist bereits 'JJJJ-MM-TT', mehr als der Monat braucht die Tabelle nicht.
+				string monat = entry.Datum.Length >= 7 ? entry.Datum[..7] : entry.Datum;
+				foreach (string alpakaId in entry.AlpakaIds)
+				{
+					rows.Add(new Zeile(entry.Id, alpakaId, names.GetValueOrDefault(alpakaId), entry.Bezeichnung,
+						entry.Datum, monat, entry.Notiz, entry.Betrag == 0 ? null : entry.Betrag));
+				}
 			}
 
 			return rows;
@@ -347,18 +351,17 @@ public static class AssistantTables
 
 		private sealed record Zeile(
 			string EreignisId, string AlpakaId, string? AlpakaName, string Typ, string Datum, string Monat,
-			string? Kommentar, double? Kosten);
+			string? Notiz, double? Kosten);
 	}
 }
 
 /// <summary>The per-request binding of the tables to their sources: the five store interfaces and the
-/// abrechnung handler whose merged list spans the three source tables.</summary>
+/// abrechnung handler whose merged list spans both source tables.</summary>
 public sealed record AssistantSources(
 	GetPageViewStats.IPageViewReadStore PageViews,
 	GetMessages.IReadStore Messages,
 	IGutscheinStore Gutscheine,
 	GetAlpakas.IAlpakaReadStore Alpakas,
-	EventsFeature.IEventStore Events,
 	GetAbrechnung.Handler Abrechnung);
 
 /// <summary>One allowed column of a table: its SQLite type in the generated DDL, its hand-written annotation in

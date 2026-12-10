@@ -10,8 +10,12 @@
     Sparkles,
     Ticket,
   } from '@lucide/svelte';
-  import { normalizeEvents, type EventListItem } from '../../utils/events';
   import { normalizeGutscheine, type Gutschein, type GutscheinRaw } from '../../utils/gutschein';
+  import {
+    normalizeAbrechnungEintraege,
+    type AbrechnungEintrag,
+    type AbrechnungEintragRaw,
+  } from '../../utils/abrechnung';
   import { formatCurrency, formatDate, toNumber } from '../../utils/formatters';
   import { apiRequest, type ApiResult } from '../../utils/api';
   import { normalizeMessageStats, type MessageStats } from '../../utils/messages';
@@ -25,15 +29,15 @@
   };
 
   let alpakaCount = $state<number | null>(null);
-  let events = $state<EventListItem[] | null>(null);
+  let ereignisse = $state<AbrechnungEintrag[] | null>(null);
   let gutscheine = $state<Gutschein[] | null>(null);
   let stats = $state<MessageStats | null>(null);
 
-  const latestEvent = $derived.by(() => {
-    if (!events || events.length === 0) return null;
-    return events.toSorted(
-      (a, b) => new Date(b.eventDate).valueOf() - new Date(a.eventDate).valueOf(),
-    )[0];
+  // Ereignisse sind die Abrechnungs-Buchungen mit Tierbezug; die Übersicht
+  // holt alle Jahre in einem Rutsch und filtert auf sie.
+  const latestEreignis = $derived.by(() => {
+    if (!ereignisse || ereignisse.length === 0) return null;
+    return ereignisse.toSorted((a, b) => b.datum.localeCompare(a.datum))[0];
   });
   const summeOffen = $derived(
     gutscheine === null
@@ -56,12 +60,12 @@
       icon: CalendarDays,
       href: '/alpakas',
       title: 'Ereignisse',
-      value: events === null ? null : String(events.length),
+      value: ereignisse === null ? null : String(ereignisse.length),
       detail:
-        events === null
+        ereignisse === null
           ? null
-          : latestEvent
-            ? `Letztes: ${latestEvent.eventType || 'Ereignis'} · ${formatDate(latestEvent.eventDate)}`
+          : latestEreignis
+            ? `Letztes: ${latestEreignis.bezeichnung || 'Ereignis'} · ${formatDate(latestEreignis.datum)}`
             : 'Noch keine Ereignisse.',
     },
     {
@@ -119,17 +123,24 @@
   }
 
   async function load() {
-    const [alpakasOutcome, eventsOutcome, gutscheineOutcome, statsOutcome] = await Promise.all([
+    const [alpakasOutcome, abrechnungOutcome, gutscheineOutcome, statsOutcome] = await Promise.all([
       apiRequest<unknown[]>('/api/alpakas'),
-      apiRequest<unknown>('/api/events'),
+      apiRequest<unknown>('/api/abrechnung?jahr=alle'),
       apiRequest<unknown>('/api/gutscheine'),
       apiRequest<unknown>('/api/messages/stats?days=30'),
     ]);
 
     const alpakas = toData(alpakasOutcome);
     alpakaCount = Array.isArray(alpakas) ? alpakas.length : null;
-    const eventsRaw = toData(eventsOutcome);
-    events = eventsRaw !== null ? normalizeEvents(eventsRaw) : null;
+    const abrechnungRaw = toData(abrechnungOutcome);
+    const eintraege =
+      abrechnungRaw !== null
+        ? normalizeAbrechnungEintraege(abrechnungRaw as AbrechnungEintragRaw[])
+        : null;
+    ereignisse =
+      eintraege === null
+        ? null
+        : eintraege.filter((eintrag) => eintrag.art === 'ausgabe' && eintrag.alpakaIds.length > 0);
     const gutscheineRaw = toData(gutscheineOutcome);
     gutscheine =
       gutscheineRaw !== null ? normalizeGutscheine(gutscheineRaw as GutscheinRaw[]) : null;

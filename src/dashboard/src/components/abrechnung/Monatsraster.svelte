@@ -106,8 +106,6 @@
                   {/if}
                   {#if buchung.quelle === 'gutschein'}
                     <span class="badge badge-himmelblau">Gutschein</span>
-                  {:else if buchung.quelle === 'ereignis'}
-                    <span class="badge badge-himmelblau">Ereignis</span>
                   {:else if !buchung.bezahlt}
                     <span class="badge badge-backstein">offen</span>
                   {/if}

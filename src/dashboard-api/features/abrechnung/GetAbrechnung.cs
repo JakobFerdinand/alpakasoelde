@@ -1,8 +1,6 @@
 using System.Globalization;
 using System.Net;
-using DashboardApi.Features.Events;
 using DashboardApi.Features.Gutscheine;
-using Ereignisse = DashboardApi.Features.Events.Events;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Http;
 
@@ -22,6 +20,17 @@ public sealed class GetAbrechnung
 		[HttpTrigger(AuthorizationLevel.Function, "get", Route = "abrechnung")] HttpRequestData req)
 	{
 		string? jahrParameter = req.Query["jahr"];
+
+		// 'alle' liefert alle Jahre in einem Rutsch — die Hof-Übersicht leitet
+		// daraus die Ereignisse ab, ohne die Jahre einzeln abzufragen.
+		if (string.Equals(jahrParameter, "alle", StringComparison.Ordinal))
+		{
+			IReadOnlyList<EintragResult> alle = await _handler.HandleAlleAsync(req.FunctionContext.CancellationToken).ConfigureAwait(false);
+			var alleAntwort = req.CreateResponse(HttpStatusCode.OK);
+			await alleAntwort.WriteAsJsonAsync(alle).ConfigureAwait(false);
+			return alleAntwort;
+		}
+
 		if (!int.TryParse(jahrParameter, out int jahr) || jahr is < 2000 or > 2100)
 		{
 			jahr = DateTimeOffset.Now.Year;
@@ -35,18 +44,15 @@ public sealed class GetAbrechnung
 
 	public sealed record Query(int Jahr);
 
-	public sealed class Handler(IAbrechnungStore store, IGutscheinStore gutscheinStore, Ereignisse.IEventStore eventStore)
+	public sealed class Handler(IAbrechnungStore store, IGutscheinStore gutscheinStore)
 	{
 		private readonly IAbrechnungStore _store = store;
 		private readonly IGutscheinStore _gutscheinStore = gutscheinStore;
-		private readonly Ereignisse.IEventStore _eventStore = eventStore;
 
 		/// <summary>
-		/// Eine klare Ein/Ausgaben-Rechnung für ein Jahr: eigene Buchungen plus
-		/// die bestehenden Quellen — verkaufte Gutscheine als Einnahmen (zum
-		/// Kaufdatum) und Alpaka-Ereignisse mit Kosten als Ausgaben. Ein
-		/// Ereignis über mehrere Alpakas wird über die SharedEventId genau
-		/// einmal gezählt.
+		/// Eine klare Ein/Ausgaben-Rechnung für ein Jahr: eigene Buchungen —
+		/// Ereignisse sind darunter eigene Ausgaben mit Tierbezug — plus die
+		/// verknüpften verkauften Gutscheine als Einnahmen (zum Kaufdatum).
 		/// </summary>
 		public async Task<IReadOnlyList<EintragResult>> HandleAsync(Query query, CancellationToken cancellationToken)
 		{
@@ -59,7 +65,7 @@ public sealed class GetAbrechnung
 				.ToList();
 		}
 
-		/// <summary>Alle Jahre, die in den drei Quellen Positionen haben, neueste zuerst.</summary>
+		/// <summary>Alle Jahre, die in den Quellen Positionen haben, neueste zuerst.</summary>
 		internal async Task<IReadOnlyList<int>> HandleJahreAsync(CancellationToken cancellationToken) =>
 			[
 				.. (await HandleAlleAsync(cancellationToken).ConfigureAwait(false))
@@ -72,10 +78,11 @@ public sealed class GetAbrechnung
 			];
 
 		/// <summary>
-		/// Alle Positionen aller Jahre, gemischt aus den drei Quellen; die Jahresansicht filtert davon.
+		/// Alle Positionen aller Jahre, gemischt aus den Quellen; die Jahresansicht filtert davon.
 		/// Der Assistent liest über diese Methode, damit die Mischlogik nur hier existiert.
 		/// </summary>
-		internal async Task<IReadOnlyList<EintragResult>> HandleAlleAsync(CancellationToken cancellationToken)		{
+		internal async Task<IReadOnlyList<EintragResult>> HandleAlleAsync(CancellationToken cancellationToken)
+		{
 			List<EintragResult> eintraege = [];
 
 			eintraege.AddRange(
@@ -85,13 +92,6 @@ public sealed class GetAbrechnung
 			eintraege.AddRange(
 				(await _gutscheinStore.GetAllAsync(cancellationToken).ConfigureAwait(false))
 				.Select(gutschein => AbrechnungProjektion.VonGutschein(gutschein.Gutscheinnummer, GutscheinDates.ToDay(gutschein.Kaufdatum), gutschein.Betrag, gutschein.VerkauftAn)));
-
-			eintraege.AddRange(
-				(await _eventStore.GetAllAsync(cancellationToken).ConfigureAwait(false))
-				.Where(ereignis => ereignis.Cost is > 0)
-				.GroupBy(ereignis => ereignis.SharedEventId)
-				.Select(gruppe => gruppe.First())
-				.Select(ereignis => AbrechnungProjektion.VonEreignis(ereignis.SharedEventId, ereignis.EventType, ereignis.Comment, GutscheinDates.ToDay(ereignis.EventDate), ereignis.Cost!.Value)));
 
 			return [.. eintraege.OrderBy(eintrag => eintrag.Datum).ThenBy(eintrag => eintrag.Art, StringComparer.Ordinal).ThenBy(eintrag => eintrag.Bezeichnung, StringComparer.Ordinal)];
 		}

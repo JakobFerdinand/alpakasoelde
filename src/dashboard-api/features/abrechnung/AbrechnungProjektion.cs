@@ -6,8 +6,9 @@ namespace DashboardApi.Features.Abrechnung;
 /// <summary>
 /// Die eine Projektion aller Abrechnungs-Quellen, die der HTTP-Handler und
 /// das Dashboard teilen. "Id" ist nur für Quelle "buchung" eine echte
-/// Tabellen-Id; Gutschein- und Ereignis-Zeilen sind abgeleitet und tragen
-/// ein Präfix ("g:…", "e:…"), damit sie nicht mit Editier-Aufrufen verwechselt werden.
+/// Tabellen-Id; Gutschein-Zeilen sind abgeleitet und tragen ein Präfix
+/// ("g:…"), damit sie nicht mit Editier-Aufrufen verwechselt werden.
+/// Ereignisse sind eigene Buchungen mit Tierbezug und nicht mehr abgeleitet.
 /// </summary>
 public sealed record EintragResult(
 	string Id,
@@ -17,6 +18,8 @@ public sealed record EintragResult(
 	string Bezeichnung,
 	string? Kategorie,
 	string? Person,
+	string? Notiz,
+	List<string> AlpakaIds,
 	double Anzahl,
 	double Einzelpreis,
 	double Betrag,
@@ -24,6 +27,10 @@ public sealed record EintragResult(
 
 public static class AbrechnungProjektion
 {
+	/// <summary>Zerlegt die gespeicherte ';'-Liste in die Alpaka-Ids.</summary>
+	internal static List<string> AlpakaIdListe(string alpakaIds) =>
+		[.. alpakaIds.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+
 	internal static EintragResult VonBuchung(AbrechnungEntity entity) => new(
 		entity.RowKey,
 		"buchung",
@@ -32,6 +39,8 @@ public static class AbrechnungProjektion
 		entity.Bezeichnung,
 		entity.Kategorie,
 		entity.Person,
+		entity.Notiz,
+		AlpakaIdListe(entity.AlpakaIds),
 		entity.Anzahl,
 		entity.Einzelpreis,
 		entity.Betrag,
@@ -45,21 +54,10 @@ public static class AbrechnungProjektion
 		"Gutschein",
 		null,
 		verkauftAn,
-		1,
-		betrag,
-		betrag,
-		true);
-
-	internal static EintragResult VonEreignis(string sharedEventId, string eventType, string? kommentar, DateTimeOffset eventDate, double cost) => new(
-		$"e:{sharedEventId}",
-		"ereignis",
-		"ausgabe",
-		eventDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-		string.IsNullOrWhiteSpace(kommentar) ? eventType : kommentar,
-		eventType,
 		null,
+		[],
 		1,
-		cost,
-		cost,
+		betrag,
+		betrag,
 		true);
 }

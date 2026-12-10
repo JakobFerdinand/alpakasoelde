@@ -46,7 +46,7 @@ public sealed class AssistantHandlerTests
 	{
 		AssistantFixture fixture = new();
 		fixture.Alpakas.Add(AssistantFixture.Alpaka("alpaka-1", "Richard"));
-		fixture.Events.Add(AssistantFixture.Event("alpaka-1", "e-1", "Scheren", Now.AddDays(-20)));
+		fixture.Ereignisse.Add(AssistantFixture.Ereignis("alpaka-1", "e-1", "Scheren", Now.AddDays(-20)));
 
 		FakeChatClient client = new(
 			FakeChatClient.ToolCall("heute", new { }),

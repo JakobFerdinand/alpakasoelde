@@ -61,7 +61,7 @@ public sealed class AssistantTablesTests
 				break;
 			case "ereignisse":
 				fixture.Alpakas.Add(AssistantFixture.Alpaka("alpaka-1", "Richard"));
-				fixture.Events.Add(AssistantFixture.Event(
+				fixture.Ereignisse.Add(AssistantFixture.Ereignis(
 					"alpaka-1", "e-1", "Scheren", new DateTimeOffset(2026, 5, 10, 0, 0, 0, TimeSpan.Zero), cost: 30));
 				break;
 			case "abrechnung":
@@ -102,10 +102,10 @@ public sealed class AssistantTablesTests
 		alpakas — ein Alpaka
 		  id, name, geburtsdatum
 		ereignisse — ein Ereignis eines Alpakas (ein gemeinsames Ereignis mehrerer Alpakas ergibt mehrere Zeilen)
-		  ereignis_id, alpaka_id, alpaka_name, typ, datum, monat, kommentar, kosten (oder NULL)
+		  ereignis_id, alpaka_id, alpaka_name, typ, datum, monat, notiz, kosten (oder NULL bei reinen Ereignissen ohne Kosten)
 		abrechnung — ein Einnahmen- oder Ausgabenposten der Farm, ohne Käufer
-		  id, quelle ('buchung', 'gutschein' oder 'ereignis'), art ('einnahme' oder 'ausgabe'), datum, monat ('JJJJ-MM'),
-		  bezeichnung, kategorie (bei Ausgaben, sonst NULL), anzahl, einzelpreis, betrag, bezahlt (1 = bezahlt)
+		  id, quelle ('buchung' oder 'gutschein'), art ('einnahme' oder 'ausgabe'), datum, monat ('JJJJ-MM'), bezeichnung,
+		  kategorie (bei Ausgaben, sonst NULL), anzahl, einzelpreis, betrag, bezahlt (1 = bezahlt)
 		""";
 
 	private const string OldDescriptionProse = """

@@ -107,15 +107,15 @@ public sealed class AssistantSessionTests
 	public async Task The_returned_session_stays_inside_the_browser_cap()
 	{
 		AssistantFixture fixture = new();
-		fixture.AlpakaNames["alpaka-1"] = "Richard";
+		fixture.Alpakas.Add(AssistantFixture.Alpaka("alpaka-1", "Richard"));
 		for (int i = 0; i < 60; i++)
 		{
-			fixture.Events.Add(AssistantFixture.Event(
+			fixture.Ereignisse.Add(AssistantFixture.Ereignis(
 				"alpaka-1",
 				$"e-{i}",
 				"Scheren",
 				Now.AddDays(-i),
-				comment: new string('x', 400)));
+				notiz: new string('x', 400)));
 		}
 
 		// Four rounds of fat tool results is what pushes a session past the cap.
