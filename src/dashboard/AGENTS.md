@@ -5,4 +5,4 @@
 - The `/*` route to `/index.html` in `staticwebapp.config.json` makes path-shaped dynamic routes impossible, so ids travel as query parameters, like `?id=` on `/alpakas/detail`.
 - API JSON casing is inconsistent, so normalize keys with the helpers in `src/utils` (`casing.ts`, `gutschein.ts`, `events.ts`) instead of trusting one casing.
 - Reuse the table utilities under Inline-Editor Tables in `src/styles/global.css` for the Abrechnung tables; the stacked-cards layout is opt-in through the `karten-tabelle` class on the table.
-- Suggestion fields in the Abrechnung pages use `src/components/abrechnung/VorschlagsEingabe.svelte` instead of `<datalist>`, because native `<datalist>` popups never appear on the iPad.
+- Suggestion fields in the Abrechnung pages use `src/components/abrechnung/VorschlagsEingabe.svelte` instead of `<datalist>`, because native `<datalist>` popups never appear on the iPad. Suggestion lists must not contain duplicate texts: the list is keyed by text, and duplicate keys abort its rendering.

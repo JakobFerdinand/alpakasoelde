@@ -1,13 +1,22 @@
 <script lang="ts">
   // Editierbare Eingabetabelle: alle Buchungen eines Jahres mit getrennten
-  // Ein-/Aus-Spalten und Summenzeile. Die Zeile ist die Eingabe: Bearbeiten
-  // passiert direkt in den Zellen, "+ Einnahme/+ Ausgabe" fügt oben eine neue
-  // Zeile ein; Enter speichert, Escape bricht ab. Eine Ausgabe mit Alpaka-
-  // Auswahl ist ein Ereignis, mit Betrag 0 ein reines Ereignis ohne Kosten.
-  // Verkaufte Gutscheine erscheinen schreibgeschützt mit Herkunfts-Badge.
-  import { formatCurrency, formatDate, parseGermanNumber as toZahl } from '../../utils/formatters';
+  // Ein-/Aus-Spalten und Summenzeile. Neue Buchungen laufen über die permanente
+  // Leerzeile unten (die Betrags-Spalte entscheidet Einnahme/Ausgabe, das
+  // Datum per Schnelleingabe); bestehende Zeilen werden per Klick in den
+  // Zellen geändert oder über den Stift komplett bearbeitet (Notiz, Alpakas,
+  // bezahlt). Eine Ausgabe mit Alpaka-Auswahl ist ein Ereignis, mit Betrag 0
+  // ein reines Ereignis ohne Kosten. Verkaufte Gutscheine erscheinen
+  // schreibgeschützt mit Herkunfts-Badge.
+  import {
+    formatCurrency,
+    formatDate,
+    formatDateForInput,
+    parseGermanDate,
+    parseGermanNumber as toZahl,
+  } from '../../utils/formatters';
   import {
     ausgabenSumme,
+    buchungVonEintrag,
     einnahmenSumme,
     type AbrechnungBuchung,
     type AbrechnungEintrag,
@@ -16,6 +25,7 @@
   import VorschlagsEingabe from './VorschlagsEingabe.svelte';
   import AlpakaAuswahl from './AlpakaAuswahl.svelte';
   import { onEditorRowKeydown } from '../../utils/tableEditor';
+  import type { Snippet } from 'svelte';
   import { Check, Pencil, Plus, Trash2, X } from '@lucide/svelte';
 
   let {
@@ -125,14 +135,6 @@
   const ausgaben = $derived(ausgabenSumme(eintraege));
   const saldo = $derived(einnahmen - ausgaben);
 
-  const startNeu = (art: 'einnahme' | 'ausgabe') => {
-    neuerEntwurf = leererEntwurf(art);
-    neuerModus = 'buchung';
-    bearbeiteId = null;
-    formFehler = '';
-    neuOffen = true;
-  };
-
   /** Neue Gutschein-Zeile: fixe Bezeichnung, speichert in die Gutscheine-Tabelle. */
   const startNeuGutschein = () => {
     const entwurf = leererEntwurf('einnahme');
@@ -146,6 +148,7 @@
 
   const startBearbeiten = (eintrag: AbrechnungEintrag) => {
     neuOffen = false;
+    zelle = null;
     bearbeitungsEntwurf = entwurfVon(eintrag);
     formFehler = '';
     bearbeiteId = eintrag.id;
@@ -155,7 +158,231 @@
     neuOffen = false;
     neuerModus = 'buchung';
     bearbeiteId = null;
+    zelle = null;
     formFehler = '';
+  };
+
+  /**
+   * Permanente Erfassungszeile: steht unten in der Tabelle; Enter legt an
+   * und hält die Zeile offen (Datum bleibt stehen, Fokus springt auf die
+   * Bezeichnung) — für schnelle Buchungsfolgen. Die Spalte, in die der
+   * Betrag getippt ist, entscheidet über Einnahme/Ausgabe.
+   */
+  const heute = () => formatDateForInput(new Date().toISOString());
+  let erfassung = $state({ ...leererEntwurf('einnahme'), datum: heute() });
+  let erfassungDatumEingabe = $state(formatDate(heute()));
+
+  /** Die Spalte, in die der Betrag getippt ist, entscheidet die Buchungsart. */
+  const erfassungArt = (entwurf: Entwurf): 'einnahme' | 'ausgabe' | 'beide' | null => {
+    const einnahme = entwurf.einzelpreis.trim() !== '';
+    const ausgabe = entwurf.betrag.trim() !== '';
+    if (einnahme && ausgabe) return 'beide';
+    return einnahme ? 'einnahme' : ausgabe ? 'ausgabe' : null;
+  };
+
+  /** Übernimmt die Schnelleingabe ins Entwurfs-Datum und zeigt es formatiert. */
+  const erfassungDatumUebernehmen = () => {
+    const iso = parseGermanDate(erfassungDatumEingabe, jahr);
+    if (iso) {
+      erfassung.datum = iso;
+      erfassungDatumEingabe = formatDate(iso);
+    }
+  };
+
+  /** Live-Vorschau der Schnelleingabe; verschwindet, sobald das Datum übernommen ist. */
+  const erfassungDatumVorschau = $derived.by(() => {
+    if (erfassungDatumEingabe.trim() === '') return '';
+    const iso = parseGermanDate(erfassungDatumEingabe, jahr);
+    return iso && iso !== erfassung.datum ? `→ ${formatDate(iso)}` : '';
+  });
+
+  const erfassungLeeren = () => {
+    erfassung = { ...leererEntwurf('einnahme'), datum: heute() };
+    erfassungDatumEingabe = formatDate(heute());
+    formFehler = '';
+  };
+
+  /** Fokus auf die Bezeichnung der Erfassungszeile — die nächste Buchung beginnt. */
+  let erfassungsBezeichnung = $state<null | { fokusieren: () => void }>(null);
+  const fokusErfassung = () => erfassungsBezeichnung?.fokusieren();
+
+  /** Überführt einen validierten Buchungs-Entwurf in die API-Payload. */
+  const buchungVonEntwurf = (entwurf: Entwurf): AbrechnungBuchung =>
+    entwurf.art === 'einnahme'
+      ? {
+          art: 'einnahme',
+          datum: entwurf.datum,
+          bezeichnung: entwurf.bezeichnung.trim(),
+          person: entwurf.person.trim() || null,
+          anzahl: toZahl(entwurf.anzahl),
+          einzelpreis: toZahl(entwurf.einzelpreis),
+          betrag: Math.round(toZahl(entwurf.anzahl) * toZahl(entwurf.einzelpreis) * 100) / 100,
+          bezahlt: entwurf.bezahlt,
+        }
+      : {
+          art: 'ausgabe',
+          datum: entwurf.datum,
+          bezeichnung: entwurf.bezeichnung.trim(),
+          kategorie: entwurf.kategorie.trim() || null,
+          notiz: entwurf.notiz.trim() || null,
+          alpakaIds: entwurf.alpakaIds.length > 0 ? entwurf.alpakaIds : null,
+          betrag: toZahl(entwurf.betrag),
+        };
+
+  async function erfassungSpeichern() {
+    const art = erfassungArt(erfassung);
+    if (!erfassung.datum) {
+      formFehler = 'Bitte ein Datum angeben.';
+      return;
+    }
+    if (art === null) {
+      formFehler = 'Bitte den Betrag in die Einnahmen- oder Ausgaben-Spalte tippen.';
+      return;
+    }
+    if (art === 'beide') {
+      formFehler = 'Bitte nur eine Spalte ausfüllen: Einnahmen oder Ausgaben.';
+      return;
+    }
+    const entwurf: Entwurf = { ...erfassung, art };
+    const fehler = validiere(entwurf, 'buchung');
+    if (fehler) {
+      formFehler = fehler;
+      return;
+    }
+    senden = true;
+    const error = await onSpeichern(buchungVonEntwurf(entwurf));
+    senden = false;
+    if (error) {
+      formFehler = error;
+      return;
+    }
+    // Gespeicherte Einnahme ohne passendes Produkt: nach dem Anlegen fragen.
+    if (art === 'einnahme' && !produktBekannt(entwurf.bezeichnung)) {
+      produktFrage = { name: entwurf.bezeichnung.trim(), preis: toZahl(entwurf.einzelpreis) };
+    }
+    const datum = entwurf.datum;
+    erfassung = { ...leererEntwurf('einnahme'), datum };
+    erfassungDatumEingabe = formatDate(datum);
+    formFehler = '';
+    fokusErfassung();
+  }
+
+  /**
+   * Zellen-Klick-Editierung: eine Zelle wird per Klick zum Eingabefeld und
+   * speichert als komplette Buchung (PUT) — Enter/Klick daneben übernimmt,
+   * Escape setzt zurück. Was keine Zelle abdeckt (Notiz, Alpakas, bezahlt),
+   * bleibt im Stift-Editor.
+   */
+  type ZellenFeld =
+    'datum' | 'bezeichnung' | 'person' | 'kategorie' | 'anzahl' | 'einzelpreis' | 'betrag';
+
+  let zelle = $state<{ id: string; feld: ZellenFeld; wert: string } | null>(null);
+  let zelleSenden = $state(false);
+
+  const zelleOeffnen = (eintrag: AbrechnungEintrag, feld: ZellenFeld) => {
+    neuOffen = false;
+    bearbeiteId = null;
+    formFehler = '';
+    const werte: Record<ZellenFeld, string> = {
+      datum: formatDate(eintrag.datum),
+      bezeichnung: eintrag.bezeichnung,
+      person: eintrag.person ?? '',
+      kategorie: eintrag.kategorie ?? '',
+      anzahl: String(eintrag.anzahl),
+      einzelpreis: String(eintrag.einzelpreis).replace('.', ','),
+      betrag: String(eintrag.betrag).replace('.', ','),
+    };
+    zelle = { id: eintrag.id, feld, wert: werte[feld] };
+  };
+
+  async function zelleSpeichern() {
+    if (!zelle || zelleSenden) return;
+    const edit = zelle;
+    const eintrag = eintraege.find((e) => e.id === edit.id && e.quelle === 'buchung');
+    if (!eintrag) {
+      zelle = null;
+      return;
+    }
+    const geaendert: AbrechnungEintrag = { ...eintrag };
+    // Ungültige Eingaben: Hinweis setzen und die Zelle offen lassen, damit
+    // sich der Wert korrigieren lässt (Escape setzt zurück).
+    switch (edit.feld) {
+      case 'datum': {
+        // Schnelleingabe gilt für das Jahr der bestehenden Zeile.
+        const iso = parseGermanDate(edit.wert, Number(eintrag.datum.slice(0, 4)) || jahr);
+        if (iso) {
+          geaendert.datum = iso;
+        } else if (edit.wert.trim() !== '') {
+          formFehler = 'Das Datum konnte nicht gelesen werden — z. B. 412 für 4.12.';
+          return;
+        }
+        break;
+      }
+      case 'bezeichnung': {
+        const text = edit.wert.trim();
+        if (text) {
+          geaendert.bezeichnung = text;
+        } else {
+          formFehler = 'Die Bezeichnung darf nicht leer sein.';
+          return;
+        }
+        break;
+      }
+      case 'person':
+        geaendert.person = edit.wert.trim() || null;
+        break;
+      case 'kategorie':
+        geaendert.kategorie = edit.wert.trim() || null;
+        break;
+      case 'anzahl':
+        geaendert.anzahl = toZahl(edit.wert);
+        geaendert.betrag = Math.round(geaendert.anzahl * geaendert.einzelpreis * 100) / 100;
+        break;
+      case 'einzelpreis':
+        geaendert.einzelpreis = toZahl(edit.wert);
+        geaendert.betrag = Math.round(geaendert.anzahl * geaendert.einzelpreis * 100) / 100;
+        break;
+      case 'betrag':
+        geaendert.betrag = toZahl(edit.wert);
+        break;
+    }
+    // Unveränderte Zelle: nur schließen, nicht speichern.
+    if (
+      JSON.stringify(buchungVonEintrag(geaendert)) === JSON.stringify(buchungVonEintrag(eintrag))
+    ) {
+      zelle = null;
+      return;
+    }
+    const fehler =
+      geaendert.art === 'einnahme' && (geaendert.anzahl <= 0 || geaendert.einzelpreis <= 0)
+        ? 'Anzahl und Einzelpreis müssen größer als 0 sein.'
+        : geaendert.art === 'ausgabe' && geaendert.betrag < 0
+          ? 'Der Betrag darf nicht negativ sein.'
+          : null;
+    if (fehler) {
+      formFehler = fehler;
+      return;
+    }
+    zelleSenden = true;
+    const error = await onSpeichern(buchungVonEintrag(geaendert), geaendert.id);
+    zelleSenden = false;
+    formFehler = error ?? '';
+    zelle = null;
+  }
+
+  /** Fokussiert und markiert das Feld gleich beim Einhängen (Zellen-Editor). */
+  const fokussieren = (element: HTMLInputElement) => {
+    element.focus();
+    element.select();
+  };
+
+  const zelleKeydown = (event: KeyboardEvent) => {
+    if (event.key === 'Enter' && !zelleSenden) {
+      event.preventDefault();
+      void zelleSpeichern();
+    } else if (event.key === 'Escape') {
+      zelle = null;
+    }
   };
 
   const vorschauBetrag = (entwurf: Entwurf): string => {
@@ -207,28 +434,7 @@
         verkauftAn: entwurf.person.trim(),
       });
     } else {
-      const buchung: AbrechnungBuchung =
-        entwurf.art === 'einnahme'
-          ? {
-              art: 'einnahme',
-              datum: entwurf.datum,
-              bezeichnung: entwurf.bezeichnung.trim(),
-              person: entwurf.person.trim() || null,
-              anzahl: toZahl(entwurf.anzahl),
-              einzelpreis: toZahl(entwurf.einzelpreis),
-              betrag: Math.round(toZahl(entwurf.anzahl) * toZahl(entwurf.einzelpreis) * 100) / 100,
-              bezahlt: entwurf.bezahlt,
-            }
-          : {
-              art: 'ausgabe',
-              datum: entwurf.datum,
-              bezeichnung: entwurf.bezeichnung.trim(),
-              kategorie: entwurf.kategorie.trim() || null,
-              notiz: entwurf.notiz.trim() || null,
-              alpakaIds: entwurf.alpakaIds.length > 0 ? entwurf.alpakaIds : null,
-              betrag: toZahl(entwurf.betrag),
-            };
-      error = await onSpeichern(buchung, id);
+      error = await onSpeichern(buchungVonEntwurf(entwurf), id);
 
       // Gespeicherte Einnahme ohne passendes Produkt: nach dem Anlegen fragen
       // (Fehlerfall nicht, die Meldung läuft über formFehler/Status).
@@ -342,10 +548,12 @@
     entwurf.preisAutomatisch = true;
   };
 
-  // Der Preisvorschlag hängt allein an der Bezeichnung des offenen Editors.
+  // Der Preisvorschlag hängt allein an der Bezeichnung des offenen Editors
+  // bzw. der Erfassungszeile; bei als Ausgabe getippter Leerzeile greift er nicht.
   $effect(() => {
     if (neuOffen && neuerModus === 'buchung') produktVorschlagen(neuerEntwurf);
     if (bearbeiteId !== null) produktVorschlagen(bearbeitungsEntwurf);
+    if (erfassungArt(erfassung) !== 'ausgabe') produktVorschlagen(erfassung);
   });
 
   /** Tippt die Nutzerin selbst in das Einzelpreis-Feld, wird das Flag zurückgesetzt — der Vorschlag greift danach nie wieder (bis ein anderes Produkt gewählt wird). */
@@ -379,6 +587,53 @@
     return [...kunden].sort((x, y) => x.localeCompare(y, 'de'));
   });
 </script>
+
+{#snippet zellenZelle(eintrag: AbrechnungEintrag, feld: ZellenFeld, label: string, lesbar: Snippet)}
+  {#if zelle && zelle.id === eintrag.id && zelle.feld === feld}
+    <input
+      type="text"
+      inputmode={feld === 'datum' ? 'numeric' : 'decimal'}
+      class="zellen-eingabe"
+      class:eingabe-stueck={feld === 'anzahl'}
+      class:eingabe-zahl={feld !== 'datum' && feld !== 'anzahl'}
+      bind:value={zelle.wert}
+      use:fokussieren
+      onfocus={(event) => event.currentTarget.select()}
+      onkeydown={zelleKeydown}
+      onblur={() => void zelleSpeichern()}
+      aria-label={label}
+    />
+  {:else}
+    <button type="button" class="zellen-knopf" onclick={() => zelleOeffnen(eintrag, feld)}>
+      {@render lesbar()}
+    </button>
+  {/if}
+{/snippet}
+
+{#snippet zellenVorschlag(
+  eintrag: AbrechnungEintrag,
+  feld: ZellenFeld,
+  klein: boolean,
+  vorschlaege: (string | { text: string; hinweis?: string })[],
+  label: string,
+  lesbar: Snippet,
+)}
+  {#if zelle && zelle.id === eintrag.id && zelle.feld === feld}
+    <VorschlagsEingabe
+      autofokus
+      {klein}
+      bind:wert={zelle.wert}
+      {vorschlaege}
+      ariaLabel={label}
+      onKeydown={zelleKeydown}
+      onBlur={() => void zelleSpeichern()}
+    />
+  {:else}
+    <button type="button" class="zellen-knopf" onclick={() => zelleOeffnen(eintrag, feld)}>
+      {@render lesbar()}
+    </button>
+  {/if}
+{/snippet}
 
 {#snippet feldBuchung(entwurf: Entwurf, modus: Modus, id?: string)}
   <div class="feld feld-buchung">
@@ -575,13 +830,7 @@
       <tr class="neu-zeile">
         <td colspan="6">
           <div class="neu-leiste">
-            <span class="hinweis">Neue Zeile:</span>
-            <button type="button" class="chip-knopf" onclick={() => startNeu('einnahme')}>
-              <Plus /> Einnahme
-            </button>
-            <button type="button" class="chip-knopf" onclick={() => startNeu('ausgabe')}>
-              <Plus /> Ausgabe
-            </button>
+            <span class="hinweis">Neue Buchung: unten in die Leerzeile tippen</span>
             <button type="button" class="chip-knopf" onclick={startNeuGutschein}>
               <Plus /> Gutschein
             </button>
@@ -620,40 +869,99 @@
           {/if}
         {:else}
           <tr class:offen-zeile={eintrag.art === 'einnahme' && !eintrag.bezahlt}>
-            <td class="datum-zelle">{formatDate(eintrag.datum)}</td>
-            <td class="gruppe-zelle">
-              {eintrag.kategorie ?? '—'}
-              {#if eintrag.quelle !== 'buchung'}
+            {#if eintrag.quelle === 'gutschein'}
+              <td class="datum-zelle">{formatDate(eintrag.datum)}</td>
+              <td class="gruppe-zelle">
+                —
                 <span class="badge badge-himmelblau">{quelleLabel(eintrag.quelle)}</span>
-              {/if}
-            </td>
-            <td class="buchung-zelle">
-              {eintrag.bezeichnung}{eintrag.anzahl > 1 ? ` ×${eintrag.anzahl}` : ''}
-              {#if eintrag.person}
-                · {eintrag.person}
-              {/if}
-              {#if eintrag.notiz}
-                · {eintrag.notiz}
-              {/if}
-              {#if eintrag.art === 'ausgabe' && eintrag.alpakaIds.length > 0}
-                <span class="badge badge-himmelblau">
-                  {alpakaNamen(eintrag.alpakaIds).join(', ') || 'Ereignis'}
-                </span>
-              {/if}
-              {#if eintrag.art === 'einnahme' && !eintrag.bezahlt}
-                <span class="badge badge-backstein">offen</span>
-              {/if}
-            </td>
-            <td class="zahl ein" class:leer={eintrag.art !== 'einnahme'}>
-              {eintrag.art === 'einnahme' ? formatCurrency(eintrag.betrag) : ''}
-            </td>
-            <td class="zahl aus" class:leer={eintrag.art !== 'ausgabe' || eintrag.betrag === 0}>
-              {eintrag.art === 'ausgabe' && eintrag.betrag > 0
-                ? formatCurrency(eintrag.betrag)
-                : ''}
-            </td>
-            <td class="aktionen" class:leer={eintrag.quelle !== 'buchung'}>
-              {#if eintrag.quelle === 'buchung'}
+              </td>
+              <td class="buchung-zelle">
+                {eintrag.bezeichnung}
+                {#if eintrag.person}
+                  · {eintrag.person}
+                {/if}
+              </td>
+              <td class="zahl ein" class:leer={eintrag.art !== 'einnahme'}>
+                {eintrag.art === 'einnahme' ? formatCurrency(eintrag.betrag) : ''}
+              </td>
+              <td class="zahl aus" class:leer={eintrag.art !== 'ausgabe' || eintrag.betrag === 0}>
+                {eintrag.art === 'ausgabe' && eintrag.betrag > 0
+                  ? formatCurrency(eintrag.betrag)
+                  : ''}
+              </td>
+              <td class="aktionen leer"></td>
+            {:else}
+              <td class="datum-zelle">
+                {#snippet datumLesbar()}{formatDate(eintrag.datum)}{/snippet}
+                {@render zellenZelle(eintrag, 'datum', 'Datum (z. B. 412 für 4.12.)', datumLesbar)}
+              </td>
+              <td class="gruppe-zelle">
+                {#if eintrag.art === 'einnahme'}
+                  {#snippet kaufLesbar()}{eintrag.person ?? 'Käufer …'}{/snippet}
+                  {@render zellenVorschlag(
+                    eintrag,
+                    'person',
+                    true,
+                    kundenVorschlaege,
+                    'Käufer',
+                    kaufLesbar,
+                  )}
+                {:else}
+                  {#snippet kategorieLesbar()}{eintrag.kategorie ?? 'Kategorie …'}{/snippet}
+                  {@render zellenVorschlag(
+                    eintrag,
+                    'kategorie',
+                    true,
+                    kategorieVorschlaege,
+                    'Kategorie',
+                    kategorieLesbar,
+                  )}
+                  {#if eintrag.alpakaIds.length > 0}
+                    <span class="badge badge-himmelblau">
+                      {alpakaNamen(eintrag.alpakaIds).join(', ') || 'Ereignis'}
+                    </span>
+                  {/if}
+                {/if}
+              </td>
+              <td class="buchung-zelle">
+                {#snippet bezeichnungLesbar()}{eintrag.bezeichnung}{/snippet}
+                {@render zellenVorschlag(
+                  eintrag,
+                  'bezeichnung',
+                  false,
+                  eintrag.art === 'ausgabe' ? ausgabeVorschlaege : einnahmeVorschlaege,
+                  'Bezeichnung',
+                  bezeichnungLesbar,
+                )}
+                {#if eintrag.notiz}
+                  <span class="neben">· {eintrag.notiz}</span>
+                {/if}
+                {#if eintrag.art === 'einnahme' && !eintrag.bezahlt}
+                  <span class="badge badge-backstein">offen</span>
+                {/if}
+              </td>
+              <td class="zahl ein" class:leer={eintrag.art !== 'einnahme'}>
+                {#if eintrag.art === 'einnahme'}
+                  <div class="ein-editor">
+                    {#snippet stueckLesbar()}{eintrag.anzahl}×{/snippet}
+                    {@render zellenZelle(eintrag, 'anzahl', 'Anzahl', stueckLesbar)}
+                    {#snippet preisLesbar()}{formatCurrency(eintrag.einzelpreis)}{/snippet}
+                    {@render zellenZelle(
+                      eintrag,
+                      'einzelpreis',
+                      'Einzelpreis in Euro',
+                      preisLesbar,
+                    )}
+                  </div>
+                {/if}
+              </td>
+              <td class="zahl aus" class:leer={eintrag.art !== 'ausgabe' || eintrag.betrag === 0}>
+                {#if eintrag.art === 'ausgabe' && eintrag.betrag > 0}
+                  {#snippet betragLesbar()}{formatCurrency(eintrag.betrag)}{/snippet}
+                  {@render zellenZelle(eintrag, 'betrag', 'Betrag in Euro', betragLesbar)}
+                {/if}
+              </td>
+              <td class="aktionen">
                 <button
                   type="button"
                   class="icon-button"
@@ -673,15 +981,142 @@
                 >
                   <Trash2 />
                 </button>
-              {/if}
-            </td>
+              </td>
+            {/if}
           </tr>
         {/if}
       {:else}
         <tr>
-          <td colspan="6">Keine Buchungen in {jahr}. Leg die erste oben an.</td>
+          <td colspan="6">Keine Buchungen in {jahr}. Tippe unten in die Leerzeile los.</td>
         </tr>
       {/each}
+
+      <!-- Permanente Erfassungszeile: Enter legt an, die Zeile bleibt offen. -->
+      <tr
+        class="erfassungs-zeile"
+        onkeydown={(event) => {
+          if (event.key === 'Enter' && !senden) {
+            event.preventDefault();
+            erfassungDatumUebernehmen();
+            void erfassungSpeichern();
+          } else if (event.key === 'Escape') {
+            erfassungLeeren();
+          }
+        }}
+      >
+        <td class="datum-zelle">
+          <input
+            type="text"
+            inputmode="numeric"
+            class="datum-schnell"
+            bind:value={erfassungDatumEingabe}
+            onfocus={(event) => event.currentTarget.select()}
+            aria-label="Datum (z. B. 412 für 4.12.)"
+            onblur={erfassungDatumUebernehmen}
+          />
+          {#if erfassungDatumVorschau}
+            <span class="datum-vorschau">{erfassungDatumVorschau}</span>
+          {/if}
+        </td>
+        <td class="gruppe-zelle">
+          {#if erfassungArt(erfassung) === 'ausgabe'}
+            <AlpakaAuswahl
+              klein
+              bind:wert={erfassung.alpakaIds}
+              alpakas={alpakas ?? []}
+              placeholder="Alpaka (optional)"
+              ariaLabel="Alpakas, Mehrfachauswahl für Ereignisse"
+            />
+            <VorschlagsEingabe
+              klein
+              bind:wert={erfassung.kategorie}
+              vorschlaege={kategorieVorschlaege}
+              placeholder="Kategorie"
+              ariaLabel="Kategorie"
+            />
+          {:else}
+            <VorschlagsEingabe
+              klein
+              bind:wert={erfassung.person}
+              vorschlaege={kundenVorschlaege}
+              placeholder="Käufer (optional)"
+              ariaLabel="Käufer"
+            />
+          {/if}
+        </td>
+        <td class="buchung-zelle">
+          <VorschlagsEingabe
+            bind:this={erfassungsBezeichnung}
+            bind:wert={erfassung.bezeichnung}
+            vorschlaege={erfassungArt(erfassung) === 'ausgabe'
+              ? ausgabeVorschlaege
+              : einnahmeVorschlaege}
+            placeholder="Neue Buchung …"
+            ariaLabel="Bezeichnung"
+          />
+        </td>
+        <td class="zahl ein">
+          <div class="betrag-editor">
+            <input
+              type="text"
+              inputmode="decimal"
+              class="eingabe-stueck"
+              bind:value={erfassung.anzahl}
+              aria-label="Anzahl"
+            />
+            <span aria-hidden="true">×</span>
+            <input
+              type="text"
+              inputmode="decimal"
+              class="eingabe-zahl"
+              bind:value={erfassung.einzelpreis}
+              aria-label="Einzelpreis in Euro"
+              placeholder="0,00"
+              oninput={() => preisManuell(erfassung)}
+            />
+          </div>
+          {#if erfassungArt(erfassung) === 'einnahme'}
+            <span class="betrag-vorschau">{vorschauBetrag(erfassung)}</span>
+          {/if}
+        </td>
+        <td class="zahl aus">
+          <input
+            type="text"
+            inputmode="decimal"
+            class="eingabe-zahl"
+            bind:value={erfassung.betrag}
+            aria-label="Betrag in Euro"
+            placeholder="0,00"
+          />
+        </td>
+        <td class="aktionen">
+          <button
+            type="button"
+            class="icon-button"
+            aria-label="Buchung anlegen"
+            disabled={senden}
+            onclick={() => {
+              erfassungDatumUebernehmen();
+              void erfassungSpeichern();
+            }}
+          >
+            <Check />
+          </button>
+          <button
+            type="button"
+            class="icon-button"
+            aria-label="Leerzeile leeren"
+            onclick={erfassungLeeren}
+          >
+            <X />
+          </button>
+        </td>
+      </tr>
+      {#if formFehler && bearbeiteId === null && !neuOffen}
+        <tr class="fehler-zeile">
+          <td colspan="6">{formFehler}</td>
+        </tr>
+      {/if}
     </tbody>
     <tfoot>
       <tr>
@@ -754,6 +1189,112 @@
   }
 
   .datum-zelle {
+    white-space: nowrap;
+  }
+
+  /* Zellen-Klick-Editierung: Buttons sehen wie Zelltext aus (Cursor text). */
+  .zellen-knopf {
+    background: none;
+    border: none;
+    padding: 0.15rem 0.2rem;
+    font-family: inherit;
+    font-size: inherit;
+    color: inherit;
+    text-align: inherit;
+    cursor: text;
+    border-radius: 0.3rem;
+    max-width: 100%;
+    overflow-wrap: break-word;
+  }
+
+  .zellen-knopf:hover {
+    background: rgba(0, 32, 73, 0.06);
+  }
+
+  .zahl .zellen-knopf {
+    text-align: right;
+  }
+
+  .neben {
+    font-size: 0.85rem;
+    color: rgba(0, 32, 73, 0.6);
+    font-weight: 400;
+  }
+
+  .ein-editor {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.35rem;
+  }
+
+  /* Zellen-Klick-Editierung: Eingabefeld in der Zelle. */
+  .zellen-eingabe {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    padding: 0.3rem 0.4rem;
+    border: 1px solid var(--taubenblau);
+    border-radius: 0.35rem;
+    background: #fff;
+    font-family: inherit;
+    font-size: 0.9rem;
+    color: var(--taubenblau);
+  }
+
+  .zellen-eingabe:focus {
+    outline: 2px solid var(--taubenblau);
+    outline-offset: 1px;
+  }
+
+  td.zahl .zellen-eingabe {
+    text-align: right;
+  }
+
+  .eingabe-stueck {
+    width: 2.2rem !important;
+    text-align: center;
+  }
+
+  /* Permanente Erfassungszeile: Felder in den Zellen, Datum als Schnell-Eingabe. */
+  .erfassungs-zeile td {
+    background: rgba(141, 165, 211, 0.12);
+    padding: 0.35rem 0.4rem;
+    vertical-align: top;
+  }
+
+  .erfassungs-zeile input:not([type='checkbox']) {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    padding: 0.35rem 0.45rem;
+    border: 1px solid rgba(0, 32, 73, 0.2);
+    border-radius: 0.4rem;
+    font-family: inherit;
+    font-size: 0.95rem;
+    background: #fff;
+    color: var(--taubenblau);
+  }
+
+  .erfassungs-zeile input:focus {
+    outline: 2px solid var(--taubenblau);
+    outline-offset: 1px;
+  }
+
+  .erfassungs-zeile .zahl input {
+    text-align: right;
+  }
+
+  .erfassungs-zeile .eingabe-stueck {
+    width: 2.2rem !important;
+    text-align: center;
+  }
+
+  .datum-vorschau {
+    display: block;
+    margin-top: 0.2rem;
+    font-size: 0.8rem;
+    color: var(--taubenblau);
     white-space: nowrap;
   }
 

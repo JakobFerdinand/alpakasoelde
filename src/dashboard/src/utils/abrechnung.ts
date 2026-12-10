@@ -100,6 +100,21 @@ export interface AbrechnungBuchung {
   bezahlt?: boolean | null;
 }
 
+/** Eine vorhandene Zeile als Buchung, für Änderungen an einzelnen Feldern (PUT). */
+export const buchungVonEintrag = (eintrag: AbrechnungEintrag): AbrechnungBuchung => ({
+  art: eintrag.art,
+  datum: eintrag.datum,
+  bezeichnung: eintrag.bezeichnung,
+  kategorie: eintrag.kategorie,
+  person: eintrag.person,
+  notiz: eintrag.notiz,
+  alpakaIds: eintrag.alpakaIds,
+  anzahl: eintrag.anzahl,
+  einzelpreis: eintrag.einzelpreis,
+  betrag: eintrag.betrag,
+  bezahlt: eintrag.bezahlt,
+});
+
 export const einnahmenSumme = (eintraege: AbrechnungEintrag[]): number =>
   eintraege
     .filter((eintrag) => eintrag.art === 'einnahme')

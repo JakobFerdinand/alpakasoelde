@@ -26,6 +26,7 @@
   import Kassenbuch from './Kassenbuch.svelte';
   import Monatsraster from './Monatsraster.svelte';
   import Produkte from './Produkte.svelte';
+  import { devAlpakas, devEintraege, devProdukte } from '../../utils/devdaten';
 
   const gate = new RequestGate();
 
@@ -94,6 +95,13 @@
       eintraege = sortieren(normalizeAbrechnungEintraege(outcome.data as AbrechnungEintragRaw[]));
     } else if (outcome.kind !== 'aborted') {
       console.error(outcome.message);
+      if (!import.meta.env.PROD) {
+        // Dev ohne API: Beispieldaten, damit die Seite bedienbar bleibt;
+        // in Production-Builds bleibt es bei der Fehlermeldung.
+        eintraege = devEintraege(jahr);
+        statusAnzeigen('Beispieldaten — die API ist im Dev-Server nicht erreichbar.');
+        return true;
+      }
       fehler = 'Die Abrechnung konnte nicht geladen werden.';
     }
     return outcome.ok;
@@ -126,7 +134,23 @@
         fallback: 'Die Buchung konnte nicht gespeichert werden.',
       },
     );
-    if (!outcome.ok) return anfrageFehlgeschlagen(outcome);
+    if (!outcome.ok) {
+      if (!import.meta.env.PROD) {
+        // Dev ohne API: lokal behalten, damit der Erfassungsfluss testbar bleibt.
+        const lokal = normalizeAbrechnungEintrag({
+          id: id ?? crypto.randomUUID(),
+          ...buchung,
+        } as AbrechnungEintragRaw);
+        eintraege = sortieren(
+          id
+            ? (eintraege ?? []).map((eintrag) => (eintrag.id === id ? lokal : eintrag))
+            : [...(eintraege ?? []), lokal],
+        );
+        statusAnzeigen('Nur lokal (Dev ohne API) gespeichert — die API antwortet nicht.', true);
+        return null;
+      }
+      return anfrageFehlgeschlagen(outcome);
+    }
 
     const gespeichert = normalizeAbrechnungEintrag(outcome.data as AbrechnungEintragRaw);
     if (id && eintraege) {
@@ -150,7 +174,15 @@
       method: 'DELETE',
       fallback: 'Die Buchung konnte nicht gelöscht werden.',
     });
-    if (!outcome.ok) return anfrageFehlgeschlagen(outcome);
+    if (!outcome.ok) {
+      if (!import.meta.env.PROD) {
+        // Dev ohne API: lokal löschen, damit der Erfassungsfluss testbar bleibt.
+        eintraege = (eintraege ?? []).filter((eintrag) => eintrag.id !== id);
+        statusAnzeigen('Nur lokal (Dev ohne API) gelöscht — die API antwortet nicht.', true);
+        return null;
+      }
+      return anfrageFehlgeschlagen(outcome);
+    }
     eintraege = (eintraege ?? []).filter((eintrag) => eintrag.id !== id);
     statusAnzeigen('Buchung wurde gelöscht.');
     return null;
@@ -173,6 +205,9 @@
     });
     if (outcome.ok && Array.isArray(outcome.data)) {
       produkte = sortProdukte(normalizeProdukte(outcome.data as ProduktRaw[]));
+    } else if (!import.meta.env.PROD) {
+      // Dev ohne API: Beispieldaten, damit Vorschläge im Kassenbuch funktionieren.
+      produkte = devProdukte;
     }
   }
 
@@ -234,6 +269,9 @@
         .filter((alpaka) => typeof alpaka.Id === 'string' && typeof alpaka.Name === 'string')
         .map((alpaka) => ({ id: alpaka.Id as string, name: alpaka.Name as string }))
         .sort((x, y) => x.name.localeCompare(y.name, 'de'));
+    } else if (!import.meta.env.PROD) {
+      // Dev ohne API: Beispieldaten für die Alpaka-Auswahl.
+      alpakas = devAlpakas;
     }
   }
 

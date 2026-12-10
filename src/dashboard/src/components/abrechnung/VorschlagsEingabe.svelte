@@ -33,7 +33,9 @@
     placeholder,
     ariaLabel,
     klein = false,
+    autofokus = false,
     onKeydown,
+    onBlur,
   }: {
     wert?: string;
     /**
@@ -44,7 +46,11 @@
     placeholder?: string;
     ariaLabel: string;
     klein?: boolean;
+    /** Frisch geöffnete Editoren (Zellen-Klick) übernehmen gleich den Fokus. */
+    autofokus?: boolean;
     onKeydown?: (event: KeyboardEvent) => void;
+    /** Feuer, wenn der Fokus Feld und Liste verlässt (z. B. Zellen-Editor speichert). */
+    onBlur?: () => void;
   } = $props();
 
   let feld = $state<HTMLInputElement | null>(null);
@@ -152,33 +158,51 @@
    * Ist die Liste offen, steuern ↑/↓ die Markierung, Enter übernimmt den
    * markierten Vorschlag (ohne die Zeile zu speichern) und Escape schließt
    * nur die Liste — der Zeilen-Editor reagiert erst auf das nächste Escape.
-   * Sonst reicht das Ereignis an den Parent weiter (Zeile speichern/abbrechen).
+   * Die konsumierten Tasten werden gestoppt, damit sie nicht an umliegende
+   * Zeilen-Handler weiterbubbeln. Sonst reicht das Ereignis an den Parent
+   * weiter (Zeile speichern/abbrechen).
    */
   const onInputKeydown = (event: KeyboardEvent) => {
     if (offen && gefiltert.length > 0) {
       if (event.key === 'ArrowDown') {
         event.preventDefault();
+        event.stopPropagation();
         markiert = (markiert + 1) % gefiltert.length;
         return;
       }
       if (event.key === 'ArrowUp') {
         event.preventDefault();
+        event.stopPropagation();
         markiert = (markiert - 1 + gefiltert.length) % gefiltert.length;
         return;
       }
       if (event.key === 'Enter') {
         event.preventDefault();
+        event.stopPropagation();
         waehlen(gefiltert[Math.min(markiert, gefiltert.length - 1)]);
         return;
       }
       if (event.key === 'Escape') {
         event.preventDefault();
+        event.stopPropagation();
         schliessen();
         return;
       }
     }
     onKeydown?.(event);
   };
+
+  /** Setzt den Fokus (und markiert den Inhalt), z. B. für die Erfassungszeile. */
+  export function fokusieren() {
+    feld?.focus();
+    feld?.select();
+  }
+
+  // Mit autofokus-Prop übernimmt ein frisch geöffneter Editor den Fokus
+  // (Zellen-Klick öffnet und tippt in einem Schritt).
+  $effect(() => {
+    if (autofokus && feld) fokusieren();
+  });
 </script>
 
 <input
@@ -198,7 +222,10 @@
   oninput={oeffnen}
   onclick={oeffnen}
   onfocusout={(event) => {
-    if (!liste?.contains(event.relatedTarget as Node)) schliessen();
+    if (!liste?.contains(event.relatedTarget as Node)) {
+      schliessen();
+      onBlur?.();
+    }
   }}
   onkeydown={onInputKeydown}
 />
