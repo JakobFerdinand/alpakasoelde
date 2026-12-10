@@ -40,6 +40,7 @@ Alpakasölde: a public Astro marketing site and an internal Astro+Svelte dashboa
 - Data comes from same-origin `/api/...` fetches resolved by the SWA linked API, and there is no base-URL setting, so a dashboard running on `pnpm dev` alone has no API.
 - Access control is SWA EasyAuth: `staticwebapp.config.json` limits `/*` to roles `admin` and `collaborator`, and `DashboardNavbar.svelte` reads `/.auth/me`.
 - API JSON casing is inconsistent, which is why `utils/gutschein.ts` and `utils/events.ts` normalize camelCase and PascalCase keys — reuse those normalizers instead of trusting one casing.
+- Table utilities shared across the Abrechnung tables live in `styles/global.css` under Inline-Editor Tables (`chip-knopf`, `badge` + colour variant, `.edit-zeile` inputs, `.fehler-zeile td`, `.visually-hidden`, and the mobile stacked-cards block, which is opt-in via `data-table karten-tabelle`).
 - The Kassenbuch's suggestion fields use the custom `VorschlagsEingabe.svelte` (fixed-positioned list from the input's `getBoundingClientRect()`), because native `<datalist>` popups never appear on the iPad; any new suggestion field there must follow that pattern.
 
 ## APIs — `src/website-api`, `src/dashboard-api`

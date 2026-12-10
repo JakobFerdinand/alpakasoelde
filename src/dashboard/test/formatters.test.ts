@@ -7,6 +7,7 @@ import {
   formatDateLong,
   formatDuration,
   formatTimestamp,
+  parseGermanNumber,
   toNumber,
 } from '../src/utils/formatters';
 
@@ -132,5 +133,17 @@ describe('formatTimestamp', () => {
   test('shows an em dash for missing values and echoes unparseable ones', () => {
     expect(formatTimestamp(null)).toBe('—');
     expect(formatTimestamp('irgendwann')).toBe('irgendwann');
+  });
+});
+
+describe('parseGermanNumber', () => {
+  test('accepts a German decimal comma', () => {
+    expect(parseGermanNumber('3,50')).toBe(3.5);
+    expect(parseGermanNumber('12')).toBe(12);
+  });
+
+  test('returns 0 for invalid input', () => {
+    expect(parseGermanNumber('abc')).toBe(0);
+    expect(parseGermanNumber('')).toBe(0);
   });
 });

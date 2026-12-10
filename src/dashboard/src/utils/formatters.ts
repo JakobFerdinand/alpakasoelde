@@ -12,7 +12,7 @@ export const formatDate = (value: string | null | undefined): string => {
   return date.toLocaleDateString('de-AT', {
     year: 'numeric',
     month: '2-digit',
-    day: '2-digit'
+    day: '2-digit',
   });
 };
 
@@ -26,7 +26,7 @@ export const formatDateLong = (value: string | null | undefined): string => {
   return date.toLocaleDateString('de-AT', {
     year: 'numeric',
     month: 'long',
-    day: 'numeric'
+    day: 'numeric',
   });
 };
 
@@ -50,7 +50,7 @@ export const formatCurrency = (value: number | string | null | undefined): strin
   if (value === null || value === undefined || Number.isNaN(Number(value))) return '—';
   return new Intl.NumberFormat('de-AT', {
     style: 'currency',
-    currency: 'EUR'
+    currency: 'EUR',
   }).format(Number(value));
 };
 
@@ -61,6 +61,11 @@ export const toNumber = (value: number | string | null | undefined): number => {
   const num = Number(value);
   return Number.isFinite(num) ? num : 0;
 };
+
+/**
+ * Parses a number typed with a German decimal comma ("3,50"); returns 0 for invalid values.
+ */
+export const parseGermanNumber = (wert: string): number => toNumber(String(wert).replace(',', '.'));
 
 /**
  * Calculates age in years from a birth date string.
