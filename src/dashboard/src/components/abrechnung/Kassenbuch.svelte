@@ -14,6 +14,7 @@
   } from '../../utils/abrechnung';
   import type { Produkt } from '../../utils/produkte';
   import VorschlagsEingabe from './VorschlagsEingabe.svelte';
+  import AlpakaAuswahl from './AlpakaAuswahl.svelte';
   import { onEditorRowKeydown } from '../../utils/tableEditor';
   import { Check, Pencil, Plus, Trash2, X } from '@lucide/svelte';
 
@@ -430,23 +431,14 @@
         <span>bezahlt</span>
       </label>
     {:else}
-      <select
-        multiple
-        size={2}
-        bind:value={entwurf.alpakaIds}
-        aria-label="Alpakas, Mehrfachauswahl für Ereignisse"
-        disabled={alpakas === null}
-        onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
-      >
-        {#if alpakas === null}
-          <option value="">Alpakas laden…</option>
-        {:else if alpakas.length === 0}
-          <option value="">Kein Alpaka vorhanden</option>
-        {/if}
-        {#each alpakas ?? [] as alpaka (alpaka.id)}
-          <option value={alpaka.id}>{alpaka.name}</option>
-        {/each}
-      </select>
+      <AlpakaAuswahl
+        klein
+        bind:wert={entwurf.alpakaIds}
+        alpakas={alpakas ?? []}
+        placeholder="Alpaka (optional)"
+        ariaLabel="Alpakas, Mehrfachauswahl für Ereignisse"
+        onKeydown={(event) => onZeileKeydown(event, entwurf, id)}
+      />
       <VorschlagsEingabe
         klein
         bind:wert={entwurf.kategorie}
@@ -915,10 +907,6 @@
     min-height: 2.35rem;
     font-weight: 600;
     color: var(--taubenblau);
-  }
-
-  .edit-zeile select:disabled {
-    background: var(--schurwolle);
   }
 
   /* Inline-Frage „„Bezeichnung“ als Produkt anlegen?“ nach dem Speichern. */
