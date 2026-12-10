@@ -5,7 +5,7 @@
   // enthält neben eigenen Buchungen die verknüpften Quellen: verkaufte
   // Gutscheine (Einnahmen) und Alpaka-Ereignisse mit Kosten (Ausgaben).
   import { onMount } from 'svelte';
-  import { apiRequest, RequestGate } from '../../utils/api';
+  import { apiRequest, RequestGate, type ApiResult } from '../../utils/api';
   import { normalizeGutschein, type GutscheinRaw } from '../../utils/gutschein';
   import {
     normalizeAbrechnungEintrag,
@@ -91,6 +91,19 @@
   }
 
   /**
+   * Meldet eine fehlgeschlagene Speicher-/Lösch-Anfrage: Abbruch als fester
+   * Hinweis, sonst die Meldung der API (zusätzlich im Status, falls gewünscht).
+   */
+  type Fehlgeschlagen = Extract<ApiResult<unknown>, { ok: false }>;
+
+  function anfrageFehlgeschlagen(outcome: Fehlgeschlagen, imStatus = false): string {
+    if (outcome.kind === 'aborted') return 'Die Anfrage wurde abgebrochen.';
+    console.error(outcome.message);
+    if (imStatus) statusAnzeigen(outcome.message, true);
+    return outcome.message;
+  }
+
+  /**
    * Speichert eine neue oder geänderte eigene Buchung; meldet im Erfolgsfall
    * null und aktualisiert die Liste lokal, sonst die Fehlermeldung der API.
    */
@@ -104,11 +117,7 @@
         fallback: 'Die Buchung konnte nicht gespeichert werden.',
       },
     );
-    if (!outcome.ok) {
-      if (outcome.kind === 'aborted') return 'Die Anfrage wurde abgebrochen.';
-      console.error(outcome.message);
-      return outcome.message;
-    }
+    if (!outcome.ok) return anfrageFehlgeschlagen(outcome);
 
     const gespeichert = normalizeAbrechnungEintrag(outcome.data as AbrechnungEintragRaw);
     if (id && eintraege) {
@@ -132,11 +141,7 @@
       method: 'DELETE',
       fallback: 'Die Buchung konnte nicht gelöscht werden.',
     });
-    if (!outcome.ok) {
-      if (outcome.kind === 'aborted') return 'Die Anfrage wurde abgebrochen.';
-      console.error(outcome.message);
-      return outcome.message;
-    }
+    if (!outcome.ok) return anfrageFehlgeschlagen(outcome);
     eintraege = (eintraege ?? []).filter((eintrag) => eintrag.id !== id);
     statusAnzeigen('Buchung wurde gelöscht.');
     return null;
@@ -177,12 +182,7 @@
         fallback: 'Das Produkt konnte nicht gespeichert werden.',
       },
     );
-    if (!outcome.ok) {
-      if (outcome.kind === 'aborted') return 'Die Anfrage wurde abgebrochen.';
-      console.error(outcome.message);
-      statusAnzeigen(outcome.message, true);
-      return outcome.message;
-    }
+    if (!outcome.ok) return anfrageFehlgeschlagen(outcome, true);
 
     const gespeichert = normalizeProdukt(outcome.data as ProduktRaw);
     produkte = sortProdukte(
@@ -248,11 +248,7 @@
       }),
       fallback: 'Der Gutschein konnte nicht gespeichert werden.',
     });
-    if (!outcome.ok) {
-      if (outcome.kind === 'aborted') return 'Die Anfrage wurde abgebrochen.';
-      console.error(outcome.message);
-      return outcome.message;
-    }
+    if (!outcome.ok) return anfrageFehlgeschlagen(outcome);
 
     const nummer = normalizeGutschein(outcome.data as GutscheinRaw).gutscheinnummer;
     const zeile: AbrechnungEintrag = {
@@ -297,11 +293,7 @@
       }),
       fallback: 'Das Ereignis konnte nicht gespeichert werden.',
     });
-    if (!outcome.ok) {
-      if (outcome.kind === 'aborted') return 'Die Anfrage wurde abgebrochen.';
-      console.error(outcome.message);
-      return outcome.message;
-    }
+    if (!outcome.ok) return anfrageFehlgeschlagen(outcome);
 
     const sharedId =
       (outcome.data as { Id?: string; id?: string } | null)?.Id ??
