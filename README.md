@@ -25,5 +25,12 @@ resource-group scoped, `main-subscription.bicep` covers the cost budget). Change
 to `infrastructure/**` deploy automatically via the `infra-deploy.yml` workflow,
 which previews with `what-if` on PRs and applies on `main`. This includes an
 Azure OpenAI `gpt-6-luna` deployment that classifies contact-form submissions
-(see `AGENTS.md` → *Environment & Configuration*). See
-`AGENTS.md` for the exact `az` commands.
+(see `src/website-api/AGENTS.md`).
+
+Preview a change with:
+
+```sh
+az deployment group what-if --resource-group RG-Alpakasoelde \
+  --template-file infrastructure/main.bicep \
+  --parameters infrastructure/main.bicepparam
+```

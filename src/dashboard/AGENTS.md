@@ -1,0 +1,8 @@
+# Dashboard
+
+- Use `@lucide/svelte` in Svelte and `lucide-astro` in `.astro` for icons; add no other icon source.
+- Data comes from same-origin `/api/...` fetches resolved by the SWA's linked API, so a dashboard running on `pnpm dev` alone has no API.
+- The `/*` route to `/index.html` in `staticwebapp.config.json` makes path-shaped dynamic routes impossible, so ids travel as query parameters, like `?id=` on `/alpakas/detail`.
+- API JSON casing is inconsistent, so normalize keys with the helpers in `src/utils` (`casing.ts`, `gutschein.ts`, `events.ts`) instead of trusting one casing.
+- Reuse the table utilities under Inline-Editor Tables in `src/styles/global.css` for the Abrechnung tables; the stacked-cards layout is opt-in through the `karten-tabelle` class on the table.
+- Suggestion fields in the Abrechnung pages use `src/components/abrechnung/VorschlagsEingabe.svelte` instead of `<datalist>`, because native `<datalist>` popups never appear on the iPad.
