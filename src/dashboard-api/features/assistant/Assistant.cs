@@ -37,18 +37,10 @@ public sealed class Assistant
 	public async Task<HttpResponseData> Run(
 		[HttpTrigger(AuthorizationLevel.Function, "post", Route = "assistant")] HttpRequestData req)
 	{
-		AskRequest? payload;
-		try
+		var (payload, invalid) = await JsonBodyReader.ReadAsync<AskRequest>(req, "assistant", _logger).ConfigureAwait(false);
+		if (invalid is not null)
 		{
-			payload = await JsonSerializer.DeserializeAsync<AskRequest>(req.Body, new JsonSerializerOptions
-			{
-				PropertyNameCaseInsensitive = true
-			}).ConfigureAwait(false);
-		}
-		catch (JsonException ex)
-		{
-			_logger.LogWarning(ex, "Invalid JSON payload for assistant.");
-			return await BadRequestAsync(req, "Ungültiger Anfrageinhalt.").ConfigureAwait(false);
+			return invalid;
 		}
 
 		var (command, validationError) = Validate(payload);
