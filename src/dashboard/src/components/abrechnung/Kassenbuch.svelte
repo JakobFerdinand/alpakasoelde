@@ -309,14 +309,23 @@
       ),
     ].sort((x, y) => x.localeCompare(y, 'de'));
 
-  /** Produkte im Sortiment plus einmalige Bezeichnungen der Einnahme-Einträge, für die Bezeichnungs-Vorschläge. */
+  /**
+   * Bezeichnungs-Vorschläge für Einnahmen: Produkte im Sortiment immer zuerst
+   * (alphabetisch, mit dezentem „Produkt“-Hinweis), danach die übrigen
+   * einmaligen Bezeichnungen der Einnahme-Einträge.
+   */
   const einnahmeVorschlaege = $derived.by(() => {
     const produkteImSortiment = (produkte ?? [])
       .filter((produkt) => produkt.sortimentAus === null)
-      .map((produkt) => produkt.name);
-    return [...new Set([...produkteImSortiment, ...bezeichnungsVorschlaege('einnahme')])].sort(
-      (x, y) => x.localeCompare(y, 'de'),
-    );
+      .map((produkt) => produkt.name)
+      .sort((x, y) => x.localeCompare(y, 'de'));
+    const produktNamen = new Set(produkteImSortiment.map((name) => name.trim().toLowerCase()));
+    return [
+      ...produkteImSortiment.map((name) => ({ text: name, hinweis: 'Produkt' })),
+      ...bezeichnungsVorschlaege('einnahme')
+        .filter((name) => !produktNamen.has(name.trim().toLowerCase()))
+        .map((name) => ({ text: name })),
+    ];
   });
 
   /** Einmalige Bezeichnungen der Ausgabe-Einträge, für die Bezeichnungs-Vorschläge. */

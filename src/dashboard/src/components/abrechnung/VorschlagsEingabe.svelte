@@ -20,7 +20,11 @@
     onKeydown,
   }: {
     wert?: string;
-    vorschlaege: string[];
+    /**
+     * Ein Vorschlag ist ein einfacher Text oder ein Objekt mit dezenter
+     * Hinweis-Kennzeichnung (z. B. „Produkt“) hinter dem Text.
+     */
+    vorschlaege: (string | { text: string; hinweis?: string })[];
     placeholder?: string;
     ariaLabel: string;
     klein?: boolean;
@@ -38,10 +42,13 @@
 
   // Case-insensitive Substring-Filter; leere Eingabe zeigt alle Vorschläge.
   const gefiltert = $derived.by(() => {
+    const eintraege = vorschlaege.map((vorschlag) =>
+      typeof vorschlag === 'string' ? { text: vorschlag, hinweis: undefined } : vorschlag,
+    );
     const eingabe = wert.trim().toLowerCase();
     const treffer = eingabe
-      ? vorschlaege.filter((vorschlag) => vorschlag.toLowerCase().includes(eingabe))
-      : vorschlaege;
+      ? eintraege.filter((vorschlag) => vorschlag.text.toLowerCase().includes(eingabe))
+      : eintraege;
     return treffer.slice(0, 50);
   });
 
@@ -71,8 +78,8 @@
     offen = false;
   };
 
-  const waehlen = (vorschlag: string) => {
-    wert = vorschlag;
+  const waehlen = (vorschlag: { text: string; hinweis?: string }) => {
+    wert = vorschlag.text;
     schliessen();
   };
 
@@ -167,7 +174,7 @@
     style:left={position.left}
     style:width={position.width}
   >
-    {#each gefiltert as vorschlag, index (vorschlag)}
+    {#each gefiltert as vorschlag, index (vorschlag.text)}
       <li
         class:markiert={index === markiert}
         id={optionId(index)}
@@ -183,7 +190,10 @@
         }}
         onclick={() => waehlen(vorschlag)}
       >
-        {vorschlag}
+        {vorschlag.text}
+        {#if vorschlag.hinweis}
+          <span class="hinweis">{vorschlag.hinweis}</span>
+        {/if}
       </li>
     {/each}
   </ul>
@@ -246,5 +256,15 @@
   .liste li.markiert {
     background: var(--taubenblau);
     color: var(--schurwolle);
+  }
+
+  /* Dezente Kennzeichnung einzelner Einträge (z. B. „Produkt“): klein und
+     halbtransparent, damit sie in beiden Zeilenzuständen zurücktritt. */
+  .liste li .hinweis {
+    margin-left: 0.45rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    opacity: 0.55;
   }
 </style>
