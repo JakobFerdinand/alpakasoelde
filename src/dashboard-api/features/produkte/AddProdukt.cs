@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text.Json;
 using DashboardApi.Shared;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Http;
@@ -22,18 +21,10 @@ public sealed class AddProdukt
 	public async Task<HttpResponseData> Run(
 		[HttpTrigger(AuthorizationLevel.Function, "post", Route = "produkte")] HttpRequestData req)
 	{
-		ProduktRequest? payload;
-		try
+		var (payload, invalid) = await JsonBodyReader.ReadAsync<ProduktRequest>(req, "add-produkt", _logger).ConfigureAwait(false);
+		if (invalid is not null)
 		{
-			payload = await JsonSerializer.DeserializeAsync<ProduktRequest>(req.Body, new JsonSerializerOptions
-			{
-				PropertyNameCaseInsensitive = true
-			}).ConfigureAwait(false);
-		}
-		catch (JsonException ex)
-		{
-			_logger.LogWarning(ex, "Invalid JSON payload for add-produkt.");
-			return await ProblemDetailsResponses.CreateAsync(req, HttpStatusCode.BadRequest, "Bad Request", "Ungültiger Anfrageinhalt.").ConfigureAwait(false);
+			return invalid;
 		}
 
 		if (payload is null)
@@ -41,10 +32,7 @@ public sealed class AddProdukt
 			return await ProblemDetailsResponses.CreateAsync(req, HttpStatusCode.BadRequest, "Bad Request", "Ein Produkt muss angegeben werden.").ConfigureAwait(false);
 		}
 
-		ProduktCommand command = new(
-			payload.Name ?? string.Empty,
-			payload.Preis,
-			payload.SortimentAus);
+		ProduktCommand command = payload.ToCommand();
 
 		var (result, error) = await _handler.HandleAsync(command, req.FunctionContext.CancellationToken).ConfigureAwait(false);
 		if (error is not null)
@@ -55,13 +43,6 @@ public sealed class AddProdukt
 		var created = req.CreateResponse(HttpStatusCode.Created);
 		await created.WriteAsJsonAsync(result).ConfigureAwait(false);
 		return created;
-	}
-
-	public sealed record ProduktRequest
-	{
-		public string? Name { get; init; }
-		public double? Preis { get; init; }
-		public string? SortimentAus { get; init; }
 	}
 
 	public sealed class Handler(IProduktStore store, ILogger<Handler> logger)

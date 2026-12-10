@@ -6,6 +6,16 @@ namespace DashboardApi.Features.Produkte;
 /// <summary>Ein Produkt, wie ihn Add und Update annehmen.</summary>
 public sealed record ProduktCommand(string Name, double? Preis, string? SortimentAus);
 
+/// <summary>Ein Produkt, wie ihn das Dashboard im Anfrageinhalt von Add und Update schickt.</summary>
+public sealed record ProduktRequest
+{
+	public string? Name { get; init; }
+	public double? Preis { get; init; }
+	public string? SortimentAus { get; init; }
+
+	public ProduktCommand ToCommand() => new(Name ?? string.Empty, Preis, SortimentAus);
+}
+
 /// <summary>Geteilte Validierung von Add und Update.</summary>
 public static class ProduktValidierung
 {
