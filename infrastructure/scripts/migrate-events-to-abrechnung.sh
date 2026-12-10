@@ -32,8 +32,10 @@ query_all() {
     [ -n "$marker" ] && args+=(--marker "$marker")
     local page
     page="$(az storage entity query "${args[@]}" --output json)"
-    jq -r '.value[] | @base64' <<<"$page"
-    marker="$(jq -r '.nextMarker // empty' <<<"$page")"
+    jq -r '.items[] | @base64' <<<"$page"
+    # az gibt 'nextMarker: {}' aus, wenn keine nächste Seite folgt; nur ein
+    # echter String führt zu einem weiteren Aufruf.
+    marker="$(jq -r 'if (.nextMarker? | type) == "string" then .nextMarker else empty end' <<<"$page")"
     [ -z "$marker" ] && break
   done
 }
@@ -58,45 +60,48 @@ echo "Found $count event(s) in $EVENTS_TABLE."
 for i in $(seq 0 $((count - 1))); do
   entity="$(jq -r ".[$i]" <<<"$gruppiert")"
   rowKey="$(jq -r .sharedEventId <<<"$entity")"
+  bezeichnung="$(jq -r .eventType <<<"$entity")"
+  eventDate="$(jq -r .eventDate <<<"$entity")"
+  notiz="$(jq -r '.comment // ""' <<<"$entity")"
+  alpakaIds="$(jq -r .alpakaIds <<<"$entity")"
   cost="$(jq -r .cost <<<"$entity")"
 
-  entity_json="$(jq -n \
-    --arg datum "$(jq -r .eventDate <<<"$entity")" \
-    --arg bezeichnung "$(jq -r .eventType <<<"$entity")" \
-    --arg kategorie "$( [ "$cost" != "0" ] && jq -r .eventType <<<"$entity" || echo "")" \
-    --arg notiz "$(jq -r '.comment // ""' <<<"$entity")" \
-    --arg alpakaIds "$(jq -r .alpakaIds <<<"$entity")" \
-    --arg betrag "$cost" \
-    '{
-      "Art": "ausgabe",
-      "Datum@odata.type": "Edm.DateTime",
-      "Datum": $datum,
-      "Bezeichnung": $bezeichnung,
-      "Anzahl": 1,
-      "Einzelpreis@odata.type": "Edm.Double",
-      "Einzelpreis": ($betrag | tonumber),
-      "Betrag@odata.type": "Edm.Double",
-      "Betrag": ($betrag | tonumber),
-      "Bezahlt": true,
-      "AlpakaIds": $alpakaIds
-    }
-    + (if $notiz == "" then {} else {"Notiz": $notiz} end)
-    + (if $kategorie == "" then {} else {"Kategorie": $kategorie} end)')"
+  # az storage entity insert erwartet 'key=value'-Paare statt JSON; Typen
+  # kommen als eigene '@odata.type'-Paare mit.
+  entity_args=(
+    "PartitionKey=$ABRECHNUNG_PARTITION"
+    "RowKey=$rowKey"
+    "Art=ausgabe"
+    "Datum=$eventDate"
+    "Datum@odata.type=Edm.DateTime"
+    "Bezeichnung=$bezeichnung"
+    "Anzahl=1"
+    "Einzelpreis=$cost"
+    "Einzelpreis@odata.type=Edm.Double"
+    "Betrag=$cost"
+    "Betrag@odata.type=Edm.Double"
+    "Bezahlt=true"
+    "Bezahlt@odata.type=Edm.Boolean"
+    "AlpakaIds=$alpakaIds"
+  )
+  # Betrag 0 ist ein reines Ereignis: keine Kategorie. Mit Kosten gilt der
+  # Ereignistyp als Kategorie.
+  [ "$cost" != "0" ] && entity_args+=("Kategorie=$bezeichnung" "Kategorie@odata.type=Edm.String")
+  [ -n "$notiz" ] && entity_args+=("Notiz=$notiz" "Notiz@odata.type=Edm.String")
 
   if az storage entity show \
       --account-name "$STORAGE_ACCOUNT" --account-key "$STORAGE_KEY" \
       --table-name "$ABRECHNUNG_TABLE" \
       --partition-key "$ABRECHNUNG_PARTITION" --row-key "$rowKey" >/dev/null 2>&1; then
-    echo "skip  $rowKey ($(jq -r .eventType <<<"$entity")) — already in $ABRECHNUNG_TABLE."
+    echo "skip  $rowKey $bezeichnung — already in $ABRECHNUNG_TABLE."
     continue
   fi
 
   az storage entity insert \
     --account-name "$STORAGE_ACCOUNT" --account-key "$STORAGE_KEY" \
     --table-name "$ABRECHNUNG_TABLE" \
-    --partition-key "$ABRECHNUNG_PARTITION" --row-key "$rowKey" \
-    --entity "$entity_json" >/dev/null
-  echo "migr. $rowKey $(jq -r .eventType <<<"$entity") ($(jq -r .alpakaIds <<<"$entity"), $(jq -r .eventDate <<<"$entity"), $cost EUR)"
+    --entity "${entity_args[@]}" >/dev/null
+  echo "migr. $rowKey $bezeichnung ($alpakaIds, $eventDate, $cost EUR)"
 done
 
 echo "Done. The $EVENTS_TABLE table stays in place as archive."
