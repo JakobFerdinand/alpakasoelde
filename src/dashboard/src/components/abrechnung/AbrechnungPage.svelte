@@ -5,7 +5,7 @@
   // enthält neben eigenen Buchungen die verknüpften Quellen: verkaufte
   // Gutscheine (Einnahmen) und Alpaka-Ereignisse mit Kosten (Ausgaben).
   import { onMount } from 'svelte';
-  import { apiRequest, RequestGate } from '../../utils/api';
+  import { apiRequest, RequestGate, type ApiResult } from '../../utils/api';
   import { normalizeGutschein, type GutscheinRaw } from '../../utils/gutschein';
   import {
     normalizeAbrechnungEintrag,
@@ -74,20 +74,42 @@
   };
 
   async function laden() {
-    const signal = gate.start();
     eintraege = null;
     fehler = '';
+    await eintraegeLaden();
+  }
+
+  /**
+   * Holt die Liste vom Server, der die Gutschein- und Ereignis-Zeilen selbst
+   * ableitet, und ersetzt sie; meldet, ob sie angekommen ist.
+   */
+  async function eintraegeLaden(): Promise<boolean> {
+    const signal = gate.start();
     const outcome = await apiRequest<unknown[]>(`/api/abrechnung?jahr=${jahr}`, {
       signal,
       fallback: 'Die Abrechnung konnte nicht geladen werden.',
     });
-    if (!gate.isCurrent(signal)) return;
+    if (!gate.isCurrent(signal)) return false;
     if (outcome.ok) {
       eintraege = sortieren(normalizeAbrechnungEintraege(outcome.data as AbrechnungEintragRaw[]));
     } else if (outcome.kind !== 'aborted') {
       console.error(outcome.message);
       fehler = 'Die Abrechnung konnte nicht geladen werden.';
     }
+    return outcome.ok;
+  }
+
+  /**
+   * Meldet eine fehlgeschlagene Speicher-/Lösch-Anfrage: Abbruch als fester
+   * Hinweis, sonst die Meldung der API (zusätzlich im Status, falls gewünscht).
+   */
+  type Fehlgeschlagen = Extract<ApiResult<unknown>, { ok: false }>;
+
+  function anfrageFehlgeschlagen(outcome: Fehlgeschlagen, imStatus = false): string {
+    if (outcome.kind === 'aborted') return 'Die Anfrage wurde abgebrochen.';
+    console.error(outcome.message);
+    if (imStatus) statusAnzeigen(outcome.message, true);
+    return outcome.message;
   }
 
   /**
@@ -104,11 +126,7 @@
         fallback: 'Die Buchung konnte nicht gespeichert werden.',
       },
     );
-    if (!outcome.ok) {
-      if (outcome.kind === 'aborted') return 'Die Anfrage wurde abgebrochen.';
-      console.error(outcome.message);
-      return outcome.message;
-    }
+    if (!outcome.ok) return anfrageFehlgeschlagen(outcome);
 
     const gespeichert = normalizeAbrechnungEintrag(outcome.data as AbrechnungEintragRaw);
     if (id && eintraege) {
@@ -132,11 +150,7 @@
       method: 'DELETE',
       fallback: 'Die Buchung konnte nicht gelöscht werden.',
     });
-    if (!outcome.ok) {
-      if (outcome.kind === 'aborted') return 'Die Anfrage wurde abgebrochen.';
-      console.error(outcome.message);
-      return outcome.message;
-    }
+    if (!outcome.ok) return anfrageFehlgeschlagen(outcome);
     eintraege = (eintraege ?? []).filter((eintrag) => eintrag.id !== id);
     statusAnzeigen('Buchung wurde gelöscht.');
     return null;
@@ -177,12 +191,7 @@
         fallback: 'Das Produkt konnte nicht gespeichert werden.',
       },
     );
-    if (!outcome.ok) {
-      if (outcome.kind === 'aborted') return 'Die Anfrage wurde abgebrochen.';
-      console.error(outcome.message);
-      statusAnzeigen(outcome.message, true);
-      return outcome.message;
-    }
+    if (!outcome.ok) return anfrageFehlgeschlagen(outcome, true);
 
     const gespeichert = normalizeProdukt(outcome.data as ProduktRaw);
     produkte = sortProdukte(
@@ -230,7 +239,7 @@
 
   /**
    * Erfasst einen neuen Gutschein direkt aus dem Kassenbuch über die
-   * bestehende Gutscheine-API und hängt die verknüpfte Zeile an.
+   * bestehende Gutscheine-API; die verknüpfte Zeile liefert danach der Server.
    */
   async function gutscheinSpeichern(gutschein: {
     datum: string;
@@ -248,35 +257,18 @@
       }),
       fallback: 'Der Gutschein konnte nicht gespeichert werden.',
     });
-    if (!outcome.ok) {
-      if (outcome.kind === 'aborted') return 'Die Anfrage wurde abgebrochen.';
-      console.error(outcome.message);
-      return outcome.message;
-    }
+    if (!outcome.ok) return anfrageFehlgeschlagen(outcome);
 
     const nummer = normalizeGutschein(outcome.data as GutscheinRaw).gutscheinnummer;
-    const zeile: AbrechnungEintrag = {
-      id: `g:${nummer}`,
-      quelle: 'gutschein',
-      art: 'einnahme',
-      datum: gutschein.datum,
-      bezeichnung: 'Gutschein',
-      kategorie: null,
-      person: gutschein.verkauftAn,
-      anzahl: 1,
-      einzelpreis: gutschein.betrag,
-      betrag: gutschein.betrag,
-      bezahlt: true,
-    };
-    eintraege = sortieren([...(eintraege ?? []), zeile]);
     jahreLaden();
-    statusAnzeigen(`Gutschein ${nummer} wurde gespeichert.`);
+    if (await eintraegeLaden()) statusAnzeigen(`Gutschein ${nummer} wurde gespeichert.`);
+    else statusAnzeigen('Die Abrechnung konnte nicht geladen werden.', true);
     return null;
   }
 
   /**
    * Erfasst ein Alpaka-Ereignis mit Kosten direkt aus dem Kassenbuch über die
-   * bestehende Events-API und hängt die verknüpfte Zeile an.
+   * bestehende Events-API; die verknüpfte Zeile liefert danach der Server.
    */
   async function ereignisSpeichern(ereignis: {
     datum: string;
@@ -297,32 +289,14 @@
       }),
       fallback: 'Das Ereignis konnte nicht gespeichert werden.',
     });
-    if (!outcome.ok) {
-      if (outcome.kind === 'aborted') return 'Die Anfrage wurde abgebrochen.';
-      console.error(outcome.message);
-      return outcome.message;
-    }
+    if (!outcome.ok) return anfrageFehlgeschlagen(outcome);
 
-    const sharedId =
-      (outcome.data as { Id?: string; id?: string } | null)?.Id ??
-      (outcome.data as { id?: string } | null)?.id ??
-      '';
-    const zeile: AbrechnungEintrag = {
-      id: `e:${sharedId}`,
-      quelle: 'ereignis',
-      art: 'ausgabe',
-      datum: ereignis.datum,
-      bezeichnung: ereignis.notiz.trim() || ereignis.eventTyp,
-      kategorie: ereignis.eventTyp,
-      person: null,
-      anzahl: 1,
-      einzelpreis: ereignis.betrag,
-      betrag: ereignis.betrag,
-      bezahlt: true,
-    };
-    eintraege = sortieren([...(eintraege ?? []), zeile]);
     jahreLaden();
-    statusAnzeigen(`Ereignis "${zeile.bezeichnung}" wurde gespeichert.`);
+    if (await eintraegeLaden()) {
+      statusAnzeigen(`Ereignis "${ereignis.notiz.trim() || ereignis.eventTyp}" wurde gespeichert.`);
+    } else {
+      statusAnzeigen('Die Abrechnung konnte nicht geladen werden.', true);
+    }
     return null;
   }
 </script>
