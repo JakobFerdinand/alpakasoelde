@@ -405,15 +405,7 @@
   });
 </script>
 
-{#snippet editorZellen(entwurf: Entwurf, modus: Modus, id?: string)}
-  <div class="feld feld-datum">
-    <input
-      type="date"
-      bind:value={entwurf.datum}
-      aria-label="Datum"
-      onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
-    />
-  </div>
+{#snippet feldBuchung(entwurf: Entwurf, modus: Modus, id?: string)}
   <div class="feld feld-buchung">
     {#if modus === 'gutschein'}
       <span class="fix-bezeichnung">Gutschein</span>
@@ -461,6 +453,9 @@
       {/if}
     {/if}
   </div>
+{/snippet}
+
+{#snippet feldGruppe(entwurf: Entwurf, modus: Modus, id?: string)}
   <div class="feld feld-gruppe">
     {#if modus === 'gutschein'}{:else if modus === 'ereignis'}
       <select
@@ -489,6 +484,24 @@
       />
     {/if}
   </div>
+{/snippet}
+
+{#snippet editorZellen(entwurf: Entwurf, modus: Modus, id?: string)}
+  <div class="feld feld-datum">
+    <input
+      type="date"
+      bind:value={entwurf.datum}
+      aria-label="Datum"
+      onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
+    />
+  </div>
+  {#if modus === 'buchung' && entwurf.art === 'ausgabe'}
+    {@render feldGruppe(entwurf, modus, id)}
+    {@render feldBuchung(entwurf, modus, id)}
+  {:else}
+    {@render feldBuchung(entwurf, modus, id)}
+    {@render feldGruppe(entwurf, modus, id)}
+  {/if}
   <div class="feld feld-ein zahl">
     {#if modus === 'gutschein'}
       <input
@@ -584,8 +597,8 @@
     <thead>
       <tr>
         <th>Datum</th>
-        <th>Buchung</th>
         <th>Gruppe</th>
+        <th>Buchung</th>
         <th class="zahl">Einnahmen</th>
         <th class="zahl">Ausgaben</th>
         <th class="aktionen-th">
@@ -646,6 +659,12 @@
         {:else}
           <tr class:offen-zeile={eintrag.art === 'einnahme' && !eintrag.bezahlt}>
             <td class="datum-zelle">{formatDate(eintrag.datum)}</td>
+            <td class="gruppe-zelle">
+              {eintrag.kategorie ?? '—'}
+              {#if eintrag.quelle !== 'buchung'}
+                <span class="badge badge-himmelblau">{quelleLabel(eintrag.quelle)}</span>
+              {/if}
+            </td>
             <td class="buchung-zelle">
               {eintrag.bezeichnung}{eintrag.anzahl > 1 ? ` ×${eintrag.anzahl}` : ''}
               {#if eintrag.person}
@@ -653,12 +672,6 @@
               {/if}
               {#if eintrag.art === 'einnahme' && !eintrag.bezahlt}
                 <span class="badge badge-backstein">offen</span>
-              {/if}
-            </td>
-            <td class="gruppe-zelle">
-              {eintrag.kategorie ?? '—'}
-              {#if eintrag.quelle !== 'buchung'}
-                <span class="badge badge-himmelblau">{quelleLabel(eintrag.quelle)}</span>
               {/if}
             </td>
             <td class="zahl ein" class:leer={eintrag.art !== 'einnahme'}>
@@ -995,9 +1008,9 @@
       display: grid;
       grid-template-columns: 1fr auto;
       grid-template-areas:
-        'buchung aktionen'
+        'gruppe aktionen'
         'datum datum'
-        'gruppe gruppe'
+        'buchung buchung'
         'ein ein'
         'aus aus';
       padding: 0.4rem 0;
