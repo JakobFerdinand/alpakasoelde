@@ -19,6 +19,31 @@ public sealed record BuchungsCommand(
 	double? Betrag,
 	bool? Bezahlt);
 
+/// <summary>Eine Buchung, wie sie das Dashboard im Anfrageinhalt von Add und Update schickt.</summary>
+public sealed record BuchungsRequest
+{
+	public string? Art { get; init; }
+	public string? Datum { get; init; }
+	public string? Bezeichnung { get; init; }
+	public string? Kategorie { get; init; }
+	public string? Person { get; init; }
+	public double? Anzahl { get; init; }
+	public double? Einzelpreis { get; init; }
+	public double? Betrag { get; init; }
+	public bool? Bezahlt { get; init; }
+
+	public BuchungsCommand ToCommand() => new(
+		Art ?? string.Empty,
+		Datum ?? string.Empty,
+		Bezeichnung ?? string.Empty,
+		Kategorie,
+		Person,
+		Anzahl,
+		Einzelpreis,
+		Betrag,
+		Bezahlt);
+}
+
 /// <summary>Geteilte Validierung von Add und Update.</summary>
 public static class AbrechnungValidierung
 {

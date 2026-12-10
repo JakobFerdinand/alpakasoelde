@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text.Json;
 using System.Linq;
 using dashboard_api.shared.entities;
 using DashboardApi.Shared;
@@ -24,18 +23,10 @@ public sealed class AddGutschein
     public async Task<HttpResponseData> Run(
         [HttpTrigger(AuthorizationLevel.Function, "post", Route = "gutscheine")] HttpRequestData req)
     {
-        AddGutscheinRequest? payload;
-        try
+        var (payload, invalid) = await JsonBodyReader.ReadAsync<AddGutscheinRequest>(req, "add-gutschein", _logger).ConfigureAwait(false);
+        if (invalid is not null)
         {
-            payload = await JsonSerializer.DeserializeAsync<AddGutscheinRequest>(req.Body, new JsonSerializerOptions
-            {
-                PropertyNameCaseInsensitive = true
-            }).ConfigureAwait(false);
-        }
-        catch (JsonException ex)
-        {
-            _logger.LogWarning(ex, "Invalid JSON payload for add-gutschein.");
-            return await ProblemDetailsResponses.CreateAsync(req, HttpStatusCode.BadRequest, "Bad Request", "Ungültiger Anfrageinhalt.").ConfigureAwait(false);
+            return invalid;
         }
 
         if (payload is null)

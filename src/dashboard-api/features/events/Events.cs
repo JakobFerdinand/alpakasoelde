@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http;
-using System.Text.Json;
 using Azure.Data.Tables;
 using dashboard_api.shared.entities;
 using DashboardApi.Shared;
@@ -40,18 +39,10 @@ public sealed class Events
 			return await ProblemDetailsResponses.CreateAsync(req, HttpStatusCode.MethodNotAllowed, "Method Not Allowed").ConfigureAwait(false);
 		}
 
-		AddEventRequest? payload;
-		try
+		var (payload, invalid) = await JsonBodyReader.ReadAsync<AddEventRequest>(req, "add-event", _logger).ConfigureAwait(false);
+		if (invalid is not null)
 		{
-			payload = await JsonSerializer.DeserializeAsync<AddEventRequest>(req.Body, new JsonSerializerOptions
-			{
-				PropertyNameCaseInsensitive = true
-			}).ConfigureAwait(false);
-		}
-		catch (JsonException ex)
-		{
-			_logger.LogWarning(ex, "Invalid JSON payload for add-event.");
-			return await ProblemDetailsResponses.CreateAsync(req, HttpStatusCode.BadRequest, "Bad Request", "Ungültiger Anfrageinhalt.").ConfigureAwait(false);
+			return invalid;
 		}
 
 		if (payload is null)

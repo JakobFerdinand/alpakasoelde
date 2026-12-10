@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text.Json;
 using dashboard_api.shared.entities;
 using DashboardApi.Shared;
 using Microsoft.Azure.Functions.Worker;
@@ -24,18 +23,10 @@ public sealed class UpdateProdukt
 		[HttpTrigger(AuthorizationLevel.Function, "put", Route = "produkte/{id}")] HttpRequestData req,
 		string id)
 	{
-		ProduktRequest? payload;
-		try
+		var (payload, invalid) = await JsonBodyReader.ReadAsync<ProduktRequest>(req, "update-produkt", _logger).ConfigureAwait(false);
+		if (invalid is not null)
 		{
-			payload = await JsonSerializer.DeserializeAsync<ProduktRequest>(req.Body, new JsonSerializerOptions
-			{
-				PropertyNameCaseInsensitive = true
-			}).ConfigureAwait(false);
-		}
-		catch (JsonException ex)
-		{
-			_logger.LogWarning(ex, "Invalid JSON payload for update-produkt.");
-			return await ProblemDetailsResponses.CreateAsync(req, HttpStatusCode.BadRequest, "Bad Request", "Ungültiger Anfrageinhalt.").ConfigureAwait(false);
+			return invalid;
 		}
 
 		if (payload is null)
@@ -43,10 +34,7 @@ public sealed class UpdateProdukt
 			return await ProblemDetailsResponses.CreateAsync(req, HttpStatusCode.BadRequest, "Bad Request", "Ein Produkt muss angegeben werden.").ConfigureAwait(false);
 		}
 
-		ProduktCommand command = new(
-			payload.Name ?? string.Empty,
-			payload.Preis,
-			payload.SortimentAus);
+		ProduktCommand command = payload.ToCommand();
 
 		var (result, error) = await _handler.HandleAsync(new Command(id), command, req.FunctionContext.CancellationToken).ConfigureAwait(false);
 		if (error is not null)
@@ -61,13 +49,6 @@ public sealed class UpdateProdukt
 	}
 
 	public sealed record Command(string Id);
-	public sealed record ProduktRequest
-	{
-		public string? Name { get; init; }
-		public double? Preis { get; init; }
-		public string? SortimentAus { get; init; }
-	}
-
 	public sealed class Handler(IProduktStore store, ILogger<Handler> logger)
 	{
 		internal const string NichtGefunden = "Das Produkt wurde nicht gefunden.";

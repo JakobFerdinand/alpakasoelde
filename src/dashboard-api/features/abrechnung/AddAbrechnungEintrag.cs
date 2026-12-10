@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text.Json;
 using DashboardApi.Shared;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Http;
@@ -22,18 +21,10 @@ public sealed class AddAbrechnungEintrag
 	public async Task<HttpResponseData> Run(
 		[HttpTrigger(AuthorizationLevel.Function, "post", Route = "abrechnung")] HttpRequestData req)
 	{
-		BuchungsRequest? payload;
-		try
+		var (payload, invalid) = await JsonBodyReader.ReadAsync<BuchungsRequest>(req, "add-abrechnung-eintrag", _logger).ConfigureAwait(false);
+		if (invalid is not null)
 		{
-			payload = await JsonSerializer.DeserializeAsync<BuchungsRequest>(req.Body, new JsonSerializerOptions
-			{
-				PropertyNameCaseInsensitive = true
-			}).ConfigureAwait(false);
-		}
-		catch (JsonException ex)
-		{
-			_logger.LogWarning(ex, "Invalid JSON payload for add-abrechnung-eintrag.");
-			return await ProblemDetailsResponses.CreateAsync(req, HttpStatusCode.BadRequest, "Bad Request", "Ungültiger Anfrageinhalt.").ConfigureAwait(false);
+			return invalid;
 		}
 
 		if (payload is null)
@@ -41,16 +32,7 @@ public sealed class AddAbrechnungEintrag
 			return await ProblemDetailsResponses.CreateAsync(req, HttpStatusCode.BadRequest, "Bad Request", "Eine Buchung muss angegeben werden.").ConfigureAwait(false);
 		}
 
-		BuchungsCommand command = new(
-			payload.Art ?? string.Empty,
-			payload.Datum ?? string.Empty,
-			payload.Bezeichnung ?? string.Empty,
-			payload.Kategorie,
-			payload.Person,
-			payload.Anzahl,
-			payload.Einzelpreis,
-			payload.Betrag,
-			payload.Bezahlt);
+		BuchungsCommand command = payload.ToCommand();
 
 		var (result, error) = await _handler.HandleAsync(command, req.FunctionContext.CancellationToken).ConfigureAwait(false);
 		if (error is not null)
@@ -61,19 +43,6 @@ public sealed class AddAbrechnungEintrag
 		var created = req.CreateResponse(HttpStatusCode.Created);
 		await created.WriteAsJsonAsync(result).ConfigureAwait(false);
 		return created;
-	}
-
-	public sealed record BuchungsRequest
-	{
-		public string? Art { get; init; }
-		public string? Datum { get; init; }
-		public string? Bezeichnung { get; init; }
-		public string? Kategorie { get; init; }
-		public string? Person { get; init; }
-		public double? Anzahl { get; init; }
-		public double? Einzelpreis { get; init; }
-		public double? Betrag { get; init; }
-		public bool? Bezahlt { get; init; }
 	}
 
 	public sealed class Handler(IAbrechnungStore store, ILogger<Handler> logger)

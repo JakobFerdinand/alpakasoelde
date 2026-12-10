@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Net;
-using System.Text.Json;
 using dashboard_api.shared.entities;
 using DashboardApi.Shared;
 using Microsoft.Azure.Functions.Worker;
@@ -25,18 +24,11 @@ public sealed class RedeemGutschein
         [HttpTrigger(AuthorizationLevel.Function, "post", Route = "gutscheine/{gutscheinnummer}/einloesen")] HttpRequestData req,
         string gutscheinnummer)
     {
-        RedeemGutscheinRequest? payload;
-        try
+        var (payload, invalid) = await JsonBodyReader.ReadAsync<RedeemGutscheinRequest>(
+            req, "redeem-gutschein", _logger, req.FunctionContext.CancellationToken).ConfigureAwait(false);
+        if (invalid is not null)
         {
-            payload = await JsonSerializer.DeserializeAsync<RedeemGutscheinRequest>(
-                req.Body,
-                new JsonSerializerOptions { PropertyNameCaseInsensitive = true },
-                req.FunctionContext.CancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is JsonException or FormatException)
-        {
-            _logger.LogWarning(ex, "Invalid JSON payload for redeem-gutschein.");
-            return await ProblemDetailsResponses.CreateAsync(req, HttpStatusCode.BadRequest, "Bad Request", "Ungültiger Anfrageinhalt.").ConfigureAwait(false);
+            return invalid;
         }
 
         RedeemCommand command = new(gutscheinnummer, payload?.EingeloestAm ?? string.Empty);
