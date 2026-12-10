@@ -150,6 +150,7 @@
   aria-haspopup="listbox"
   aria-expanded={offen}
   aria-controls={listId}
+  style:anchor-name={ankerVerfuegbar ? ankerName : undefined}
   onclick={onKopfClick}
   onpointerdown={onKopfPointerdown}
   onkeydown={onKopfKeydown}
