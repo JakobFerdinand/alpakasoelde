@@ -105,11 +105,11 @@
                     · {buchung.person}
                   {/if}
                   {#if buchung.quelle === 'gutschein'}
-                    <span class="badge">Gutschein</span>
+                    <span class="badge badge-himmelblau">Gutschein</span>
                   {:else if buchung.quelle === 'ereignis'}
-                    <span class="badge">Ereignis</span>
+                    <span class="badge badge-himmelblau">Ereignis</span>
                   {:else if !buchung.bezahlt}
-                    <span class="badge offen-badge">offen</span>
+                    <span class="badge badge-backstein">offen</span>
                   {/if}
                 </td>
                 <td class="zahl ein">
@@ -224,18 +224,7 @@
   }
 
   .badge {
-    display: inline-block;
     margin-left: 0.4rem;
-    padding: 0.1rem 0.45rem;
-    border-radius: 999px;
-    background: var(--himmelblau);
-    color: var(--schurwolle);
-    font-size: 0.75rem;
-    font-weight: 700;
-  }
-
-  .offen-badge {
-    background: var(--backstein);
   }
 
   @media (max-width: 720px) {

@@ -1,4 +1,6 @@
-*, *::before, *::after {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
@@ -18,7 +20,7 @@
 body {
   background-color: var(--schurwolle);
   color: var(--taubenblau);
-  font-family: "Bricolage Grotesque", sans-serif;
+  font-family: 'Bricolage Grotesque', sans-serif;
   font-weight: 300;
   margin: 0;
 }
@@ -188,7 +190,9 @@ h6 {
   cursor: pointer;
   padding: 0.25rem;
   color: var(--taubenblau);
-  transition: color 0.2s ease, transform 0.1s ease;
+  transition:
+    color 0.2s ease,
+    transform 0.1s ease;
 }
 
 .icon-button:hover,
@@ -234,7 +238,7 @@ h6 {
 }
 
 .loading::after {
-  content: "";
+  content: '';
   display: inline-block;
   width: 1em;
   height: 1em;
@@ -290,6 +294,129 @@ h6 {
   -webkit-overflow-scrolling: touch;
   border-radius: 0.5rem;
   margin: 1rem 0;
+}
+
+/* ===========================================
+   Inline-Editor Tables
+   =========================================== */
+
+/* Chip-artiger Auslöser einer neuen Zeile; bewusst nicht `.chip`, das
+   SessionFlow für seine Statistik-Kacheln verwendet. */
+.chip-knopf {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  background: var(--schurwolle);
+  border: 1px solid rgba(0, 32, 73, 0.2);
+  border-radius: 999px;
+  padding: 0.35rem 0.8rem;
+  font-family: inherit;
+  font-size: 0.9rem;
+  color: var(--taubenblau);
+  cursor: pointer;
+}
+
+.chip-knopf:hover {
+  background: rgba(0, 32, 73, 0.05);
+}
+
+.chip-knopf svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.badge {
+  display: inline-block;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  color: var(--schurwolle);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.badge-himmelblau {
+  background: var(--himmelblau);
+}
+
+.badge-backstein {
+  background: var(--backstein);
+}
+
+.aktionen {
+  white-space: nowrap;
+  text-align: right;
+}
+
+/* Die Zellen der Editor-Zeile sind die Eingabefelder. */
+.edit-zeile td {
+  background: var(--schurwolle);
+  padding: 0.35rem 0.3rem;
+  vertical-align: top;
+}
+
+.edit-zeile input:not([type='checkbox']) {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.35rem 0.45rem;
+  border: 1px solid rgba(0, 32, 73, 0.2);
+  border-radius: 0.4rem;
+  font-family: inherit;
+  font-size: 0.95rem;
+  background: #fff;
+  color: var(--taubenblau);
+}
+
+.edit-zeile input:focus {
+  outline: 2px solid var(--taubenblau);
+  outline-offset: 1px;
+}
+
+.fehler-zeile td {
+  background: rgba(176, 0, 32, 0.08);
+  color: #b00020;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+/* Mobile: jede Zeile einer `.karten-tabelle` als gestapelte Karte, volle
+   Breite, kein Seitwärtsscroll. Die Grid-Flächen der Zellen bleiben bei der
+   Tabelle, weil sie von ihren Spalten abhängen. */
+@media (max-width: 720px) {
+  .data-table.karten-tabelle thead {
+    display: none;
+  }
+
+  .data-table.karten-tabelle,
+  .data-table.karten-tabelle tbody,
+  .data-table.karten-tabelle tfoot {
+    display: block;
+    width: 100%;
+  }
+
+  .data-table.karten-tabelle tr {
+    display: block;
+    border-bottom: 1px solid rgba(0, 32, 73, 0.1);
+  }
+
+  .data-table.karten-tabelle td {
+    display: block;
+    width: 100%;
+    padding: 0.2rem 0.5rem;
+    border-bottom: none;
+  }
+
+  .data-table.karten-tabelle .aktionen {
+    grid-area: aktionen;
+  }
 }
 
 /* ===========================================

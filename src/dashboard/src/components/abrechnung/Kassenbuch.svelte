@@ -5,7 +5,7 @@
   // Zeile ein; Enter speichert, Escape bricht ab. Die verknüpften Quellen
   // (verkaufte Gutscheine, Alpaka-Ereignisse mit Kosten) erscheinen
   // schreibgeschützt mit Herkunfts-Badge.
-  import { formatCurrency, formatDate } from '../../utils/formatters';
+  import { formatCurrency, formatDate, parseGermanNumber as toZahl } from '../../utils/formatters';
   import {
     ausgabenSumme,
     einnahmenSumme,
@@ -14,6 +14,7 @@
   } from '../../utils/abrechnung';
   import type { Produkt } from '../../utils/produkte';
   import VorschlagsEingabe from './VorschlagsEingabe.svelte';
+  import { onEditorRowKeydown } from '../../utils/tableEditor';
   import { Check, Pencil, Plus, Trash2, X } from '@lucide/svelte';
 
   let {
@@ -172,11 +173,6 @@
     formFehler = '';
   };
 
-  const toZahl = (wert: string): number => {
-    const zahl = Number(String(wert).replace(',', '.'));
-    return Number.isFinite(zahl) ? zahl : 0;
-  };
-
   const vorschauBetrag = (entwurf: Entwurf): string => {
     if (entwurf.art === 'einnahme') {
       const betrag = toZahl(entwurf.anzahl) * toZahl(entwurf.einzelpreis);
@@ -270,16 +266,12 @@
     abbrechen();
   }
 
-  /** Enter speichert die Zeile, Escape bricht ab. */
-  const onZeileKeydown = (event: KeyboardEvent, entwurf: Entwurf, id?: string) => {
-    if (event.key === 'Enter' && !senden) {
-      event.preventDefault();
-      entwurfSpeichern(entwurf, id);
-    } else if (event.key === 'Escape') {
-      event.preventDefault();
-      abbrechen();
-    }
-  };
+  const onZeileKeydown = (event: KeyboardEvent, entwurf: Entwurf, id?: string) =>
+    onEditorRowKeydown(event, {
+      senden,
+      speichern: () => entwurfSpeichern(entwurf, id),
+      abbrechen,
+    });
 
   async function produktAnlegen() {
     if (!produktFrage) return;
@@ -588,7 +580,7 @@
 {/snippet}
 
 <div class="table-wrapper">
-  <table class="data-table buchungen">
+  <table class="data-table karten-tabelle buchungen">
     <thead>
       <tr>
         <th>Datum</th>
@@ -606,16 +598,16 @@
         <td colspan="6">
           <div class="neu-leiste">
             <span class="hinweis">Neue Zeile:</span>
-            <button type="button" class="chip" onclick={() => startNeu('einnahme')}>
+            <button type="button" class="chip-knopf" onclick={() => startNeu('einnahme')}>
               <Plus /> Einnahme
             </button>
-            <button type="button" class="chip" onclick={() => startNeu('ausgabe')}>
+            <button type="button" class="chip-knopf" onclick={() => startNeu('ausgabe')}>
               <Plus /> Ausgabe
             </button>
-            <button type="button" class="chip" onclick={startNeuGutschein}>
+            <button type="button" class="chip-knopf" onclick={startNeuGutschein}>
               <Plus /> Gutschein
             </button>
-            <button type="button" class="chip" onclick={startNeuEreignis}>
+            <button type="button" class="chip-knopf" onclick={startNeuEreignis}>
               <Plus /> Ereignis
             </button>
           </div>
@@ -635,8 +627,10 @@
         <tr class="produkt-frage">
           <td colspan="6">
             <span class="frage-text">„{produktFrage.name}“ als Produkt anlegen?</span>
-            <button type="button" class="chip" onclick={produktAnlegen}>Anlegen</button>
-            <button type="button" class="chip" onclick={() => (produktFrage = null)}>Nein</button>
+            <button type="button" class="chip-knopf" onclick={produktAnlegen}>Anlegen</button>
+            <button type="button" class="chip-knopf" onclick={() => (produktFrage = null)}>
+              Nein
+            </button>
           </td>
         </tr>
       {/if}
@@ -658,13 +652,13 @@
                 · {eintrag.person}
               {/if}
               {#if eintrag.art === 'einnahme' && !eintrag.bezahlt}
-                <span class="badge offen-badge">offen</span>
+                <span class="badge badge-backstein">offen</span>
               {/if}
             </td>
             <td class="gruppe-zelle">
               {eintrag.kategorie ?? '—'}
               {#if eintrag.quelle !== 'buchung'}
-                <span class="badge">{quelleLabel(eintrag.quelle)}</span>
+                <span class="badge badge-himmelblau">{quelleLabel(eintrag.quelle)}</span>
               {/if}
             </td>
             <td class="zahl ein" class:leer={eintrag.art !== 'einnahme'}>
@@ -732,27 +726,8 @@
     font-size: 0.9rem;
   }
 
-  .chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    background: var(--schurwolle);
-    border: 1px solid rgba(0, 32, 73, 0.2);
-    border-radius: 999px;
-    padding: 0.35rem 0.8rem;
-    font-family: inherit;
-    font-size: 0.9rem;
-    color: var(--taubenblau);
-    cursor: pointer;
-  }
-
-  .chip:hover {
-    background: rgba(0, 32, 73, 0.05);
-  }
-
-  .chip :global(svg) {
-    width: 1rem;
-    height: 1rem;
+  .badge {
+    margin-left: 0.4rem;
   }
 
   .zahl {
@@ -815,21 +790,6 @@
     background: rgba(141, 165, 211, 0.12);
   }
 
-  .badge {
-    display: inline-block;
-    margin-left: 0.4rem;
-    padding: 0.1rem 0.45rem;
-    border-radius: 999px;
-    background: var(--himmelblau);
-    color: var(--schurwolle);
-    font-size: 0.75rem;
-    font-weight: 700;
-  }
-
-  .offen-badge {
-    background: var(--backstein);
-  }
-
   tfoot td {
     border-top: 2px solid var(--taubenblau);
     font-weight: 700;
@@ -837,11 +797,6 @@
 
   .saldo {
     color: var(--taubenblau);
-  }
-
-  .aktionen {
-    white-space: nowrap;
-    text-align: right;
   }
 
   .aktionen-th {
@@ -863,7 +818,6 @@
      min-width: 0 hält die intrinsische Mindestbreite von Formularfeldern im
      Zaun (WebKit lässt die Felder sonst über ihre Spalte hinauslaufen). */
   .edit-zeile td.editor-zelle {
-    background: var(--schurwolle);
     padding: 0.35rem 0.5rem;
     vertical-align: top;
   }
@@ -881,27 +835,9 @@
     text-align: right;
   }
 
-  .edit-zeile input:not([type='checkbox']) {
-    width: 100%;
-    min-width: 0;
-    max-width: 100%;
-    padding: 0.35rem 0.45rem;
-    border: 1px solid rgba(0, 32, 73, 0.2);
-    border-radius: 0.4rem;
-    font-family: inherit;
-    font-size: 0.95rem;
-    background: #fff;
-    color: var(--taubenblau);
-  }
-
   /* Der Date-Input trägt in WebKit die stärkste intrinsische Breite. */
   .edit-zeile input[type='date'] {
     min-width: 0;
-  }
-
-  .edit-zeile input:focus {
-    outline: 2px solid var(--taubenblau);
-    outline-offset: 1px;
   }
 
   .eingabe-klein {
@@ -992,13 +928,6 @@
     background: var(--schurwolle);
   }
 
-  .fehler-zeile td {
-    background: rgba(176, 0, 32, 0.08);
-    color: #b00020;
-    font-weight: 600;
-    font-size: 0.9rem;
-  }
-
   /* Inline-Frage „„Bezeichnung“ als Produkt anlegen?“ nach dem Speichern. */
   .produkt-frage td {
     background: rgba(141, 165, 211, 0.16);
@@ -1010,14 +939,6 @@
     margin-bottom: 0.35rem;
     font-weight: 600;
     color: var(--taubenblau);
-  }
-
-  .visually-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
   }
 
   /* Tablet-Portrait (z. B. iPad): die Editor-Zeile stapelt ihre Felder
@@ -1064,29 +985,6 @@
       grid-template-columns: 1fr;
     }
 
-    .buchungen thead {
-      display: none;
-    }
-
-    .buchungen,
-    .buchungen tbody,
-    .buchungen tfoot {
-      display: block;
-      width: 100%;
-    }
-
-    .buchungen tr {
-      display: block;
-      border-bottom: 1px solid rgba(0, 32, 73, 0.1);
-    }
-
-    .buchungen td {
-      display: block;
-      width: 100%;
-      padding: 0.2rem 0.5rem;
-      border-bottom: none;
-    }
-
     .neu-zeile td,
     .edit-zeile td,
     .fehler-zeile td {
@@ -1126,10 +1024,6 @@
 
     td.zahl.aus {
       grid-area: aus;
-    }
-
-    .aktionen {
-      grid-area: aktionen;
     }
 
     td.leer {
