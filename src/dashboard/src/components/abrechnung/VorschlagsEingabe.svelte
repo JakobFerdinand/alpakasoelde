@@ -5,9 +5,25 @@
 
 <script lang="ts">
   // Eigene Vorschlagsliste statt nativem <datalist>: Am iPad erscheinen
-  // datalist-Vorschläge nicht, deshalb rendert die Komponente die Liste selbst
-  // — position: fixed aus dem Input-Rechteck, damit .table-wrapper mit seinem
-  // overflow-x: auto sie nicht abschneidet. Der Wert läuft über bind:value,
+  // datalist-Vorschläge nicht, deshalb rendert die Komponente die Liste selbst.
+  // Wo der Browser es kann, trägt die Plattform das Layout: Die Liste ist ein
+  // Popover im Top Layer (wird von .table-wrapper mit overflow-x: auto nicht
+  // abgeschnitten, Klick daneben schließt sie) und hängt per CSS-Anker-Position
+  // am Input. Anchor-Positioning gibt es erst ab Safari 26 (iOS/iPadOS 26), ein
+  // älteres iPad braucht also weiter den bisherigen Weg; deshalb wird hier
+  // erkannt statt vorausgesetzt und ohne Unterstützung der alte Code-Pfad
+  // unverändert gegangen:
+  // - kein Popover-API → alles wie bisher (fixed-Position aus getBoundingClientRect,
+  //   scroll-/resize- und pointerdown-aussen-Listener).
+  // - Popover, aber kein Anker → Top Layer, Position weiter aus JavaScript.
+  // Gemessen wird einmalig beim Laden an HTMLElement.prototype (kein UA-Schnüffeln),
+  // damit Attribut und showPopover() nie auseinanderlaufen — ein popover-Attribut
+  // ohne showPopover() bliebe unsichtbar.
+  const popoverVerfuegbar =
+    typeof HTMLElement !== 'undefined' && typeof HTMLElement.prototype.showPopover === 'function';
+  const ankerVerfuegbar =
+    popoverVerfuegbar && typeof CSS !== 'undefined' && CSS.supports('anchor-name: --a');
+  // Der Wert läuft über bind:value,
   // also über denselben Code-Pfad wie Tippen: Reagiert der Parent auf die
   // Änderung, greifen z. B. Produkt-Preisvorschläge auch beim Klick auf einen
   // Vorschlag.
@@ -38,6 +54,8 @@
   let position = $state({ top: '0px', left: '0px', width: '0px' });
 
   const listId = `vorschlagsliste-${++instanzNummer}`;
+  // Pro Instanz ein eigener Anker-Name: Mehrere Felder teilen sich die Seite.
+  const ankerName = `--vorschlags-anker-${instanzNummer}`;
   const optionId = (index: number) => `${listId}-option-${index}`;
 
   // Case-insensitive Substring-Filter; leere Eingabe zeigt alle Vorschläge.
@@ -59,6 +77,8 @@
   });
 
   const positionieren = () => {
+    // Mit Anker-Positioning hängt die Liste von selbst am Input.
+    if (ankerVerfuegbar) return;
     const element = feld;
     if (!element) return;
     const rechteck = element.getBoundingClientRect();
@@ -69,9 +89,19 @@
     };
   };
 
+  // Zeigt die Liste im Top Layer; läuft, sobald das Element eingehängt ist.
+  const inTopLayerZeigen = (element: HTMLUListElement) => {
+    if (popoverVerfuegbar) element.showPopover();
+  };
+
   const oeffnen = () => {
     positionieren();
     offen = true;
+    // Ein Klick auf das Input selbst gilt für light dismiss als „daneben“ und
+    // schließt das Popover; der danach ausgelöste click öffnet es sofort wieder.
+    if (popoverVerfuegbar && liste && !liste.matches(':popover-open')) {
+      liste.showPopover();
+    }
   };
 
   const schliessen = () => {
@@ -89,8 +119,10 @@
   // das Feld in den sichtbaren Bereich und schiebt die Tastatur ein, ein
   // Schließen darauf würde die Liste sofort wieder wegflackern lassen.
   // Scrollen innerhalb der Liste selbst verschiebt das Input nicht.
+  // Mit Anker-Positioning folgt die Liste von selbst, mit Popover übernimmt
+  // light dismiss das Schließen daneben.
   $effect(() => {
-    if (!offen) return;
+    if (!offen || ankerVerfuegbar) return;
     const nachfuehren = (event: Event) => {
       if (event.target === liste) return;
       positionieren();
@@ -102,6 +134,12 @@
     };
     window.addEventListener('scroll', nachfuehren, true);
     window.addEventListener('resize', nachfuehren);
+    if (popoverVerfuegbar) {
+      return () => {
+        window.removeEventListener('scroll', nachfuehren, true);
+        window.removeEventListener('resize', nachfuehren);
+      };
+    }
     window.addEventListener('pointerdown', schliessenBeiAussen);
     return () => {
       window.removeEventListener('scroll', nachfuehren, true);
@@ -155,8 +193,10 @@
   aria-controls={listId}
   aria-autocomplete="list"
   aria-activedescendant={offen && gefiltert.length > 0 ? optionId(markiert) : undefined}
+  style:anchor-name={ankerVerfuegbar ? ankerName : undefined}
   onfocus={oeffnen}
   oninput={oeffnen}
+  onclick={oeffnen}
   onfocusout={(event) => {
     if (!liste?.contains(event.relatedTarget as Node)) schliessen();
   }}
@@ -170,9 +210,15 @@
     id={listId}
     role="listbox"
     aria-label={ariaLabel}
-    style:top={position.top}
-    style:left={position.left}
-    style:width={position.width}
+    popover={popoverVerfuegbar ? 'auto' : undefined}
+    style:position-anchor={ankerVerfuegbar ? ankerName : undefined}
+    style:top={ankerVerfuegbar ? undefined : position.top}
+    style:left={ankerVerfuegbar ? undefined : position.left}
+    style:width={ankerVerfuegbar ? undefined : position.width}
+    use:inTopLayerZeigen
+    onbeforetoggle={(event) => {
+      if ((event as ToggleEvent).newState === 'closed') schliessen();
+    }}
   >
     {#each gefiltert as vorschlag, index (vorschlag.text)}
       <li
@@ -228,6 +274,7 @@
   .liste {
     position: fixed;
     z-index: 60;
+    box-sizing: border-box;
     margin: 0;
     padding: 0.25rem 0;
     list-style: none;
@@ -237,6 +284,20 @@
     box-shadow: 0 0.5rem 1rem rgba(0, 32, 73, 0.15);
     max-height: 12rem;
     overflow-y: auto;
+  }
+
+  /* Native: Liste als Anker-Position direkt unter dem Input, so breit wie
+     dieses; reicht unten kein Platz (z. B. iPad-Tastatur), klappt sie nach
+     oben. inset: auto nimmt dem Popover die zentrierenden UA-Vorgaben. */
+  @supports (anchor-name: --a) {
+    .liste {
+      inset: auto;
+      position-area: block-end span-inline-end;
+      justify-self: anchor-start;
+      margin-block-start: 2px;
+      inline-size: anchor-size(width);
+      position-try-fallbacks: flip-block;
+    }
   }
 
   .liste li {
