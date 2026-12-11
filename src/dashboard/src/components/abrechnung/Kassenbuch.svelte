@@ -1,8 +1,9 @@
 <script lang="ts">
   // Editierbare Eingabetabelle: alle Buchungen eines Jahres mit getrennten
   // Ein-/Aus-Spalten und Summenzeile. Neue Buchungen laufen über die permanente
-  // Leerzeile unten (die Betrags-Spalte entscheidet Einnahme/Ausgabe, das
-  // Datum per Schnelleingabe); bestehende Zeilen werden per Klick in den
+  // Leerzeile unten (der +/−-Umschalter am Zeilenanfang wählt Einnahme/Ausgabe
+  // — auch per Taste, in ein Betragsfeld tippen wählt zusätzlich automatisch —,
+  // das Datum per Schnelleingabe); bestehende Zeilen werden per Klick in den
   // Zellen geändert oder über den Stift komplett bearbeitet (Notiz, Alpakas,
   // bezahlt). Eine Ausgabe mit Alpaka-Auswahl ist ein Ereignis, mit Betrag 0
   // ein reines Ereignis ohne Kosten. Verkaufte Gutscheine erscheinen
@@ -172,13 +173,11 @@
   let erfassung = $state({ ...leererEntwurf('einnahme'), datum: heute() });
   let erfassungDatumEingabe = $state(formatDate(heute()));
 
-  /** Die Spalte, in die der Betrag getippt ist, entscheidet die Buchungsart. */
-  const erfassungArt = (entwurf: Entwurf): 'einnahme' | 'ausgabe' | 'beide' | null => {
-    const einnahme = entwurf.einzelpreis.trim() !== '';
-    const ausgabe = entwurf.betrag.trim() !== '';
-    if (einnahme && ausgabe) return 'beide';
-    return einnahme ? 'einnahme' : ausgabe ? 'ausgabe' : null;
-  };
+  /**
+   * Die Buchungsart der Erfassungszeile steht am Zeilenanfang: + = Einnahme,
+   * − = Ausgabe (klickbar und per Taste). In ein Betragsfeld tippen wählt
+   * die zugehörige Art zusätzlich automatisch, wie bisher.
+   */
 
   /** Übernimmt die Schnelleingabe ins Entwurfs-Datum und zeigt es formatiert. */
   const erfassungDatumUebernehmen = () => {
@@ -197,9 +196,30 @@
   });
 
   const erfassungLeeren = () => {
-    erfassung = { ...leererEntwurf('einnahme'), datum: heute() };
+    erfassung = { ...leererEntwurf(erfassung.art), datum: heute() };
     erfassungDatumEingabe = formatDate(heute());
     formFehler = '';
+  };
+
+  /**
+   * + und − schalten die Buchungsart der Erfassungszeile, solange der Fokus
+   * in der Zeile ist. In Zahl- und leeren Textfeldern wird die Taste
+   * abgefangen; in gefüllten Textfeldern tippt sie als Zeichen (Bindestrich
+   * in „Anna-Lena“), damit Namen nicht plötzlich die Buchungsart ändern.
+   */
+  const artWahlKeydown = (event: KeyboardEvent) => {
+    if (event.key !== '+' && event.key !== '-') return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const ziel = event.target;
+    const schaltbar =
+      ziel instanceof HTMLButtonElement
+        ? true
+        : ziel instanceof HTMLInputElement
+          ? ziel.inputMode === 'decimal' || ziel.inputMode === 'numeric' || ziel.value.trim() === ''
+          : false;
+    if (!schaltbar) return;
+    event.preventDefault();
+    erfassung.art = event.key === '+' ? 'einnahme' : 'ausgabe';
   };
 
   /** Fokus auf die Bezeichnung der Erfassungszeile — die nächste Buchung beginnt. */
@@ -230,20 +250,20 @@
         };
 
   async function erfassungSpeichern() {
-    const art = erfassungArt(erfassung);
+    const art = erfassung.art;
     if (!erfassung.datum) {
       formFehler = 'Bitte ein Datum angeben.';
       return;
     }
-    if (art === null) {
-      formFehler = 'Bitte den Betrag in die Einnahmen- oder Ausgaben-Spalte tippen.';
+    if (art === 'einnahme' && erfassung.einzelpreis.trim() === '') {
+      formFehler = 'Bitte Anzahl und Einzelpreis eintragen.';
       return;
     }
-    if (art === 'beide') {
-      formFehler = 'Bitte nur eine Spalte ausfüllen: Einnahmen oder Ausgaben.';
+    if (art === 'ausgabe' && erfassung.betrag.trim() === '') {
+      formFehler = 'Bitte den Betrag eintragen.';
       return;
     }
-    const entwurf: Entwurf = { ...erfassung, art };
+    const entwurf: Entwurf = erfassung;
     const fehler = validiere(entwurf, 'buchung');
     if (fehler) {
       formFehler = fehler;
@@ -260,8 +280,10 @@
     if (art === 'einnahme' && !produktBekannt(entwurf.bezeichnung)) {
       produktFrage = { name: entwurf.bezeichnung.trim(), preis: toZahl(entwurf.einzelpreis) };
     }
+    // Die gewählte Buchungsart bleibt stehen — Buchungsserien derselben Art
+    // laufen ohne erneutes Umschalten.
     const datum = entwurf.datum;
-    erfassung = { ...leererEntwurf('einnahme'), datum };
+    erfassung = { ...leererEntwurf(art), datum };
     erfassungDatumEingabe = formatDate(datum);
     formFehler = '';
     fokusErfassung();
@@ -553,7 +575,7 @@
   $effect(() => {
     if (neuOffen && neuerModus === 'buchung') produktVorschlagen(neuerEntwurf);
     if (bearbeiteId !== null) produktVorschlagen(bearbeitungsEntwurf);
-    if (erfassungArt(erfassung) !== 'ausgabe') produktVorschlagen(erfassung);
+    if (erfassung.art !== 'ausgabe') produktVorschlagen(erfassung);
   });
 
   /** Tippt die Nutzerin selbst in das Einzelpreis-Feld, wird das Flag zurückgesetzt — der Vorschlag greift danach nie wieder (bis ein anderes Produkt gewählt wird). */
@@ -707,6 +729,9 @@
 {/snippet}
 
 {#snippet editorZellen(entwurf: Entwurf, modus: Modus, id?: string)}
+  <!-- Platzhalter für die Art-Spalte: hält die Editor-Felder unter den Spalten.
+       In den gestapelten Layouts (Tablet/Phone) ist er ausgeblendet. -->
+  <div class="feld feld-art" aria-hidden="true"></div>
   <div class="feld feld-datum">
     <input
       type="date"
@@ -804,7 +829,7 @@
 
 {#snippet editorZeile(entwurf: Entwurf, modus: Modus, id?: string)}
   <tr class="edit-zeile">
-    <td colspan="6" class="editor-zelle">
+    <td colspan="7" class="editor-zelle">
       <div class="editor-felder">
         {@render editorZellen(entwurf, modus, id)}
       </div>
@@ -816,6 +841,7 @@
   <table class="data-table karten-tabelle buchungen">
     <thead>
       <tr>
+        <th class="art-th"><span class="visually-hidden">Einnahme oder Ausgabe</span></th>
         <th>Datum</th>
         <th>Gruppe</th>
         <th>Buchung</th>
@@ -828,9 +854,12 @@
     </thead>
     <tbody>
       <tr class="neu-zeile">
-        <td colspan="6">
+        <td colspan="7">
           <div class="neu-leiste">
-            <span class="hinweis">Neue Buchung: unten in die Leerzeile tippen</span>
+            <span class="hinweis">
+              Neue Buchung: unten in die Leerzeile tippen · +/− oder Taste + und − wählt
+              Einnahme/Ausgabe
+            </span>
             <button type="button" class="chip-knopf" onclick={startNeuGutschein}>
               <Plus /> Gutschein
             </button>
@@ -842,14 +871,14 @@
         {@render editorZeile(neuerEntwurf, neuerModus)}
         {#if formFehler}
           <tr class="fehler-zeile">
-            <td colspan="6">{formFehler}</td>
+            <td colspan="7">{formFehler}</td>
           </tr>
         {/if}
       {/if}
 
       {#if produktFrage}
         <tr class="produkt-frage">
-          <td colspan="6">
+          <td colspan="7">
             <span class="frage-text">„{produktFrage.name}“ als Produkt anlegen?</span>
             <button type="button" class="chip-knopf" onclick={produktAnlegen}>Anlegen</button>
             <button type="button" class="chip-knopf" onclick={() => (produktFrage = null)}>
@@ -864,12 +893,13 @@
           {@render editorZeile(bearbeitungsEntwurf, 'buchung', eintrag.id)}
           {#if formFehler}
             <tr class="fehler-zeile">
-              <td colspan="6">{formFehler}</td>
+              <td colspan="7">{formFehler}</td>
             </tr>
           {/if}
         {:else}
           <tr class:offen-zeile={eintrag.art === 'einnahme' && !eintrag.bezahlt}>
             {#if eintrag.quelle === 'gutschein'}
+              <td class="art-zelle leer"></td>
               <td class="datum-zelle">{formatDate(eintrag.datum)}</td>
               <td class="gruppe-zelle">
                 —
@@ -891,6 +921,7 @@
               </td>
               <td class="aktionen leer"></td>
             {:else}
+              <td class="art-zelle leer"></td>
               <td class="datum-zelle">
                 {#snippet datumLesbar()}{formatDate(eintrag.datum)}{/snippet}
                 {@render zellenZelle(eintrag, 'datum', 'Datum (z. B. 412 für 4.12.)', datumLesbar)}
@@ -987,7 +1018,7 @@
         {/if}
       {:else}
         <tr>
-          <td colspan="6">Keine Buchungen in {jahr}. Tippe unten in die Leerzeile los.</td>
+          <td colspan="7">Keine Buchungen in {jahr}. Tippe unten in die Leerzeile los.</td>
         </tr>
       {/each}
 
@@ -995,6 +1026,7 @@
       <tr
         class="erfassungs-zeile"
         onkeydown={(event) => {
+          artWahlKeydown(event);
           if (event.key === 'Enter' && !senden) {
             event.preventDefault();
             erfassungDatumUebernehmen();
@@ -1004,6 +1036,34 @@
           }
         }}
       >
+        <td class="art-zelle">
+          <!-- Art-Umschalter links vom Datum: + = Einnahme, − = Ausgabe;
+               die Tasten + und − schalten um, solange der Fokus in der Zeile ist. -->
+          <div class="art-wahl" role="group" aria-label="Einnahme oder Ausgabe">
+            <button
+              type="button"
+              class="art-knopf ein"
+              class:aktiv={erfassung.art === 'einnahme'}
+              aria-pressed={erfassung.art === 'einnahme'}
+              aria-label="Einnahme"
+              title="Einnahme (Taste +)"
+              onclick={() => (erfassung.art = 'einnahme')}
+            >
+              +
+            </button>
+            <button
+              type="button"
+              class="art-knopf aus"
+              class:aktiv={erfassung.art === 'ausgabe'}
+              aria-pressed={erfassung.art === 'ausgabe'}
+              aria-label="Ausgabe"
+              title="Ausgabe (Taste −)"
+              onclick={() => (erfassung.art = 'ausgabe')}
+            >
+              −
+            </button>
+          </div>
+        </td>
         <td class="datum-zelle">
           <input
             type="text"
@@ -1019,7 +1079,7 @@
           {/if}
         </td>
         <td class="gruppe-zelle">
-          {#if erfassungArt(erfassung) === 'ausgabe'}
+          {#if erfassung.art === 'ausgabe'}
             <AlpakaAuswahl
               klein
               bind:wert={erfassung.alpakaIds}
@@ -1048,9 +1108,7 @@
           <VorschlagsEingabe
             bind:this={erfassungsBezeichnung}
             bind:wert={erfassung.bezeichnung}
-            vorschlaege={erfassungArt(erfassung) === 'ausgabe'
-              ? ausgabeVorschlaege
-              : einnahmeVorschlaege}
+            vorschlaege={erfassung.art === 'ausgabe' ? ausgabeVorschlaege : einnahmeVorschlaege}
             placeholder="Neue Buchung …"
             ariaLabel="Bezeichnung"
           />
@@ -1063,6 +1121,7 @@
               class="eingabe-stueck"
               bind:value={erfassung.anzahl}
               aria-label="Anzahl"
+              oninput={() => (erfassung.art = 'einnahme')}
             />
             <span aria-hidden="true">×</span>
             <input
@@ -1072,10 +1131,13 @@
               bind:value={erfassung.einzelpreis}
               aria-label="Einzelpreis in Euro"
               placeholder="0,00"
-              oninput={() => preisManuell(erfassung)}
+              oninput={() => {
+                preisManuell(erfassung);
+                erfassung.art = 'einnahme';
+              }}
             />
           </div>
-          {#if erfassungArt(erfassung) === 'einnahme'}
+          {#if erfassung.art === 'einnahme'}
             <span class="betrag-vorschau">{vorschauBetrag(erfassung)}</span>
           {/if}
         </td>
@@ -1087,6 +1149,7 @@
             bind:value={erfassung.betrag}
             aria-label="Betrag in Euro"
             placeholder="0,00"
+            oninput={() => (erfassung.art = 'ausgabe')}
           />
         </td>
         <td class="aktionen">
@@ -1114,19 +1177,19 @@
       </tr>
       {#if formFehler && bearbeiteId === null && !neuOffen}
         <tr class="fehler-zeile">
-          <td colspan="6">{formFehler}</td>
+          <td colspan="7">{formFehler}</td>
         </tr>
       {/if}
     </tbody>
     <tfoot>
       <tr>
-        <td class="summen-label" colspan="3">Summe {jahr}</td>
+        <td class="summen-label" colspan="4">Summe {jahr}</td>
         <td class="zahl ein" class:leer={einnahmen === 0}>{formatCurrency(einnahmen)}</td>
         <td class="zahl aus" class:leer={ausgaben === 0}>{formatCurrency(ausgaben)}</td>
         <td class="leer"></td>
       </tr>
       <tr>
-        <td class="summen-label" colspan="3">Saldo (Einnahmen − Ausgaben)</td>
+        <td class="summen-label" colspan="4">Saldo (Einnahmen − Ausgaben)</td>
         <td class="zahl saldo" colspan="3">{formatCurrency(saldo)}</td>
       </tr>
     </tfoot>
@@ -1161,26 +1224,30 @@
   }
 
   .buchungen th:nth-child(1) {
-    width: 13%;
+    width: 8%;
   }
 
   .buchungen th:nth-child(2) {
-    width: 24%;
+    width: 12%;
   }
 
   .buchungen th:nth-child(3) {
-    width: 17%;
+    width: 20%;
   }
 
   .buchungen th:nth-child(4) {
-    width: 21%;
+    width: 17%;
   }
 
   .buchungen th:nth-child(5) {
-    width: 16%;
+    width: 20%;
   }
 
   .buchungen th:nth-child(6) {
+    width: 14%;
+  }
+
+  .buchungen th:nth-child(7) {
     width: 9%;
   }
 
@@ -1290,6 +1357,43 @@
     text-align: center;
   }
 
+  /* Art-Umschalter links vom Datum: + = Einnahme, − = Ausgabe; die aktive
+     Seite füllt sich in ihrer Farbe. */
+  .art-wahl {
+    display: inline-flex;
+    border: 1px solid rgba(0, 32, 73, 0.2);
+    border-radius: 0.4rem;
+    background: #fff;
+    overflow: hidden;
+  }
+
+  .art-knopf {
+    width: 1.7rem;
+    padding: 0.25rem 0;
+    border: none;
+    background: none;
+    font-family: inherit;
+    font-size: 0.95rem;
+    font-weight: 700;
+    line-height: 1.2;
+    color: rgba(0, 32, 73, 0.4);
+    cursor: pointer;
+  }
+
+  .art-knopf:hover {
+    background: rgba(0, 32, 73, 0.06);
+  }
+
+  .art-knopf.ein.aktiv {
+    background: var(--weidegruen);
+    color: #fff;
+  }
+
+  .art-knopf.aus.aktiv {
+    background: var(--backstein);
+    color: #fff;
+  }
+
   .datum-vorschau {
     display: block;
     margin-top: 0.2rem;
@@ -1350,10 +1454,13 @@
 
   .editor-felder {
     display: grid;
-    /* Gleiche Proportionen wie die Tabellenspalten (13/24/17/21/16/9); fr
+    /* Gleiche Proportionen wie die Tabellenspalten (8/12/20/17/20/14/9); fr
        statt %, damit die Spalten-Abstände mitgerechnet werden und die Zeile
-       keinen horizontalen Scrollbalken erzeugt. */
-    grid-template-columns: 1.3fr 2.4fr 1.7fr 2.1fr 1.6fr 0.9fr;
+       keinen horizontalen Scrollbalken erzeugt. Die erste Spalte ist der
+       Platzhalter für die Art-Zelle. min-width: 0 hält die intrinsische
+       Mindestbreite von Formularfeldern im Zaun (WebKit lässt die Felder
+       sonst über ihre Spalte hinauslaufen). */
+    grid-template-columns: 0.8fr 1.2fr 2fr 1.7fr 2fr 1.4fr 0.9fr;
     gap: 0.35rem 0.6rem;
   }
 
@@ -1471,6 +1578,10 @@
       grid-template-columns: 1fr 1fr;
     }
 
+    .feld-art {
+      display: none;
+    }
+
     .feld-datum {
       grid-column: 1 / 2;
     }
@@ -1507,6 +1618,10 @@
       grid-template-columns: 1fr;
     }
 
+    .feld-art {
+      display: none;
+    }
+
     .neu-zeile td,
     .edit-zeile td,
     .fehler-zeile td {
@@ -1523,6 +1638,22 @@
         'ein ein'
         'aus aus';
       padding: 0.4rem 0;
+    }
+
+    /* Erfassungszeile: der Art-Umschalter steht ganz oben links, daneben
+       die Aktionen; die übrigen Felder stapeln sich darunter. */
+    .erfassungs-zeile {
+      grid-template-areas:
+        'art aktionen'
+        'gruppe gruppe'
+        'datum datum'
+        'buchung buchung'
+        'ein ein'
+        'aus aus';
+    }
+
+    .art-zelle {
+      grid-area: art;
     }
 
     .datum-zelle {
