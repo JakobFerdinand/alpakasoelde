@@ -108,13 +108,21 @@
                     <span class="badge badge-himmelblau">Gutschein</span>
                   {:else if !buchung.bezahlt}
                     <span class="badge badge-backstein">offen</span>
+                  {:else if buchung.art === 'bareinlage' || buchung.art === 'barentnahme'}
+                    <span class="badge badge-himmelblau">
+                      {buchung.art === 'bareinlage' ? 'Bareinlage' : 'Barentnahme'}
+                    </span>
                   {/if}
                 </td>
                 <td class="zahl ein">
-                  {buchung.art === 'einnahme' ? formatCurrency(buchung.betrag) : ''}
+                  {buchung.art === 'einnahme' || buchung.art === 'bareinlage'
+                    ? formatCurrency(buchung.betrag)
+                    : ''}
                 </td>
                 <td class="zahl aus">
-                  {buchung.art === 'ausgabe' ? formatCurrency(buchung.betrag) : ''}
+                  {buchung.art === 'ausgabe' || buchung.art === 'barentnahme'
+                    ? formatCurrency(buchung.betrag)
+                    : ''}
                 </td>
               </tr>
             {:else}

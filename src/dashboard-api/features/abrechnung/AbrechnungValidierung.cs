@@ -8,7 +8,8 @@ namespace DashboardApi.Features.Abrechnung;
 /// Einnahme wird der Betrag aus Anzahl × Einzelpreis gerechnet, für eine
 /// Ausgabe wird Anzahl/Einzelpreis ignoriert und der Betrag direkt gesetzt.
 /// Eine Ausgabe mit Tierbezug (AlpakaIds) ist ein Ereignis; mit Betrag 0 ist
-/// sie ein reines Ereignis ohne Kosten.
+/// sie ein reines Ereignis ohne Kosten. Bareinlagen und Barentnahmen sind
+/// reine Kassenbewegungen mit festem Betrag ohne Kategorie und Tierbezug.
 /// </summary>
 public sealed record BuchungsCommand(
 	string Art,
@@ -57,15 +58,17 @@ public static class AbrechnungValidierung
 {
 	public const string ArtEinnahme = "einnahme";
 	public const string ArtAusgabe = "ausgabe";
+	public const string ArtBareinlage = "bareinlage";
+	public const string ArtBarentnahme = "barentnahme";
 
 	/// <summary>Baut aus dem Command eine fertige Entity oder einen deutschen Fehler.</summary>
 	/// <remarks>PartitionKey und RowKey setzt der Aufrufer (Add: neu, Update: vom Bestand).</remarks>
 	public static (AbrechnungEntity? Entity, string? Fehler) Erstelle(BuchungsCommand command)
 	{
 		string art = command.Art?.Trim().ToLowerInvariant() ?? string.Empty;
-		if (art is not (ArtEinnahme or ArtAusgabe))
+		if (art is not (ArtEinnahme or ArtAusgabe or ArtBareinlage or ArtBarentnahme))
 		{
-			return (null, "Die Buchungsart muss 'einnahme' oder 'ausgabe' sein.");
+			return (null, "Die Buchungsart muss 'einnahme', 'ausgabe', 'bareinlage' oder 'barentnahme' sein.");
 		}
 
 		if (!Gutscheine.GutscheinDates.TryParseDate(command.Datum, out DateTimeOffset datum))
@@ -137,6 +140,27 @@ public static class AbrechnungValidierung
 			entity.Person = person;
 			entity.Kategorie = null;
 			entity.Bezahlt = command.Bezahlt ?? true;
+		}
+		else if (art is ArtBareinlage or ArtBarentnahme)
+		{
+			// Kassenbewegungen: nur Bezeichnung und Betrag, kein Tierbezug
+			// und keine Kategorie.
+			if (alpakaIds.Count > 0)
+			{
+				return (null, "Bareinlagen und Barentnahmen können keinem Alpaka zugeordnet werden.");
+			}
+
+			if (command.Betrag is null or <= 0)
+			{
+				return (null, "Der Betrag muss größer als 0 sein.");
+			}
+
+			entity.Anzahl = 1;
+			entity.Einzelpreis = command.Betrag.Value;
+			entity.Betrag = command.Betrag.Value;
+			entity.Kategorie = null;
+			entity.Person = null;
+			entity.Bezahlt = true;
 		}
 		else
 		{

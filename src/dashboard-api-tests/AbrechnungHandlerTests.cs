@@ -153,6 +153,73 @@ public sealed class AbrechnungHandlerTests
 		Assert.Empty(store.Entities);
 	}
 
+	[Fact]
+	public async Task Eine_Bareinlage_wird_mit_Betrag_ohne_Kategorie_gespeichert()
+	{
+		InMemoryAbrechnungStore store = new();
+		AddAbrechnungEintrag.Handler handler = AddHandler(store);
+
+		var (result, error) = await handler.HandleAsync(
+			new BuchungsCommand("bareinlage", "2025-03-01", "Kasse aufgefüllt", null, null, null, null, 200, null, null, null),
+			TestContext.Current.CancellationToken);
+
+		Assert.Null(error);
+		Assert.NotNull(result);
+		Assert.Equal(200, result.Betrag);
+		Assert.Null(result.Kategorie);
+		Assert.Null(result.Person);
+		Assert.True(result.Bezahlt);
+
+		AbrechnungEntity stored = Assert.Single(store.Entities);
+		Assert.Equal("bareinlage", stored.Art);
+	}
+
+	[Fact]
+	public async Task Eine_Barentnahme_wird_wie_eine_Bareinlage_validiert()
+	{
+		InMemoryAbrechnungStore store = new();
+		AddAbrechnungEintrag.Handler handler = AddHandler(store);
+
+		var (result, error) = await handler.HandleAsync(
+			new BuchungsCommand("barentnahme", "2025-06-15", "Geld zur Bank gebracht", null, null, null, null, 150, null, null, null),
+			TestContext.Current.CancellationToken);
+
+		Assert.Null(error);
+		Assert.NotNull(result);
+		Assert.Equal(150, result.Betrag);
+
+		AbrechnungEntity stored = Assert.Single(store.Entities);
+		Assert.Equal("barentnahme", stored.Art);
+	}
+
+	[Fact]
+	public async Task Eine_Bareinlage_ohne_Betrag_wird_abgelehnt()
+	{
+		InMemoryAbrechnungStore store = new();
+		AddAbrechnungEintrag.Handler handler = AddHandler(store);
+
+		var (_, error) = await handler.HandleAsync(
+			new BuchungsCommand("barentnahme", "2025-06-15", "Geld zur Bank gebracht", null, null, null, null, 0, null, null, null),
+			TestContext.Current.CancellationToken);
+
+		Assert.Equal("Der Betrag muss größer als 0 sein.", error);
+		Assert.Empty(store.Entities);
+	}
+
+	[Fact]
+	public async Task Eine_Bareinlage_mit_Tierbezug_wird_abgelehnt()
+	{
+		InMemoryAbrechnungStore store = new();
+		AddAbrechnungEintrag.Handler handler = AddHandler(store);
+
+		var (_, error) = await handler.HandleAsync(
+			new BuchungsCommand("bareinlage", "2025-03-01", "Kasse aufgefüllt", null, null, null, null, 200, null, ["a1"], null),
+			TestContext.Current.CancellationToken);
+
+		Assert.Equal("Bareinlagen und Barentnahmen können keinem Alpaka zugeordnet werden.", error);
+		Assert.Empty(store.Entities);
+	}
+
 	[Theory]
 	[InlineData("verkauft")]
 	[InlineData("")]
@@ -165,7 +232,7 @@ public sealed class AbrechnungHandlerTests
 			new BuchungsCommand(art, "2025-04-05", "Schuheinlagen", null, null, 1, 15, null, null, null, null),
 			TestContext.Current.CancellationToken);
 
-		Assert.Equal("Die Buchungsart muss 'einnahme' oder 'ausgabe' sein.", error);
+		Assert.Equal("Die Buchungsart muss 'einnahme', 'ausgabe', 'bareinlage' oder 'barentnahme' sein.", error);
 		Assert.Empty(store.Entities);
 	}
 

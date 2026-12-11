@@ -9,7 +9,7 @@
 export interface AbrechnungEintrag {
   id: string;
   quelle: 'buchung' | 'gutschein';
-  art: 'einnahme' | 'ausgabe';
+  art: 'einnahme' | 'ausgabe' | 'bareinlage' | 'barentnahme';
   datum: string;
   bezeichnung: string;
   kategorie: string | null;
@@ -87,7 +87,7 @@ export const normalizeAbrechnungEintraege = (
 };
 
 export interface AbrechnungBuchung {
-  art: 'einnahme' | 'ausgabe';
+  art: 'einnahme' | 'ausgabe' | 'bareinlage' | 'barentnahme';
   datum: string;
   bezeichnung: string;
   kategorie?: string | null;
@@ -115,14 +115,18 @@ export const buchungVonEintrag = (eintrag: AbrechnungEintrag): AbrechnungBuchung
   bezahlt: eintrag.bezahlt,
 });
 
+/**
+ * Bareinlagen erhöhen die Kasse wie Einnahmen, Barentnahmen mindern sie wie
+ * Ausgaben — der Saldo des Kassenbuchs bleibt so der Kassenbestand.
+ */
 export const einnahmenSumme = (eintraege: AbrechnungEintrag[]): number =>
   eintraege
-    .filter((eintrag) => eintrag.art === 'einnahme')
+    .filter((eintrag) => eintrag.art === 'einnahme' || eintrag.art === 'bareinlage')
     .reduce((summe, eintrag) => summe + eintrag.betrag, 0);
 
 export const ausgabenSumme = (eintraege: AbrechnungEintrag[]): number =>
   eintraege
-    .filter((eintrag) => eintrag.art === 'ausgabe')
+    .filter((eintrag) => eintrag.art === 'ausgabe' || eintrag.art === 'barentnahme')
     .reduce((summe, eintrag) => summe + eintrag.betrag, 0);
 
 export const offeneSumme = (eintraege: AbrechnungEintrag[]): number =>
@@ -171,7 +175,7 @@ export const monatsSummen = (eintraege: AbrechnungEintrag[]): MonatsSummen[] => 
   for (const eintrag of eintraege) {
     const monat = Number(eintrag.datum.slice(5, 7)) - 1;
     if (monat < 0 || monat > 11) continue;
-    if (eintrag.art === 'einnahme') {
+    if (eintrag.art === 'einnahme' || eintrag.art === 'bareinlage') {
       monate[monat].einnahmen += eintrag.betrag;
     } else {
       monate[monat].ausgaben += eintrag.betrag;
