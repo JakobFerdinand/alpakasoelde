@@ -1224,7 +1224,7 @@
   }
 
   .buchungen th:nth-child(1) {
-    width: 8%;
+    width: 9%;
   }
 
   .buchungen th:nth-child(2) {
@@ -1232,7 +1232,7 @@
   }
 
   .buchungen th:nth-child(3) {
-    width: 20%;
+    width: 19%;
   }
 
   .buchungen th:nth-child(4) {
@@ -1454,13 +1454,13 @@
 
   .editor-felder {
     display: grid;
-    /* Gleiche Proportionen wie die Tabellenspalten (8/12/20/17/20/14/9); fr
+    /* Gleiche Proportionen wie die Tabellenspalten (9/12/19/17/20/14/9); fr
        statt %, damit die Spalten-Abstände mitgerechnet werden und die Zeile
        keinen horizontalen Scrollbalken erzeugt. Die erste Spalte ist der
        Platzhalter für die Art-Zelle. min-width: 0 hält die intrinsische
        Mindestbreite von Formularfeldern im Zaun (WebKit lässt die Felder
        sonst über ihre Spalte hinauslaufen). */
-    grid-template-columns: 0.8fr 1.2fr 2fr 1.7fr 2fr 1.4fr 0.9fr;
+    grid-template-columns: 0.9fr 1.2fr 1.9fr 1.7fr 2fr 1.4fr 0.9fr;
     gap: 0.35rem 0.6rem;
   }
 
@@ -1628,7 +1628,7 @@
       padding: 0.35rem 0.5rem;
     }
 
-    .buchungen tbody tr:not(.neu-zeile):not(.edit-zeile):not(.fehler-zeile) {
+    .buchungen tbody tr:not(.neu-zeile):not(.edit-zeile):not(.fehler-zeile):not(.erfassungs-zeile) {
       display: grid;
       grid-template-columns: 1fr auto;
       grid-template-areas:
@@ -1640,20 +1640,30 @@
       padding: 0.4rem 0;
     }
 
-    /* Erfassungszeile: der Art-Umschalter steht ganz oben links, daneben
-       die Aktionen; die übrigen Felder stapeln sich darunter. */
-    .erfassungs-zeile {
+    /* Erfassungszeile: eigene Karte, denn der Art-Umschalter steht links
+       neben dem Datum. Der Ausschluss in der Basisregel oben ist nötig, weil
+       diese spezifischer wäre; der eigene Selector überstimmt so sicher auch
+       display: block aus global.css. */
+    .buchungen tbody tr.erfassungs-zeile {
+      display: grid;
+      grid-template-columns: 1fr 8.5rem;
       grid-template-areas:
-        'art aktionen'
-        'gruppe gruppe'
-        'datum datum'
+        'art datum'
+        'gruppe aktionen'
         'buchung buchung'
         'ein ein'
         'aus aus';
+      padding: 0.4rem 0;
     }
 
     .art-zelle {
       grid-area: art;
+    }
+
+    /* Gleicher Zellen-Rhythmus wie die übrigen Karten (0.2/0.5rem) statt des
+       Desktop-Paddings, damit die Abstände im Stapel einheitlich sind. */
+    .buchungen .erfassungs-zeile td {
+      padding: 0.25rem 0.5rem;
     }
 
     .datum-zelle {
