@@ -5,11 +5,12 @@ namespace dashboard_api.shared.entities;
 
 public sealed class AbrechnungEntity : ITableEntity
 {
-	/// <summary>"einnahme" oder "ausgabe".</summary>
+	/// <summary>"einnahme", "ausgabe", "bareinlage" oder "barentnahme".</summary>
 	public required string Art { get; set; }
 	public DateTimeOffset Datum { get; set; }
 	public required string Bezeichnung { get; set; }
 	public string? Kategorie { get; set; }
+	/// <summary>Käufer bei Einnahmen, verpflichtende zugeordnete Person bei Kassenbewegungen.</summary>
 	public string? Person { get; set; }
 	public double Anzahl { get; set; } = 1;
 	public double Einzelpreis { get; set; }

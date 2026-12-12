@@ -1,6 +1,6 @@
 <script lang="ts">
   // Übersicht "Monatsraster": 12 Monatskarten mit Einnahmen, Ausgaben und
-  // Saldo; ein Klick öffnet die Buchungen des Monats.
+  // Saldo und separat ausgewiesenen Kassenbewegungen; ein Klick öffnet die Buchungen.
   import { formatCurrency } from '../../utils/formatters';
   import { monatsSummen, type AbrechnungEintrag } from '../../utils/abrechnung';
 
@@ -31,17 +31,24 @@
 
   const monate = $derived(monatsSummen(eintraege));
   const maximum = $derived(
-    Math.max(...monate.map((monat) => Math.max(monat.einnahmen, monat.ausgaben)), 1),
+    Math.max(
+      ...monate.map((monat) =>
+        Math.max(monat.einnahmen, monat.ausgaben, monat.bareinlagen, monat.barentnahmen),
+      ),
+      1,
+    ),
   );
   const saldo = $derived(
     monate.reduce((summe, monat) => summe + monat.einnahmen - monat.ausgaben, 0),
   );
+  const bareinlagen = $derived(monate.reduce((summe, monat) => summe + monat.bareinlagen, 0));
+  const barentnahmen = $derived(monate.reduce((summe, monat) => summe + monat.barentnahmen, 0));
 
   const buchungenFuerMonat = $derived.by(() => {
     const proMonat: AbrechnungEintrag[][] = Array.from({ length: 12 }, () => []);
     for (const eintrag of eintraege) {
       const monat = Number(eintrag.datum.slice(5, 7)) - 1;
-      if (monat >= 0 && monat <= 11) proMonat[monat].push(eintrag);
+      if (Number.isInteger(monat) && monat >= 0 && monat <= 11) proMonat[monat].push(eintrag);
     }
     return proMonat;
   });
@@ -56,6 +63,14 @@
     · Ausgaben
     <strong class="aus">{formatCurrency(monate.reduce((s, m) => s + m.ausgaben, 0))}</strong>
     · Saldo <strong>{formatCurrency(saldo)}</strong>
+    <br />
+    Bareinlagen <strong class="einlage">{formatCurrency(bareinlagen)}</strong>
+    · Barentnahmen <strong class="entnahme">{formatCurrency(barentnahmen)}</strong>
+    · Kassenänderung <strong>{formatCurrency(saldo + bareinlagen - barentnahmen)}</strong>
+  </p>
+  <p class="hinweis">
+    Der Saldo enthält nur Einnahmen und Ausgaben. Die Kassenänderung berücksichtigt zusätzlich
+    Bareinlagen und Barentnahmen.
   </p>
 
   <div class="raster">
@@ -67,17 +82,34 @@
         onclick={() => (offenMonat = offenMonat === index ? null : index)}
       >
         <span class="monats-name">{monatsNamen[index]}</span>
-        <span class="saeulen">
+        <span class="saeulen" aria-hidden="true">
           <span class="saeule ein" style:height={hoehe(monat.einnahmen)}></span>
           <span class="saeule aus" style:height={hoehe(monat.ausgaben)}></span>
+          <span class="saeule einlage" style:height={hoehe(monat.bareinlagen)}></span>
+          <span class="saeule entnahme" style:height={hoehe(monat.barentnahmen)}></span>
         </span>
-        <span class="zahl ein">
-          {monat.einnahmen > 0 ? formatCurrency(monat.einnahmen) : '—'}
+        <span class="monatswert ein">
+          <span>Einnahmen</span><strong>{formatCurrency(monat.einnahmen)}</strong>
         </span>
-        <span class="zahl aus">
-          {monat.ausgaben > 0 ? formatCurrency(monat.ausgaben) : '—'}
+        <span class="monatswert aus">
+          <span>Ausgaben</span><strong>{formatCurrency(monat.ausgaben)}</strong>
         </span>
-        <span class="zahl saldo">{formatCurrency(monat.einnahmen - monat.ausgaben)}</span>
+        <span class="monatswert einlage">
+          <span>Bareinlagen</span><strong>{formatCurrency(monat.bareinlagen)}</strong>
+        </span>
+        <span class="monatswert entnahme">
+          <span>Barentnahmen</span><strong>{formatCurrency(monat.barentnahmen)}</strong>
+        </span>
+        <span class="monatswert saldo">
+          <span>Saldo</span><strong>{formatCurrency(monat.einnahmen - monat.ausgaben)}</strong>
+        </span>
+        <span class="monatswert">
+          <span>Kassenänderung</span><strong>
+            {formatCurrency(
+              monat.einnahmen - monat.ausgaben + monat.bareinlagen - monat.barentnahmen,
+            )}
+          </strong>
+        </span>
       </button>
     {/each}
   </div>
@@ -93,6 +125,8 @@
               <th>Buchung</th>
               <th class="zahl">Einnahmen</th>
               <th class="zahl">Ausgaben</th>
+              <th class="zahl">Bareinlagen</th>
+              <th class="zahl">Barentnahmen</th>
             </tr>
           </thead>
           <tbody>
@@ -115,22 +149,33 @@
                   {/if}
                 </td>
                 <td class="zahl ein">
-                  {buchung.art === 'einnahme' || buchung.art === 'bareinlage'
-                    ? formatCurrency(buchung.betrag)
-                    : ''}
+                  {buchung.art === 'einnahme' ? formatCurrency(buchung.betrag) : ''}
                 </td>
                 <td class="zahl aus">
-                  {buchung.art === 'ausgabe' || buchung.art === 'barentnahme'
-                    ? formatCurrency(buchung.betrag)
-                    : ''}
+                  {buchung.art === 'ausgabe' ? formatCurrency(buchung.betrag) : ''}
+                </td>
+                <td class="zahl einlage">
+                  {buchung.art === 'bareinlage' ? formatCurrency(buchung.betrag) : ''}
+                </td>
+                <td class="zahl entnahme">
+                  {buchung.art === 'barentnahme' ? formatCurrency(buchung.betrag) : ''}
                 </td>
               </tr>
             {:else}
               <tr>
-                <td colspan="4">Keine Buchungen in diesem Monat.</td>
+                <td colspan="6">Keine Buchungen in diesem Monat.</td>
               </tr>
             {/each}
           </tbody>
+          <tfoot>
+            <tr>
+              <td colspan="2">Summe {monatsNamen[offenMonat]}</td>
+              <td class="zahl ein">{formatCurrency(monate[offenMonat].einnahmen)}</td>
+              <td class="zahl aus">{formatCurrency(monate[offenMonat].ausgaben)}</td>
+              <td class="zahl einlage">{formatCurrency(monate[offenMonat].bareinlagen)}</td>
+              <td class="zahl entnahme">{formatCurrency(monate[offenMonat].barentnahmen)}</td>
+            </tr>
+          </tfoot>
         </table>
       </div>
     </div>
@@ -139,7 +184,14 @@
 
 <style>
   .jahreszeile {
+    margin: 0 0 0.5rem;
+    line-height: 1.8;
+  }
+
+  .hinweis {
     margin: 0 0 1rem;
+    color: rgba(0, 32, 73, 0.7);
+    font-size: 0.9rem;
   }
 
   .ein {
@@ -150,6 +202,13 @@
     color: var(--backstein);
   }
 
+  .einlage {
+    color: var(--taubenblau);
+  }
+  .entnahme {
+    color: #65605a;
+  }
+
   .raster {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -157,6 +216,7 @@
   }
 
   .monats-karte {
+    min-width: 0;
     background: #fff;
     border: 1px solid rgba(0, 32, 73, 0.12);
     border-radius: 0.75rem;
@@ -203,9 +263,36 @@
     background: var(--backstein);
   }
 
+  .saeule.einlage {
+    background: var(--taubenblau);
+  }
+  .saeule.entnahme {
+    background: #65605a;
+  }
+
+  .monatswert {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.4rem;
+    font-size: 0.85rem;
+  }
+
+  .monatswert strong {
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .monatswert.saldo {
+    border-top: 1px solid rgba(0, 32, 73, 0.15);
+    padding-top: 0.35rem;
+  }
+
   .zahl {
     font-size: 0.9rem;
     font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 
   .zahl.ein {
@@ -233,9 +320,26 @@
     margin-left: 0.4rem;
   }
 
+  tfoot td {
+    border-top: 2px solid var(--taubenblau);
+    font-weight: 700;
+  }
+
+  @media (min-width: 721px) and (max-width: 1100px) {
+    .raster {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
   @media (max-width: 720px) {
     .raster {
       grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 480px) {
+    .raster {
+      grid-template-columns: 1fr;
     }
   }
 </style>

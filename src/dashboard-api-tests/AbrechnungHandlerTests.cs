@@ -160,18 +160,19 @@ public sealed class AbrechnungHandlerTests
 		AddAbrechnungEintrag.Handler handler = AddHandler(store);
 
 		var (result, error) = await handler.HandleAsync(
-			new BuchungsCommand("bareinlage", "2025-03-01", "Kasse aufgefüllt", null, null, null, null, 200, null, null, null),
+			new BuchungsCommand("bareinlage", "2025-03-01", "Kasse aufgefüllt", null, KassenPersonen.Marlene, null, null, 200, null, null, null),
 			TestContext.Current.CancellationToken);
 
 		Assert.Null(error);
 		Assert.NotNull(result);
 		Assert.Equal(200, result.Betrag);
 		Assert.Null(result.Kategorie);
-		Assert.Null(result.Person);
+		Assert.Equal(KassenPersonen.Marlene, result.Person);
 		Assert.True(result.Bezahlt);
 
 		AbrechnungEntity stored = Assert.Single(store.Entities);
 		Assert.Equal("bareinlage", stored.Art);
+		Assert.Equal(KassenPersonen.Marlene, stored.Person);
 	}
 
 	[Fact]
@@ -181,7 +182,7 @@ public sealed class AbrechnungHandlerTests
 		AddAbrechnungEintrag.Handler handler = AddHandler(store);
 
 		var (result, error) = await handler.HandleAsync(
-			new BuchungsCommand("barentnahme", "2025-06-15", "Geld zur Bank gebracht", null, null, null, null, 150, null, null, null),
+			new BuchungsCommand("barentnahme", "2025-06-15", "Geld zur Bank gebracht", null, KassenPersonen.Jakob, null, null, 150, null, null, null),
 			TestContext.Current.CancellationToken);
 
 		Assert.Null(error);
@@ -190,6 +191,64 @@ public sealed class AbrechnungHandlerTests
 
 		AbrechnungEntity stored = Assert.Single(store.Entities);
 		Assert.Equal("barentnahme", stored.Art);
+		Assert.Equal(KassenPersonen.Jakob, stored.Person);
+		Assert.Equal(KassenPersonen.Jakob, result.Person);
+	}
+
+	[Theory]
+	[InlineData("bareinlage", null)]
+	[InlineData("barentnahme", "")]
+	[InlineData("bareinlage", "  ")]
+	[InlineData("barentnahme", "Andere Person")]
+	[InlineData("bareinlage", "Marlene")]
+	public async Task Kassenbewegungen_ohne_gueltige_Person_werden_beim_Anlegen_und_Aendern_abgelehnt(string art, string? person)
+	{
+		InMemoryAbrechnungStore store = new();
+		BuchungsCommand buchung = new(art, "2026-12-01", "Kassenbewegung", null, person, null, null, 50, null, null, null);
+		var (_, error) = await AddHandler(store).HandleAsync(buchung, TestContext.Current.CancellationToken);
+		Assert.Equal(KassenPersonen.AuswahlFehler, error);
+		Assert.Empty(store.Entities);
+
+		AbrechnungEntity bestand = InMemoryAbrechnungStore.Buchung("k1", art, DateTimeOffset.UtcNow, 50);
+		bestand.Person = KassenPersonen.Marlene;
+		store.Entities.Add(bestand);
+		var (_, updateError) = await UpdateHandler(store).HandleAsync(new("k1"), buchung, TestContext.Current.CancellationToken);
+		Assert.Equal(KassenPersonen.AuswahlFehler, updateError);
+		Assert.Equal(0, store.UpdateCount);
+		Assert.Equal(KassenPersonen.Marlene, bestand.Person);
+	}
+
+	[Theory]
+	[InlineData("bareinlage")]
+	[InlineData("barentnahme")]
+	public async Task Die_Person_einer_Kassenbewegung_kann_geaendert_werden(string art)
+	{
+		AbrechnungEntity bestand = InMemoryAbrechnungStore.Buchung("k1", art, DateTimeOffset.UtcNow, 50);
+		bestand.Person = KassenPersonen.Marlene;
+		InMemoryAbrechnungStore store = new(bestand);
+		var (result, error) = await UpdateHandler(store).HandleAsync(
+			new("k1"), new BuchungsCommand(art, "2026-12-01", "Kassenbewegung", null, " Jakob Wegenschimmel ", null, null, 50, null, null, null),
+			TestContext.Current.CancellationToken);
+		Assert.Null(error);
+		Assert.Equal(KassenPersonen.Jakob, result!.Person);
+		Assert.Equal(KassenPersonen.Jakob, Assert.Single(store.Entities).Person);
+	}
+
+	[Theory]
+	[InlineData("bareinlage")]
+	[InlineData("barentnahme")]
+	public async Task Alte_Kassenbewegungen_gehoeren_Marlene_ohne_den_Leseweg_schreibend_zu_machen(string art)
+	{
+		AbrechnungEntity alt = InMemoryAbrechnungStore.Buchung("alt", art, new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero), 50);
+		AbrechnungEntity neu = InMemoryAbrechnungStore.Buchung("neu", art, new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), 60);
+		neu.Person = KassenPersonen.Jakob;
+		AbrechnungEntity ausgabe = InMemoryAbrechnungStore.Buchung("ausgabe", "ausgabe", neu.Datum, 20);
+		InMemoryAbrechnungStore store = new(alt, neu, ausgabe);
+		var result = await GetHandler(store, new()).HandleAlleAsync(TestContext.Current.CancellationToken);
+		Assert.Equal(KassenPersonen.Marlene, result.Single(b => b.Id == "alt").Person);
+		Assert.Equal(KassenPersonen.Jakob, result.Single(b => b.Id == "neu").Person);
+		Assert.Null(result.Single(b => b.Id == "ausgabe").Person);
+		Assert.Equal(0, store.UpdateCount);
 	}
 
 	[Fact]

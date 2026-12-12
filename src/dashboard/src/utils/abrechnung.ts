@@ -1,3 +1,5 @@
+import { istKassenBuchung, kassenPerson, KASSEN_PERSONEN } from './kassenbuch';
+
 /**
  * Abrechnung type definitions and normalization utilities.
  *
@@ -63,7 +65,10 @@ export const normalizeAbrechnungEintrag = (
   datum: eintrag?.datum ?? eintrag?.Datum ?? '',
   bezeichnung: eintrag?.bezeichnung ?? eintrag?.Bezeichnung ?? '',
   kategorie: eintrag?.kategorie ?? eintrag?.Kategorie ?? null,
-  person: eintrag?.person ?? eintrag?.Person ?? null,
+  person: kassenPerson(
+    eintrag?.art ?? eintrag?.Art ?? 'einnahme',
+    eintrag?.person ?? eintrag?.Person,
+  ),
   notiz: eintrag?.notiz ?? eintrag?.Notiz ?? null,
   alpakaIds: Array.isArray(eintrag?.alpakaIds)
     ? eintrag.alpakaIds
@@ -168,18 +173,47 @@ export const nachKategorie = (eintraege: AbrechnungEintrag[]): Summierung[] => {
 export interface MonatsSummen {
   einnahmen: number;
   ausgaben: number;
+  bareinlagen: number;
+  barentnahmen: number;
 }
 
 export const monatsSummen = (eintraege: AbrechnungEintrag[]): MonatsSummen[] => {
-  const monate = Array.from({ length: 12 }, () => ({ einnahmen: 0, ausgaben: 0 }));
+  const monate = Array.from({ length: 12 }, () => ({
+    einnahmen: 0,
+    ausgaben: 0,
+    bareinlagen: 0,
+    barentnahmen: 0,
+  }));
   for (const eintrag of eintraege) {
     const monat = Number(eintrag.datum.slice(5, 7)) - 1;
-    if (monat < 0 || monat > 11) continue;
-    if (eintrag.art === 'einnahme' || eintrag.art === 'bareinlage') {
-      monate[monat].einnahmen += eintrag.betrag;
-    } else {
-      monate[monat].ausgaben += eintrag.betrag;
+    if (!Number.isInteger(monat) || monat < 0 || monat > 11) continue;
+    switch (eintrag.art) {
+      case 'einnahme':
+        monate[monat].einnahmen += eintrag.betrag;
+        break;
+      case 'ausgabe':
+        monate[monat].ausgaben += eintrag.betrag;
+        break;
+      case 'bareinlage':
+        monate[monat].bareinlagen += eintrag.betrag;
+        break;
+      case 'barentnahme':
+        monate[monat].barentnahmen += eintrag.betrag;
+        break;
     }
   }
   return monate;
 };
+
+export const kassenbewegungenNachPerson = (eintraege: AbrechnungEintrag[]) =>
+  KASSEN_PERSONEN.map((person) => {
+    const buchungen = eintraege
+      .filter(
+        (eintrag) =>
+          istKassenBuchung(eintrag.art) && kassenPerson(eintrag.art, eintrag.person) === person,
+      )
+      .toSorted((a, b) => a.datum.localeCompare(b.datum) || a.id.localeCompare(b.id));
+    const bareinlagen = einnahmenSumme(buchungen);
+    const barentnahmen = ausgabenSumme(buchungen);
+    return { person, buchungen, bareinlagen, barentnahmen, saldo: bareinlagen - barentnahmen };
+  });

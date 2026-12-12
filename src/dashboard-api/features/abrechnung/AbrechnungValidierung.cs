@@ -9,7 +9,7 @@ namespace DashboardApi.Features.Abrechnung;
 /// Ausgabe wird Anzahl/Einzelpreis ignoriert und der Betrag direkt gesetzt.
 /// Eine Ausgabe mit Tierbezug (AlpakaIds) ist ein Ereignis; mit Betrag 0 ist
 /// sie ein reines Ereignis ohne Kosten. Bareinlagen und Barentnahmen sind
-/// reine Kassenbewegungen mit festem Betrag ohne Kategorie und Tierbezug.
+/// reine Kassenbewegungen mit festem Betrag und Person, ohne Kategorie und Tierbezug.
 /// </summary>
 public sealed record BuchungsCommand(
 	string Art,
@@ -143,7 +143,7 @@ public static class AbrechnungValidierung
 		}
 		else if (art is ArtBareinlage or ArtBarentnahme)
 		{
-			// Kassenbewegungen: nur Bezeichnung und Betrag, kein Tierbezug
+			// Kassenbewegungen: Bezeichnung, Betrag und Person, kein Tierbezug
 			// und keine Kategorie.
 			if (alpakaIds.Count > 0)
 			{
@@ -155,11 +155,17 @@ public static class AbrechnungValidierung
 				return (null, "Der Betrag muss größer als 0 sein.");
 			}
 
+			string? person = command.Person?.Trim();
+			if (!KassenPersonen.IstGueltig(person))
+			{
+				return (null, KassenPersonen.AuswahlFehler);
+			}
+
 			entity.Anzahl = 1;
 			entity.Einzelpreis = command.Betrag.Value;
 			entity.Betrag = command.Betrag.Value;
 			entity.Kategorie = null;
-			entity.Person = null;
+			entity.Person = person;
 			entity.Bezahlt = true;
 		}
 		else

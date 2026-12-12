@@ -38,7 +38,7 @@ public static class AbrechnungProjektion
 		entity.Datum.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
 		entity.Bezeichnung,
 		entity.Kategorie,
-		entity.Person,
+		KassenPersonen.FuerBestand(entity.Art, entity.Person),
 		entity.Notiz,
 		AlpakaIdListe(entity.AlpakaIds),
 		entity.Anzahl,

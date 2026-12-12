@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Einnahmen/Ausgaben-Rechnung: drei Ansichten auf denselben Daten.
+  // Einnahmen/Ausgaben-Rechnung und Kassenbewegungen auf denselben Daten.
   // "Jahresabschluss" und "Monatsraster" sind Übersichten, "Kassenbuch" ist
   // die editierbare Eingabetabelle. Die Liste kommt aus /api/abrechnung und
   // enthält neben eigenen Buchungen (Ereignisse sind Ausgaben mit Alpaka-
@@ -24,6 +24,7 @@
   } from '../../utils/produkte';
   import Jahresabschluss from './Jahresabschluss.svelte';
   import Kassenbuch from './Kassenbuch.svelte';
+  import Kassenbewegungen from './Kassenbewegungen.svelte';
   import Monatsraster from './Monatsraster.svelte';
   import Produkte from './Produkte.svelte';
   import { devAlpakas, devEintraege, devProdukte } from '../../utils/devdaten';
@@ -33,6 +34,7 @@
   const tabs = [
     { key: 'jahresabschluss', label: 'Jahresabschluss' },
     { key: 'kassenbuch', label: 'Kassenbuch' },
+    { key: 'kassenbewegungen', label: 'Kassenbewegungen' },
     { key: 'monatsraster', label: 'Monatsraster' },
     { key: 'produkte', label: 'Produkte' },
   ] as const;
@@ -356,6 +358,8 @@
         />
       {:else if tab === 'produkte'}
         <Produkte {produkte} onSpeichern={produktSpeichern} />
+      {:else if tab === 'kassenbewegungen'}
+        <Kassenbewegungen {jahr} {eintraege} />
       {:else}
         <Monatsraster {jahr} {eintraege} />
       {/if}
@@ -397,12 +401,14 @@
 
   .tabs {
     display: inline-flex;
+    max-width: 100%;
     border: 1px solid rgba(0, 32, 73, 0.2);
     border-radius: 0.5rem;
-    overflow: hidden;
+    overflow-x: auto;
   }
 
   .tabs button {
+    flex-shrink: 0;
     background: var(--schurwolle);
     border: none;
     padding: 0.5rem 1rem;

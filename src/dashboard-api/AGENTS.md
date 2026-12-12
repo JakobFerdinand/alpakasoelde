@@ -7,6 +7,7 @@
 - A Gutschein's RowKey is its Gutscheinnummer in `{year}{NN}` form; the server assigns it from the Kaufdatum year when left empty and rejects collisions with 'Die angegebene Gutscheinnummer existiert bereits.'
 - Ereignisse sind Abrechnungs-Ausgaben mit Tierbezug: `AlpakaIds` (';'-getrennt) in der Abrechnung-Entity, Betrag 0 nur mit Tierbezug (see `docs/adr/0003-ereignisse-sind-abrechnungs-ausgaben.md`); die `events`-Tabelle und `/api/events` sind entfallen.
 - `GET /api/abrechnung` merges two sources; voucher rows carry `g:` ids and are read-only, `?jahr=alle` skips the year filter (see `docs/adr/0003-ereignisse-sind-abrechnungs-ausgaben.md`).
+- Kassenbewegungen verlangen `Person` aus `KassenPersonen`; Altbestand ohne Person wird beim Lesen Marlene Diermair zugeordnet, ohne Schreibzugriff im Leseweg.
 - Produkte have no delete endpoint: set `SortimentAus` instead, and reject duplicate names case-insensitively.
 - The assistant talks to Azure OpenAI through `Microsoft.Agents.AI` and the `OpenAI` SDK; keep this stack to itself instead of unifying it with `website-api`'s `Azure.AI.OpenAI`.
 - `features/assistant/` is read-only by construction and keeps conversation state in the browser as a serialised `AgentSession`, not in a table.

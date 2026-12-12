@@ -26,6 +26,9 @@
     artNachBezeichnung,
     istEinnahme,
     istKassenBuchung,
+    istKassenPerson,
+    kassenPerson,
+    KASSEN_PERSONEN,
     istSystemprodukt,
     produktVorschlagen,
     type Buchungsart as Art,
@@ -104,7 +107,7 @@
       datum: eintrag.datum,
       bezeichnung: eintrag.bezeichnung,
       kategorie: eintrag.kategorie ?? '',
-      person: eintrag.person ?? '',
+      person: kassenPerson(eintrag.art, eintrag.person) ?? '',
       notiz: eintrag.notiz ?? '',
       alpakaIds: [...eintrag.alpakaIds],
       anzahl: String(eintrag.anzahl),
@@ -187,6 +190,7 @@
   const bezeichnungWaehlen = (entwurf: Entwurf, bezeichnung: string) => {
     entwurf.art = artNachBezeichnung(entwurf.art, entwurf.bezeichnung, bezeichnung);
     entwurf.bezeichnung = bezeichnung;
+    if (istKassenBuchung(entwurf.art) && !istKassenPerson(entwurf.person)) entwurf.person = '';
   };
 
   /** Übernimmt die Schnelleingabe ins Entwurfs-Datum und zeigt es formatiert. */
@@ -246,6 +250,7 @@
         art: entwurf.art,
         datum: entwurf.datum,
         bezeichnung: entwurf.bezeichnung.trim(),
+        person: entwurf.person.trim(),
         notiz: entwurf.notiz.trim() || null,
         betrag: toZahl(entwurf.betrag),
       };
@@ -331,7 +336,7 @@
     const werte: Record<ZellenFeld, string> = {
       datum: formatDate(eintrag.datum),
       bezeichnung: eintrag.bezeichnung,
-      person: eintrag.person ?? '',
+      person: kassenPerson(eintrag.art, eintrag.person) ?? '',
       kategorie: eintrag.kategorie ?? '',
       anzahl: String(eintrag.anzahl),
       einzelpreis: String(eintrag.einzelpreis).replace('.', ','),
@@ -348,7 +353,10 @@
       zelle = null;
       return;
     }
-    const geaendert: AbrechnungEintrag = { ...eintrag };
+    const geaendert: AbrechnungEintrag = {
+      ...eintrag,
+      person: kassenPerson(eintrag.art, eintrag.person),
+    };
     // Ungültige Eingaben: Hinweis setzen und die Zelle offen lassen, damit
     // sich der Wert korrigieren lässt (Escape setzt zurück).
     switch (edit.feld) {
@@ -371,7 +379,7 @@
           if (istKassenBuchung(geaendert.art)) {
             geaendert.alpakaIds = [];
             geaendert.kategorie = null;
-            geaendert.person = null;
+            if (!istKassenPerson(geaendert.person)) geaendert.person = null;
           }
         } else {
           formFehler = 'Die Bezeichnung darf nicht leer sein.';
@@ -396,6 +404,15 @@
       case 'betrag':
         geaendert.betrag = toZahl(edit.wert);
         break;
+    }
+    if (istKassenBuchung(geaendert.art) && !istKassenPerson(geaendert.person)) {
+      // Eine Umwandlung zur Kassenbewegung verlangt zuerst die Personenauswahl.
+      bearbeitungsEntwurf = entwurfVon(geaendert);
+      bearbeitungsEntwurf.person = '';
+      bearbeiteId = geaendert.id;
+      zelle = null;
+      formFehler = 'Bitte eine Person auswählen.';
+      return;
     }
     // Unveränderte Zelle: nur schließen, nicht speichern.
     if (
@@ -424,9 +441,9 @@
   }
 
   /** Fokussiert und markiert das Feld gleich beim Einhängen (Zellen-Editor). */
-  const fokussieren = (element: HTMLInputElement) => {
+  const fokussieren = (element: HTMLInputElement | HTMLSelectElement) => {
     element.focus();
-    element.select();
+    if (element instanceof HTMLInputElement) element.select();
   };
 
   const zelleKeydown = (event: KeyboardEvent) => {
@@ -458,6 +475,7 @@
       if (toZahl(entwurf.anzahl) <= 0) return 'Die Anzahl muss größer als 0 sein.';
       if (toZahl(entwurf.einzelpreis) <= 0) return 'Der Einzelpreis muss größer als 0 sein.';
     } else if (istKassenBuchung(entwurf.art)) {
+      if (!istKassenPerson(entwurf.person)) return 'Bitte eine Person auswählen.';
       if (toZahl(entwurf.betrag) <= 0) return 'Der Betrag muss größer als 0 sein.';
     } else {
       if (toZahl(entwurf.betrag) < 0) return 'Der Betrag darf nicht negativ sein.';
@@ -716,6 +734,15 @@
   </div>
 {/snippet}
 
+{#snippet personAuswahl(entwurf: Entwurf)}
+  <select class="person-auswahl" bind:value={entwurf.person} aria-label="Person" required>
+    <option value="" disabled>Person auswählen</option>
+    {#each KASSEN_PERSONEN as person (person)}
+      <option value={person}>{person}</option>
+    {/each}
+  </select>
+{/snippet}
+
 {#snippet feldGruppe(entwurf: Entwurf, modus: Modus, id?: string)}
   <div class="feld feld-gruppe">
     {#if modus === 'gutschein'}{:else if entwurf.art === 'einnahme'}
@@ -724,22 +751,15 @@
         <span>bezahlt</span>
       </label>
     {:else if entwurf.art === 'ausgabe'}
-      <AlpakaAuswahl
-        klein
-        bind:wert={entwurf.alpakaIds}
-        alpakas={alpakas ?? []}
-        placeholder="Alpaka (optional)"
-        ariaLabel="Alpakas, Mehrfachauswahl für Ereignisse"
-        onKeydown={(event) => onZeileKeydown(event, entwurf, id)}
-      />
       <VorschlagsEingabe
-        klein
         bind:wert={entwurf.kategorie}
         vorschlaege={kategorieVorschlaege}
         placeholder="Kategorie"
         ariaLabel="Kategorie"
         onKeydown={(event) => onZeileKeydown(event, entwurf, id)}
       />
+    {:else if istKassenBuchung(entwurf.art)}
+      {@render personAuswahl(entwurf)}
     {/if}
   </div>
 {/snippet}
@@ -758,6 +778,17 @@
   </div>
   {@render feldGruppe(entwurf, modus, id)}
   {@render feldBuchung(entwurf, modus, id)}
+  <div class="feld feld-alpakas">
+    {#if modus === 'buchung' && entwurf.art === 'ausgabe'}
+      <AlpakaAuswahl
+        bind:wert={entwurf.alpakaIds}
+        alpakas={alpakas ?? []}
+        placeholder="Alpaka (optional)"
+        ariaLabel="Alpakas, Mehrfachauswahl für Ereignisse"
+        onKeydown={(event) => onZeileKeydown(event, entwurf, id)}
+      />
+    {/if}
+  </div>
   <div class="feld feld-betrag zahl">
     {#if entwurf.art === 'einnahme' && modus === 'buchung'}
       <div class="betrag-editor">
@@ -827,7 +858,7 @@
 
 {#snippet editorZeile(entwurf: Entwurf, modus: Modus, id?: string)}
   <tr class="edit-zeile">
-    <td colspan="6" class="editor-zelle">
+    <td colspan="7" class="editor-zelle">
       <div class="editor-felder">
         {@render editorZellen(entwurf, modus, id)}
       </div>
@@ -841,8 +872,9 @@
       <tr>
         <th class="art-th"><span class="visually-hidden">Einnahme oder Ausgabe</span></th>
         <th>Datum</th>
-        <th>Gruppe</th>
+        <th>Kategorie / Person</th>
         <th>Buchung</th>
+        <th>Alpakas</th>
         <th class="zahl">Betrag</th>
         <th class="aktionen-th">
           <span class="visually-hidden">Aktionen</span>
@@ -851,7 +883,7 @@
     </thead>
     <tbody>
       <tr class="neu-zeile">
-        <td colspan="6">
+        <td colspan="7">
           <div class="neu-leiste">
             <span class="hinweis">
               Neue Buchung: unten in die Leerzeile tippen · +/− oder Taste + und − wählt
@@ -868,14 +900,14 @@
         {@render editorZeile(neuerEntwurf, neuerModus)}
         {#if formFehler}
           <tr class="fehler-zeile">
-            <td colspan="6">{formFehler}</td>
+            <td colspan="7">{formFehler}</td>
           </tr>
         {/if}
       {/if}
 
       {#if produktFrage}
         <tr class="produkt-frage">
-          <td colspan="6">
+          <td colspan="7">
             <span class="frage-text">„{produktFrage.name}“ als Produkt anlegen?</span>
             <button type="button" class="chip-knopf" onclick={produktAnlegen}>Anlegen</button>
             <button type="button" class="chip-knopf" onclick={() => (produktFrage = null)}>
@@ -890,7 +922,7 @@
           {@render editorZeile(bearbeitungsEntwurf, 'buchung', eintrag.id)}
           {#if formFehler}
             <tr class="fehler-zeile">
-              <td colspan="6">{formFehler}</td>
+              <td colspan="7">{formFehler}</td>
             </tr>
           {/if}
         {:else}
@@ -908,6 +940,7 @@
                   · {eintrag.person}
                 {/if}
               </td>
+              <td class="alpaka-zelle leer"></td>
               <td class="zahl betrag-zelle ein">
                 <span class="gesamt-betrag">+{formatCurrency(eintrag.betrag)}</span>
               </td>
@@ -920,6 +953,32 @@
               </td>
               <td class="gruppe-zelle">
                 {#if istKassenBuchung(eintrag.art)}
+                  {#if zelle?.id === eintrag.id && zelle.feld === 'person'}
+                    <select
+                      class="person-auswahl"
+                      bind:value={zelle.wert}
+                      aria-label="Person"
+                      use:fokussieren
+                      onkeydown={zelleKeydown}
+                      onchange={(event) => {
+                        if (zelle) zelle.wert = event.currentTarget.value;
+                        void zelleSpeichern();
+                      }}
+                      onblur={() => void zelleSpeichern()}
+                    >
+                      {#each KASSEN_PERSONEN as person (person)}
+                        <option value={person}>{person}</option>
+                      {/each}
+                    </select>
+                  {:else}
+                    <button
+                      class="zellen-knopf"
+                      type="button"
+                      onclick={() => zelleOeffnen(eintrag, 'person')}
+                    >
+                      {kassenPerson(eintrag.art, eintrag.person)}
+                    </button>
+                  {/if}
                   <span class="badge badge-himmelblau">{kassenLabel(eintrag.art)}</span>
                 {:else if eintrag.art === 'einnahme'}
                   {#snippet kaufLesbar()}{eintrag.person ?? 'Käufer …'}{/snippet}
@@ -941,11 +1000,6 @@
                     'Kategorie',
                     kategorieLesbar,
                   )}
-                  {#if eintrag.alpakaIds.length > 0}
-                    <span class="badge badge-himmelblau">
-                      {alpakaNamen(eintrag.alpakaIds).join(', ') || 'Ereignis'}
-                    </span>
-                  {/if}
                 {/if}
               </td>
               <td class="buchung-zelle">
@@ -963,6 +1017,11 @@
                 {/if}
                 {#if eintrag.art === 'einnahme' && !eintrag.bezahlt}
                   <span class="badge badge-backstein">offen</span>
+                {/if}
+              </td>
+              <td class="alpaka-zelle" class:leer={eintrag.alpakaIds.length === 0}>
+                {#if eintrag.alpakaIds.length > 0}
+                  {alpakaNamen(eintrag.alpakaIds).join(', ') || 'Ereignis'}
                 {/if}
               </td>
               <td
@@ -1016,7 +1075,7 @@
         {/if}
       {:else}
         <tr>
-          <td colspan="6">Keine Buchungen in {jahr}. Tippe unten in die Leerzeile los.</td>
+          <td colspan="7">Keine Buchungen in {jahr}. Tippe unten in die Leerzeile los.</td>
         </tr>
       {/each}
 
@@ -1077,21 +1136,14 @@
         </td>
         <td class="gruppe-zelle">
           {#if erfassung.art === 'ausgabe'}
-            <AlpakaAuswahl
-              klein
-              bind:wert={erfassung.alpakaIds}
-              alpakas={alpakas ?? []}
-              placeholder="Alpaka (optional)"
-              ariaLabel="Alpakas, Mehrfachauswahl für Ereignisse"
-            />
             <VorschlagsEingabe
-              klein
               bind:wert={erfassung.kategorie}
               vorschlaege={kategorieVorschlaege}
               placeholder="Kategorie"
               ariaLabel="Kategorie"
             />
           {:else if istKassenBuchung(erfassung.art)}
+            {@render personAuswahl(erfassung)}
             <input
               type="text"
               bind:value={erfassung.notiz}
@@ -1116,6 +1168,16 @@
             placeholder="Neue Buchung …"
             ariaLabel="Bezeichnung"
           />
+        </td>
+        <td class="alpaka-zelle" class:leer={erfassung.art !== 'ausgabe'}>
+          {#if erfassung.art === 'ausgabe'}
+            <AlpakaAuswahl
+              bind:wert={erfassung.alpakaIds}
+              alpakas={alpakas ?? []}
+              placeholder="Alpaka (optional)"
+              ariaLabel="Alpakas, Mehrfachauswahl für Ereignisse"
+            />
+          {/if}
         </td>
         <td
           class="zahl betrag-zelle"
@@ -1178,23 +1240,23 @@
       </tr>
       {#if formFehler && bearbeiteId === null && !neuOffen}
         <tr class="fehler-zeile">
-          <td colspan="6">{formFehler}</td>
+          <td colspan="7">{formFehler}</td>
         </tr>
       {/if}
     </tbody>
     <tfoot>
       <tr>
-        <td class="summen-label" colspan="4">Einnahmen {jahr}</td>
+        <td class="summen-label" colspan="5">Eingänge {jahr} (Einnahmen + Bareinlagen)</td>
         <td class="zahl ein">+{formatCurrency(einnahmen)}</td>
         <td class="leer"></td>
       </tr>
       <tr>
-        <td class="summen-label" colspan="4">Ausgaben {jahr}</td>
+        <td class="summen-label" colspan="5">Ausgänge {jahr} (Ausgaben + Barentnahmen)</td>
         <td class="zahl aus">−{formatCurrency(ausgaben)}</td>
         <td class="leer"></td>
       </tr>
       <tr>
-        <td class="summen-label" colspan="4">Saldo (Einnahmen − Ausgaben)</td>
+        <td class="summen-label" colspan="5">Saldo (Eingänge − Ausgänge)</td>
         <td class="zahl saldo">{formatCurrency(saldo)}</td>
         <td class="leer"></td>
       </tr>
@@ -1236,27 +1298,37 @@
   }
 
   .buchungen th:nth-child(1) {
-    width: 9%;
+    width: 8%;
   }
-
   .buchungen th:nth-child(2) {
     width: 12%;
   }
-
   .buchungen th:nth-child(3) {
-    width: 23%;
+    width: 18%;
   }
-
   .buchungen th:nth-child(4) {
-    width: 23%;
+    width: 20%;
   }
-
   .buchungen th:nth-child(5) {
-    width: 24%;
+    width: 16%;
+  }
+  .buchungen th:nth-child(6) {
+    width: 18%;
+  }
+  .buchungen th:nth-child(7) {
+    width: 8%;
   }
 
-  .buchungen th:nth-child(6) {
-    width: 9%;
+  .person-auswahl {
+    width: 100%;
+    min-width: 0;
+    padding: 0.35rem 0.45rem;
+    border: 1px solid rgba(0, 32, 73, 0.2);
+    border-radius: 0.4rem;
+    font: inherit;
+    font-size: 0.95rem;
+    color: var(--taubenblau);
+    background: #fff;
   }
 
   .buchungen td {
@@ -1466,13 +1538,13 @@
 
   .editor-felder {
     display: grid;
-    /* Gleiche Proportionen wie die Tabellenspalten (9/12/23/23/24/9); fr
+    /* Gleiche Proportionen wie die Tabellenspalten (8/12/18/20/16/18/8); fr
        statt %, damit die Spalten-Abstände mitgerechnet werden und die Zeile
        keinen horizontalen Scrollbalken erzeugt. Die erste Spalte ist der
        Platzhalter für die Art-Zelle. min-width: 0 hält die intrinsische
        Mindestbreite von Formularfeldern im Zaun (WebKit lässt die Felder
        sonst über ihre Spalte hinauslaufen). */
-    grid-template-columns: 0.9fr 1.2fr 2.3fr 2.3fr 2.4fr 0.9fr;
+    grid-template-columns: 0.8fr 1.2fr 1.8fr 2fr 1.6fr 1.8fr 0.8fr;
     gap: 0.35rem 0.6rem;
   }
 
@@ -1608,14 +1680,19 @@
       grid-row: 1;
     }
 
-    .feld-betrag {
+    .feld-alpakas {
       grid-column: 1 / 3;
       grid-row: 3;
     }
 
-    .feld-aktionen {
+    .feld-betrag {
       grid-column: 1 / 3;
       grid-row: 4;
+    }
+
+    .feld-aktionen {
+      grid-column: 1 / 3;
+      grid-row: 5;
     }
   }
 
@@ -1642,6 +1719,7 @@
         'gruppe aktionen'
         'datum datum'
         'buchung buchung'
+        'alpakas alpakas'
         'betrag betrag';
       padding: 0.4rem 0;
     }
@@ -1657,6 +1735,7 @@
         'art datum'
         'gruppe aktionen'
         'buchung buchung'
+        'alpakas alpakas'
         'betrag betrag';
       padding: 0.4rem 0;
     }
@@ -1684,6 +1763,10 @@
 
     .gruppe-zelle {
       grid-area: gruppe;
+    }
+
+    td.alpaka-zelle {
+      grid-area: alpakas;
     }
 
     td.betrag-zelle {

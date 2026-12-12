@@ -9,6 +9,17 @@ export const istEinnahme = (art: Buchungsart): boolean =>
 export const istKassenBuchung = (art: Buchungsart): boolean =>
   art === 'bareinlage' || art === 'barentnahme';
 
+export const KASSEN_PERSONEN = ['Marlene Diermair', 'Jakob Wegenschimmel'] as const;
+
+export const istKassenPerson = (person: string | null | undefined): boolean =>
+  KASSEN_PERSONEN.some((name) => name === person?.trim());
+
+/** Alle Kassenbewegungen vor Einführung der Personenzuordnung stammen von Marlene. */
+export const kassenPerson = (art: string, person: string | null | undefined): string | null =>
+  (art === 'bareinlage' || art === 'barentnahme') && !person?.trim()
+    ? KASSEN_PERSONEN[0]
+    : (person ?? null);
+
 const normalisiere = (text: string): string => text.trim().toLowerCase();
 
 export const istSystemprodukt = (name: string): boolean =>

@@ -4,8 +4,6 @@
   // (Gutscheine, Alpaka-Ereignisse) sind in den Summen enthalten.
   import { formatCurrency } from '../../utils/formatters';
   import {
-    ausgabenSumme,
-    einnahmenSumme,
     nachKategorie,
     nachProdukt,
     offeneSumme,
@@ -21,11 +19,12 @@
     eintraege: AbrechnungEintrag[];
   } = $props();
 
-  const einnahmen = $derived(einnahmenSumme(eintraege));
-  const ausgaben = $derived(ausgabenSumme(eintraege));
-  const saldo = $derived(einnahmen - ausgaben);
   const produkte = $derived(nachProdukt(eintraege));
   const kategorien = $derived(nachKategorie(eintraege));
+  // Die Summen enthalten genau die dargestellten Positionen, keine Kassenbewegungen.
+  const einnahmen = $derived(produkte.reduce((summe, produkt) => summe + produkt.betrag, 0));
+  const ausgaben = $derived(kategorien.reduce((summe, kategorie) => summe + kategorie.betrag, 0));
+  const saldo = $derived(einnahmen - ausgaben);
   const offenePosten = $derived(offeneSumme(eintraege));
 
   const breite = (liste: Summierung[], eintrag: Summierung): string => {
@@ -66,7 +65,9 @@
           <li>Keine Einnahmen in {jahr}.</li>
         {/each}
       </ul>
-      <p class="block-summe">Summe Einnahmen: <strong>{formatCurrency(einnahmen)}</strong></p>
+      <p class="block-summe">
+        <span>Summe Einnahmen</span><strong class="betrag ein">{formatCurrency(einnahmen)}</strong>
+      </p>
     </div>
 
     <div class="card block">
@@ -84,10 +85,15 @@
           <li>Keine Ausgaben in {jahr}.</li>
         {/each}
       </ul>
-      <p class="block-summe">Summe Ausgaben: <strong>{formatCurrency(ausgaben)}</strong></p>
+      <p class="block-summe">
+        <span>Summe Ausgaben</span><strong class="betrag aus">{formatCurrency(ausgaben)}</strong>
+      </p>
     </div>
   </div>
 
+  <p class="offen">
+    Bareinlagen und Barentnahmen sind im Tab „Kassenbewegungen“ separat ausgewiesen.
+  </p>
   <p class="offen">
     Offene Posten (nicht bezahlt): <strong>{formatCurrency(offenePosten)}</strong>
   </p>
@@ -150,16 +156,22 @@
     gap: 0.55rem;
   }
 
-  .zeile-oben {
-    display: flex;
-    justify-content: space-between;
+  .zeile-oben,
+  .block-summe {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 0.5rem;
+  }
+
+  .zeile-oben {
     font-size: 0.95rem;
   }
 
   .betrag {
     font-weight: 700;
     white-space: nowrap;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
   }
 
   .betrag.ein {
@@ -189,6 +201,7 @@
     margin: 0.9rem 0 0;
     border-top: 1px solid rgba(0, 32, 73, 0.15);
     padding-top: 0.6rem;
+    font-size: 0.95rem;
   }
 
   .offen {

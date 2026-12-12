@@ -213,6 +213,33 @@ DELETE {{devbase}}/api/abrechnung/{{buchungsId}}
 
 ###
 
+# Kassenbewegungen: Person ist Pflicht (Marlene Diermair oder Jakob Wegenschimmel).
+POST {{devbase}}/api/abrechnung
+Content-Type: application/json
+
+{
+  "art": "bareinlage",
+  "datum": "2026-12-12",
+  "bezeichnung": "Bareinlage",
+  "person": "Marlene Diermair",
+  "betrag": 200
+}
+
+###
+
+POST {{devbase}}/api/abrechnung
+Content-Type: application/json
+
+{
+  "art": "barentnahme",
+  "datum": "2026-12-12",
+  "bezeichnung": "Barentnahme",
+  "person": "Jakob Wegenschimmel",
+  "betrag": 50
+}
+
+###
+
 # Produkte: Stammdaten für Kassenbuch-Vorschläge und Sortiment-Übersicht
 
 GET {{devbase}}/api/produkte
