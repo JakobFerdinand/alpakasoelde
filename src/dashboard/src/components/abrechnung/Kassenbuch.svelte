@@ -1,10 +1,8 @@
 <script lang="ts">
-  // Editierbare Eingabetabelle: alle Buchungen eines Jahres mit getrennten
-  // Ein-/Aus-Spalten und Summenzeile. Neue Buchungen laufen über die permanente
-  // Leerzeile unten (der +/−-Umschalter am Zeilenanfang wählt Einnahme/Ausgabe
-  // — auch per Taste, in ein Betragsfeld tippen wählt zusätzlich automatisch —,
-  // das Datum per Schnelleingabe); E+/E− daneben erfassen Bareinlagen und
-  // Barentnahmen. Bestehende Zeilen werden per Klick in den
+  // Editierbare Eingabetabelle mit einer gemeinsamen Betragsspalte.
+  // Der +/−-Umschalter wählt Einnahme/Ausgabe; Bareinlage und Barentnahme
+  // stehen als Systemprodukte in der jeweiligen Bezeichnungs-Auswahl.
+  // Bestehende Zeilen werden per Klick in den
   // Zellen geändert oder über den Stift komplett bearbeitet (Notiz, Alpakas,
   // bezahlt). Eine Ausgabe mit Alpaka-Auswahl ist ein Ereignis, mit Betrag 0
   // ein reines Ereignis ohne Kosten. Verkaufte Gutscheine erscheinen
@@ -24,6 +22,14 @@
     type AbrechnungEintrag,
   } from '../../utils/abrechnung';
   import type { Produkt } from '../../utils/produkte';
+  import {
+    artNachBezeichnung,
+    istEinnahme,
+    istKassenBuchung,
+    istSystemprodukt,
+    produktVorschlagen,
+    type Buchungsart as Art,
+  } from '../../utils/kassenbuch';
   import VorschlagsEingabe from './VorschlagsEingabe.svelte';
   import AlpakaAuswahl from './AlpakaAuswahl.svelte';
   import { onEditorRowKeydown } from '../../utils/tableEditor';
@@ -56,11 +62,6 @@
 
   type Modus = 'buchung' | 'gutschein';
 
-  /** Die Buchungsarten: normale Ein-/Ausgaben plus reine Kassenbewegungen. */
-  type Art = 'einnahme' | 'ausgabe' | 'bareinlage' | 'barentnahme';
-
-  const istKassenBuchung = (art: Art): boolean => art === 'bareinlage' || art === 'barentnahme';
-
   /** Badge-Text der Kassenbewegungen, für Kassenbuch und Monatsraster. */
   const kassenLabel = (art: Art): string => (art === 'bareinlage' ? 'Bareinlage' : 'Barentnahme');
 
@@ -77,14 +78,7 @@
     einzelpreis: string;
     betrag: string;
     bezahlt: boolean;
-    /**
-     * Produkt-Preisvorschlag: `preisAutomatisch` zeigt an, dass der Einzelpreis
-     * automatisch gesetzt wurde; tippt die Nutzerin selbst in das Einzelpreis-
-     * Feld, wird sie nie mehr automatisch überschrieben (bis ein anderes
-     * Produkt gewählt wird). `preisProduktId` merkt sich das zuletzt
-     * vorgeschlagene Produkt.
-     */
-    preisAutomatisch: boolean;
+    /** Zuletzt vorgeschlagenes Produkt; manuelle Preisänderungen bleiben erhalten. */
     preisProduktId: string | null;
   };
 
@@ -100,7 +94,6 @@
     einzelpreis: '',
     betrag: '',
     bezahlt: true,
-    preisAutomatisch: false,
     preisProduktId: null,
   });
 
@@ -120,7 +113,6 @@
       bezahlt: eintrag.bezahlt,
       // Beim Öffnen des Editors keinen Preis überschreiben: der gemerkte
       // Produktvorschlag entspricht der vorhandenen Bezeichnung.
-      preisAutomatisch: true,
       preisProduktId: passendesProdukt?.id ?? null,
     };
   };
@@ -175,8 +167,8 @@
   /**
    * Permanente Erfassungszeile: steht unten in der Tabelle; Enter legt an
    * und hält die Zeile offen (Datum bleibt stehen, Fokus springt auf die
-   * Bezeichnung) — für schnelle Buchungsfolgen. Die Spalte, in die der
-   * Betrag getippt ist, entscheidet über Einnahme/Ausgabe.
+   * Bezeichnung) — für schnelle Buchungsfolgen. Die gewählte Buchungsart
+   * entscheidet über Einnahme/Ausgabe, nicht die Betragseingabe.
    */
   const heute = () => formatDateForInput(new Date().toISOString());
   let erfassung = $state({ ...leererEntwurf('einnahme'), datum: heute() });
@@ -184,9 +176,18 @@
 
   /**
    * Die Buchungsart der Erfassungszeile steht am Zeilenanfang: + = Einnahme,
-   * − = Ausgabe (klickbar und per Taste). In ein Betragsfeld tippen wählt
-   * die zugehörige Art zusätzlich automatisch, wie bisher.
+   * − = Ausgabe (klickbar und per Taste), auch für Kassenbewegungen.
    */
+  const erfassungArtWaehlen = (art: 'einnahme' | 'ausgabe') => {
+    if (istEinnahme(erfassung.art) === istEinnahme(art)) return;
+    if (istSystemprodukt(erfassung.bezeichnung)) erfassung.bezeichnung = '';
+    erfassung.art = art;
+  };
+
+  const bezeichnungWaehlen = (entwurf: Entwurf, bezeichnung: string) => {
+    entwurf.art = artNachBezeichnung(entwurf.art, entwurf.bezeichnung, bezeichnung);
+    entwurf.bezeichnung = bezeichnung;
+  };
 
   /** Übernimmt die Schnelleingabe ins Entwurfs-Datum und zeigt es formatiert. */
   const erfassungDatumUebernehmen = () => {
@@ -205,7 +206,10 @@
   });
 
   const erfassungLeeren = () => {
-    erfassung = { ...leererEntwurf(erfassung.art), datum: heute() };
+    erfassung = {
+      ...leererEntwurf(istEinnahme(erfassung.art) ? 'einnahme' : 'ausgabe'),
+      datum: heute(),
+    };
     erfassungDatumEingabe = formatDate(heute());
     formFehler = '';
   };
@@ -228,7 +232,7 @@
           : false;
     if (!schaltbar) return;
     event.preventDefault();
-    erfassung.art = event.key === '+' ? 'einnahme' : 'ausgabe';
+    erfassungArtWaehlen(event.key === '+' ? 'einnahme' : 'ausgabe');
   };
 
   /** Fokus auf die Bezeichnung der Erfassungszeile — die nächste Buchung beginnt. */
@@ -302,7 +306,7 @@
     // Die gewählte Buchungsart bleibt stehen — Buchungsserien derselben Art
     // laufen ohne erneutes Umschalten.
     const datum = entwurf.datum;
-    erfassung = { ...leererEntwurf(art), datum };
+    erfassung = { ...leererEntwurf(istEinnahme(art) ? 'einnahme' : 'ausgabe'), datum };
     erfassungDatumEingabe = formatDate(datum);
     formFehler = '';
     fokusErfassung();
@@ -362,7 +366,13 @@
       case 'bezeichnung': {
         const text = edit.wert.trim();
         if (text) {
+          geaendert.art = artNachBezeichnung(eintrag.art, eintrag.bezeichnung, text);
           geaendert.bezeichnung = text;
+          if (istKassenBuchung(geaendert.art)) {
+            geaendert.alpakaIds = [];
+            geaendert.kategorie = null;
+            geaendert.person = null;
+          }
         } else {
           formFehler = 'Die Bezeichnung darf nicht leer sein.';
           return;
@@ -544,30 +554,26 @@
    */
   const einnahmeVorschlaege = $derived.by(() => {
     const produkteImSortiment = (produkte ?? [])
-      .filter((produkt) => produkt.sortimentAus === null)
+      .filter((produkt) => produkt.sortimentAus === null && !istSystemprodukt(produkt.name))
       .map((produkt) => produkt.name)
       .sort((x, y) => x.localeCompare(y, 'de'));
     const produktNamen = new Set(produkteImSortiment.map((name) => name.trim().toLowerCase()));
     return [
+      { text: 'Bareinlage', hinweis: 'System' },
       ...produkteImSortiment.map((name) => ({ text: name, hinweis: 'Produkt' })),
       ...bezeichnungsVorschlaege('einnahme')
-        .filter((name) => !produktNamen.has(name.trim().toLowerCase()))
+        .filter((name) => !istSystemprodukt(name) && !produktNamen.has(name.trim().toLowerCase()))
         .map((name) => ({ text: name })),
     ];
   });
 
-  /** Einmalige Bezeichnungen der Ausgabe-Einträge, für die Bezeichnungs-Vorschläge. */
-  const ausgabeVorschlaege = $derived(bezeichnungsVorschlaege('ausgabe'));
-
-  /** Einmalige Bezeichnungen der Kassenbewegungen (Einlagen und Entnahmen), für die Vorschläge. */
-  const kassenVorschlaege = $derived.by(() =>
-    [
-      ...new Set([
-        ...bezeichnungsVorschlaege('bareinlage'),
-        ...bezeichnungsVorschlaege('barentnahme'),
-      ]),
-    ].sort((x, y) => x.localeCompare(y, 'de')),
-  );
+  /** Systemprodukt plus bisherige Ausgaben, ohne doppelte Systemnamen. */
+  const ausgabeVorschlaege = $derived([
+    { text: 'Barentnahme', hinweis: 'System' },
+    ...bezeichnungsVorschlaege('ausgabe')
+      .filter((name) => !istSystemprodukt(name))
+      .map((text) => ({ text })),
+  ]);
 
   /**
    * Findet ein Produkt zur getippten Bezeichnung (case-insensitive, getrimmt);
@@ -582,39 +588,16 @@
     );
 
   /** Ob die Bezeichnung bereits ein Produkt ist (case-insensitive, getrimmt). */
-  const produktBekannt = (name: string): boolean => findeProdukt(name, false) !== undefined;
+  const produktBekannt = (name: string): boolean =>
+    istSystemprodukt(name) || findeProdukt(name, false) !== undefined;
 
-  /**
-   * Erkennt ein Produkt in der Bezeichnung und schlägt dessen Preis als
-   * Einzelpreis vor — überschreibbar. Läuft über einen Effekt auf die
-   * bind:value-Änderung des Bezeichnungsfelds, also sowohl beim Tippen als
-   * auch beim Übernehmen eines Vorschlags.
-   */
-  const produktVorschlagen = (entwurf: Entwurf) => {
-    if (entwurf.art !== 'einnahme') return;
-    const produkt = findeProdukt(entwurf.bezeichnung, true);
-    if (!produkt) return;
-    // Frisch gesetzt oder ein anderes Produkt gewählt → Vorschlag erneuern;
-    // hat die Nutzerin den Preis selbst übernommen, gilt er weiter.
-    if (entwurf.preisAutomatisch || entwurf.preisProduktId !== produkt.id) {
-      entwurf.einzelpreis = produkt.preis.toFixed(2).replace('.', ',');
-      entwurf.preisProduktId = produkt.id;
-    }
-    entwurf.preisAutomatisch = true;
-  };
-
-  // Der Preisvorschlag hängt allein an der Bezeichnung des offenen Editors
-  // bzw. der Erfassungszeile; bei als Ausgabe getippter Leerzeile greift er nicht.
+  // Nur eine neue Produktauswahl setzt den Preis. Preis- und Mengenänderungen
+  // sowie das Öffnen bestehender Buchungen behalten den eingegebenen Preis.
   $effect(() => {
-    if (neuOffen && neuerModus === 'buchung') produktVorschlagen(neuerEntwurf);
-    if (bearbeiteId !== null) produktVorschlagen(bearbeitungsEntwurf);
-    if (erfassung.art !== 'ausgabe') produktVorschlagen(erfassung);
+    if (neuOffen && neuerModus === 'buchung') produktVorschlagen(neuerEntwurf, produkte ?? []);
+    if (bearbeiteId !== null) produktVorschlagen(bearbeitungsEntwurf, produkte ?? []);
+    produktVorschlagen(erfassung, produkte ?? []);
   });
-
-  /** Tippt die Nutzerin selbst in das Einzelpreis-Feld, wird das Flag zurückgesetzt — der Vorschlag greift danach nie wieder (bis ein anderes Produkt gewählt wird). */
-  const preisManuell = (entwurf: Entwurf) => {
-    entwurf.preisAutomatisch = false;
-  };
 
   /** Feste Ausgaben-Kategorien plus bereits verwendete eigene. */
   const kategorieVorschlaege = $derived.by(() => {
@@ -704,12 +687,8 @@
       />
     {:else}
       <VorschlagsEingabe
-        bind:wert={entwurf.bezeichnung}
-        vorschlaege={entwurf.art === 'einnahme'
-          ? einnahmeVorschlaege
-          : entwurf.art === 'ausgabe'
-            ? ausgabeVorschlaege
-            : kassenVorschlaege}
+        bind:wert={() => entwurf.bezeichnung, (wert) => bezeichnungWaehlen(entwurf, wert)}
+        vorschlaege={istEinnahme(entwurf.art) ? einnahmeVorschlaege : ausgabeVorschlaege}
         placeholder="Bezeichnung"
         ariaLabel="Bezeichnung"
         onKeydown={(event) => onZeileKeydown(event, entwurf, id)}
@@ -777,33 +756,10 @@
       onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
     />
   </div>
-  {#if modus === 'buchung' && entwurf.art === 'ausgabe'}
-    {@render feldGruppe(entwurf, modus, id)}
-    {@render feldBuchung(entwurf, modus, id)}
-  {:else}
-    {@render feldBuchung(entwurf, modus, id)}
-    {@render feldGruppe(entwurf, modus, id)}
-  {/if}
-  <div class="feld feld-ein zahl">
-    {#if modus === 'gutschein'}
-      <input
-        type="text"
-        inputmode="decimal"
-        bind:value={entwurf.betrag}
-        placeholder="0,00"
-        aria-label="Betrag in Euro"
-        onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
-      />
-    {:else if entwurf.art === 'bareinlage'}
-      <input
-        type="text"
-        inputmode="decimal"
-        bind:value={entwurf.betrag}
-        placeholder="0,00"
-        aria-label="Betrag in Euro"
-        onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
-      />
-    {:else if entwurf.art === 'einnahme' && modus === 'buchung'}
+  {@render feldGruppe(entwurf, modus, id)}
+  {@render feldBuchung(entwurf, modus, id)}
+  <div class="feld feld-betrag zahl">
+    {#if entwurf.art === 'einnahme' && modus === 'buchung'}
       <div class="betrag-editor">
         <div class="stepper">
           <button
@@ -838,15 +794,11 @@
           class="eingabe-zahl"
           bind:value={entwurf.einzelpreis}
           aria-label="Einzelpreis in Euro"
-          oninput={() => preisManuell(entwurf)}
           onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
         />
       </div>
       <span class="betrag-vorschau">{vorschauBetrag(entwurf)}</span>
-    {/if}
-  </div>
-  <div class="feld feld-aus zahl">
-    {#if (entwurf.art === 'ausgabe' || entwurf.art === 'barentnahme') && modus === 'buchung'}
+    {:else}
       <input
         type="text"
         inputmode="decimal"
@@ -875,7 +827,7 @@
 
 {#snippet editorZeile(entwurf: Entwurf, modus: Modus, id?: string)}
   <tr class="edit-zeile">
-    <td colspan="7" class="editor-zelle">
+    <td colspan="6" class="editor-zelle">
       <div class="editor-felder">
         {@render editorZellen(entwurf, modus, id)}
       </div>
@@ -891,8 +843,7 @@
         <th>Datum</th>
         <th>Gruppe</th>
         <th>Buchung</th>
-        <th class="zahl">Einnahmen</th>
-        <th class="zahl">Ausgaben</th>
+        <th class="zahl">Betrag</th>
         <th class="aktionen-th">
           <span class="visually-hidden">Aktionen</span>
         </th>
@@ -900,11 +851,11 @@
     </thead>
     <tbody>
       <tr class="neu-zeile">
-        <td colspan="7">
+        <td colspan="6">
           <div class="neu-leiste">
             <span class="hinweis">
               Neue Buchung: unten in die Leerzeile tippen · +/− oder Taste + und − wählt
-              Einnahme/Ausgabe · E+/E− wählt Bareinlage/Barentnahme
+              Einnahme/Ausgabe · Bareinlage/Barentnahme unter Bezeichnung auswählen
             </span>
             <button type="button" class="chip-knopf" onclick={startNeuGutschein}>
               <Plus /> Gutschein
@@ -917,14 +868,14 @@
         {@render editorZeile(neuerEntwurf, neuerModus)}
         {#if formFehler}
           <tr class="fehler-zeile">
-            <td colspan="7">{formFehler}</td>
+            <td colspan="6">{formFehler}</td>
           </tr>
         {/if}
       {/if}
 
       {#if produktFrage}
         <tr class="produkt-frage">
-          <td colspan="7">
+          <td colspan="6">
             <span class="frage-text">„{produktFrage.name}“ als Produkt anlegen?</span>
             <button type="button" class="chip-knopf" onclick={produktAnlegen}>Anlegen</button>
             <button type="button" class="chip-knopf" onclick={() => (produktFrage = null)}>
@@ -939,7 +890,7 @@
           {@render editorZeile(bearbeitungsEntwurf, 'buchung', eintrag.id)}
           {#if formFehler}
             <tr class="fehler-zeile">
-              <td colspan="7">{formFehler}</td>
+              <td colspan="6">{formFehler}</td>
             </tr>
           {/if}
         {:else}
@@ -957,13 +908,8 @@
                   · {eintrag.person}
                 {/if}
               </td>
-              <td class="zahl ein" class:leer={eintrag.art !== 'einnahme'}>
-                {eintrag.art === 'einnahme' ? formatCurrency(eintrag.betrag) : ''}
-              </td>
-              <td class="zahl aus" class:leer={eintrag.art !== 'ausgabe' || eintrag.betrag === 0}>
-                {eintrag.art === 'ausgabe' && eintrag.betrag > 0
-                  ? formatCurrency(eintrag.betrag)
-                  : ''}
+              <td class="zahl betrag-zelle ein">
+                <span class="gesamt-betrag">+{formatCurrency(eintrag.betrag)}</span>
               </td>
               <td class="aktionen leer"></td>
             {:else}
@@ -1008,11 +954,7 @@
                   eintrag,
                   'bezeichnung',
                   false,
-                  eintrag.art === 'ausgabe'
-                    ? ausgabeVorschlaege
-                    : istKassenBuchung(eintrag.art)
-                      ? kassenVorschlaege
-                      : einnahmeVorschlaege,
+                  istEinnahme(eintrag.art) ? einnahmeVorschlaege : ausgabeVorschlaege,
                   'Bezeichnung',
                   bezeichnungLesbar,
                 )}
@@ -1024,11 +966,13 @@
                 {/if}
               </td>
               <td
-                class="zahl ein"
-                class:leer={eintrag.art !== 'einnahme' && eintrag.art !== 'bareinlage'}
+                class="zahl betrag-zelle"
+                class:ein={istEinnahme(eintrag.art)}
+                class:aus={!istEinnahme(eintrag.art)}
               >
                 {#if eintrag.art === 'einnahme'}
-                  <div class="ein-editor">
+                  <span class="gesamt-betrag">+{formatCurrency(eintrag.betrag)}</span>
+                  <div class="ein-editor neben">
                     {#snippet stueckLesbar()}{eintrag.anzahl}×{/snippet}
                     {@render zellenZelle(eintrag, 'anzahl', 'Anzahl', stueckLesbar)}
                     {#snippet preisLesbar()}{formatCurrency(eintrag.einzelpreis)}{/snippet}
@@ -1039,21 +983,10 @@
                       preisLesbar,
                     )}
                   </div>
-                {:else if eintrag.art === 'bareinlage'}
-                  {#snippet einlageLesbar()}{formatCurrency(eintrag.betrag)}{/snippet}
-                  {@render zellenZelle(eintrag, 'betrag', 'Betrag in Euro', einlageLesbar)}
-                {/if}
-              </td>
-              <td
-                class="zahl aus"
-                class:leer={(eintrag.art !== 'ausgabe' || eintrag.betrag === 0) &&
-                  eintrag.art !== 'barentnahme'}
-              >
-                {#if eintrag.art === 'barentnahme'}
-                  {#snippet entnahmeLesbar()}{formatCurrency(eintrag.betrag)}{/snippet}
-                  {@render zellenZelle(eintrag, 'betrag', 'Betrag in Euro', entnahmeLesbar)}
-                {:else if eintrag.art === 'ausgabe' && eintrag.betrag > 0}
-                  {#snippet betragLesbar()}{formatCurrency(eintrag.betrag)}{/snippet}
+                {:else}
+                  {#snippet betragLesbar()}
+                    {istEinnahme(eintrag.art) ? '+' : '−'}{formatCurrency(eintrag.betrag)}
+                  {/snippet}
                   {@render zellenZelle(eintrag, 'betrag', 'Betrag in Euro', betragLesbar)}
                 {/if}
               </td>
@@ -1083,7 +1016,7 @@
         {/if}
       {:else}
         <tr>
-          <td colspan="7">Keine Buchungen in {jahr}. Tippe unten in die Leerzeile los.</td>
+          <td colspan="6">Keine Buchungen in {jahr}. Tippe unten in die Leerzeile los.</td>
         </tr>
       {/each}
 
@@ -1102,53 +1035,29 @@
         }}
       >
         <td class="art-zelle">
-          <!-- Art-Umschalter links vom Datum: + = Einnahme, − = Ausgabe,
-               E+ = Bareinlage, E− = Barentnahme; die Tasten + und − schalten
-               zwischen Einnahme und Ausgabe um, solange der Fokus in der Zeile ist. -->
+          <!-- + und − wählen die Richtung, auch für die Systemprodukte. -->
           <div class="art-wahl" role="group" aria-label="Buchungsart">
             <button
               type="button"
               class="art-knopf ein"
-              class:aktiv={erfassung.art === 'einnahme'}
-              aria-pressed={erfassung.art === 'einnahme'}
+              class:aktiv={istEinnahme(erfassung.art)}
+              aria-pressed={istEinnahme(erfassung.art)}
               aria-label="Einnahme"
               title="Einnahme (Taste +)"
-              onclick={() => (erfassung.art = 'einnahme')}
+              onclick={() => erfassungArtWaehlen('einnahme')}
             >
               +
             </button>
             <button
               type="button"
               class="art-knopf aus"
-              class:aktiv={erfassung.art === 'ausgabe'}
-              aria-pressed={erfassung.art === 'ausgabe'}
+              class:aktiv={!istEinnahme(erfassung.art)}
+              aria-pressed={!istEinnahme(erfassung.art)}
               aria-label="Ausgabe"
               title="Ausgabe (Taste −)"
-              onclick={() => (erfassung.art = 'ausgabe')}
+              onclick={() => erfassungArtWaehlen('ausgabe')}
             >
               −
-            </button>
-            <button
-              type="button"
-              class="art-knopf ein"
-              class:aktiv={erfassung.art === 'bareinlage'}
-              aria-pressed={erfassung.art === 'bareinlage'}
-              aria-label="Bareinlage"
-              title="Bareinlage"
-              onclick={() => (erfassung.art = 'bareinlage')}
-            >
-              E+
-            </button>
-            <button
-              type="button"
-              class="art-knopf aus"
-              class:aktiv={erfassung.art === 'barentnahme'}
-              aria-pressed={erfassung.art === 'barentnahme'}
-              aria-label="Barentnahme"
-              title="Barentnahme"
-              onclick={() => (erfassung.art = 'barentnahme')}
-            >
-              E−
             </button>
           </div>
         </td>
@@ -1202,27 +1111,18 @@
         <td class="buchung-zelle">
           <VorschlagsEingabe
             bind:this={erfassungsBezeichnung}
-            bind:wert={erfassung.bezeichnung}
-            vorschlaege={istKassenBuchung(erfassung.art)
-              ? kassenVorschlaege
-              : erfassung.art === 'ausgabe'
-                ? ausgabeVorschlaege
-                : einnahmeVorschlaege}
+            bind:wert={() => erfassung.bezeichnung, (wert) => bezeichnungWaehlen(erfassung, wert)}
+            vorschlaege={istEinnahme(erfassung.art) ? einnahmeVorschlaege : ausgabeVorschlaege}
             placeholder="Neue Buchung …"
             ariaLabel="Bezeichnung"
           />
         </td>
-        <td class="zahl ein">
-          {#if erfassung.art === 'bareinlage'}
-            <input
-              type="text"
-              inputmode="decimal"
-              class="eingabe-zahl"
-              bind:value={erfassung.betrag}
-              aria-label="Betrag in Euro"
-              placeholder="0,00"
-            />
-          {:else}
+        <td
+          class="zahl betrag-zelle"
+          class:ein={istEinnahme(erfassung.art)}
+          class:aus={!istEinnahme(erfassung.art)}
+        >
+          {#if erfassung.art === 'einnahme'}
             <div class="betrag-editor">
               <input
                 type="text"
@@ -1230,7 +1130,6 @@
                 class="eingabe-stueck"
                 bind:value={erfassung.anzahl}
                 aria-label="Anzahl"
-                oninput={() => (erfassung.art = 'einnahme')}
               />
               <span aria-hidden="true">×</span>
               <input
@@ -1240,28 +1139,19 @@
                 bind:value={erfassung.einzelpreis}
                 aria-label="Einzelpreis in Euro"
                 placeholder="0,00"
-                oninput={() => {
-                  preisManuell(erfassung);
-                  erfassung.art = 'einnahme';
-                }}
               />
             </div>
-            {#if erfassung.art === 'einnahme'}
-              <span class="betrag-vorschau">{vorschauBetrag(erfassung)}</span>
-            {/if}
+            <span class="betrag-vorschau">{vorschauBetrag(erfassung)}</span>
+          {:else}
+            <input
+              type="text"
+              inputmode="decimal"
+              class="eingabe-zahl"
+              bind:value={erfassung.betrag}
+              aria-label="Betrag in Euro"
+              placeholder="0,00"
+            />
           {/if}
-        </td>
-        <td class="zahl aus">
-          <input
-            type="text"
-            inputmode="decimal"
-            class="eingabe-zahl"
-            bind:value={erfassung.betrag}
-            aria-label="Betrag in Euro"
-            placeholder="0,00"
-            oninput={() =>
-              (erfassung.art = erfassung.art === 'barentnahme' ? 'barentnahme' : 'ausgabe')}
-          />
         </td>
         <td class="aktionen">
           <button
@@ -1288,20 +1178,25 @@
       </tr>
       {#if formFehler && bearbeiteId === null && !neuOffen}
         <tr class="fehler-zeile">
-          <td colspan="7">{formFehler}</td>
+          <td colspan="6">{formFehler}</td>
         </tr>
       {/if}
     </tbody>
     <tfoot>
       <tr>
-        <td class="summen-label" colspan="4">Summe {jahr}</td>
-        <td class="zahl ein" class:leer={einnahmen === 0}>{formatCurrency(einnahmen)}</td>
-        <td class="zahl aus" class:leer={ausgaben === 0}>{formatCurrency(ausgaben)}</td>
+        <td class="summen-label" colspan="4">Einnahmen {jahr}</td>
+        <td class="zahl ein">+{formatCurrency(einnahmen)}</td>
+        <td class="leer"></td>
+      </tr>
+      <tr>
+        <td class="summen-label" colspan="4">Ausgaben {jahr}</td>
+        <td class="zahl aus">−{formatCurrency(ausgaben)}</td>
         <td class="leer"></td>
       </tr>
       <tr>
         <td class="summen-label" colspan="4">Saldo (Einnahmen − Ausgaben)</td>
-        <td class="zahl saldo" colspan="3">{formatCurrency(saldo)}</td>
+        <td class="zahl saldo">{formatCurrency(saldo)}</td>
+        <td class="leer"></td>
       </tr>
     </tfoot>
   </table>
@@ -1327,6 +1222,12 @@
   .zahl {
     text-align: right;
     white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .gesamt-betrag {
+    display: block;
+    padding: 0.15rem 0;
   }
 
   /* Fixes Layout, damit die Editor-Eingaben nicht über die Spalten hinauslaufen. */
@@ -1343,22 +1244,18 @@
   }
 
   .buchungen th:nth-child(3) {
-    width: 19%;
+    width: 23%;
   }
 
   .buchungen th:nth-child(4) {
-    width: 17%;
+    width: 23%;
   }
 
   .buchungen th:nth-child(5) {
-    width: 20%;
+    width: 24%;
   }
 
   .buchungen th:nth-child(6) {
-    width: 14%;
-  }
-
-  .buchungen th:nth-child(7) {
     width: 9%;
   }
 
@@ -1391,6 +1288,10 @@
 
   .zahl .zellen-knopf {
     text-align: right;
+  }
+
+  .betrag-zelle .zellen-knopf {
+    padding-right: 0;
   }
 
   .neben {
@@ -1468,13 +1369,9 @@
     text-align: center;
   }
 
-  /* Art-Umschalter links vom Datum: + = Einnahme, − = Ausgabe, E+ = Bareinlage,
-     E− = Barentnahme; die aktive Seite füllt sich in ihrer Farbe. Vier Knöpfe
-     passen nicht in eine Reihe des 9%-Art-Felds, daher brechen sie nach zwei
-     pro Zeile um. */
+  /* Art-Umschalter links vom Datum: + = Einnahme, − = Ausgabe. */
   .art-wahl {
     display: inline-flex;
-    flex-wrap: wrap;
     width: 3.6rem;
     border: 1px solid rgba(0, 32, 73, 0.2);
     border-radius: 0.4rem;
@@ -1569,13 +1466,13 @@
 
   .editor-felder {
     display: grid;
-    /* Gleiche Proportionen wie die Tabellenspalten (9/12/19/17/20/14/9); fr
+    /* Gleiche Proportionen wie die Tabellenspalten (9/12/23/23/24/9); fr
        statt %, damit die Spalten-Abstände mitgerechnet werden und die Zeile
        keinen horizontalen Scrollbalken erzeugt. Die erste Spalte ist der
        Platzhalter für die Art-Zelle. min-width: 0 hält die intrinsische
        Mindestbreite von Formularfeldern im Zaun (WebKit lässt die Felder
        sonst über ihre Spalte hinauslaufen). */
-    grid-template-columns: 0.9fr 1.2fr 1.9fr 1.7fr 2fr 1.4fr 0.9fr;
+    grid-template-columns: 0.9fr 1.2fr 2.3fr 2.3fr 2.4fr 0.9fr;
     gap: 0.35rem 0.6rem;
   }
 
@@ -1711,19 +1608,14 @@
       grid-row: 1;
     }
 
-    .feld-ein {
+    .feld-betrag {
       grid-column: 1 / 3;
       grid-row: 3;
     }
 
-    .feld-aus {
-      grid-column: 1 / 3;
-      grid-row: 4;
-    }
-
     .feld-aktionen {
       grid-column: 1 / 3;
-      grid-row: 5;
+      grid-row: 4;
     }
   }
 
@@ -1750,8 +1642,7 @@
         'gruppe aktionen'
         'datum datum'
         'buchung buchung'
-        'ein ein'
-        'aus aus';
+        'betrag betrag';
       padding: 0.4rem 0;
     }
 
@@ -1766,8 +1657,7 @@
         'art datum'
         'gruppe aktionen'
         'buchung buchung'
-        'ein ein'
-        'aus aus';
+        'betrag betrag';
       padding: 0.4rem 0;
     }
 
@@ -1796,12 +1686,8 @@
       grid-area: gruppe;
     }
 
-    td.zahl.ein {
-      grid-area: ein;
-    }
-
-    td.zahl.aus {
-      grid-area: aus;
+    td.betrag-zelle {
+      grid-area: betrag;
     }
 
     td.leer {
