@@ -49,7 +49,10 @@
   let jahr = $state(new Date().getFullYear());
   let jahre = $state<number[] | null>(null);
   let tab = $state(startTab());
-  let eintraege = $state<AbrechnungEintrag[] | null>(null);
+  let alleEintraege = $state<AbrechnungEintrag[] | null>(null);
+  const eintraege = $derived(
+    alleEintraege?.filter((eintrag) => eintrag.datum.startsWith(`${jahr}-`)) ?? null,
+  );
   let produkte = $state<Produkt[] | null>(null);
   let alpakas = $state<{ id: string; name: string }[] | null>(null);
   let fehler = $state('');
@@ -77,36 +80,39 @@
   };
 
   async function laden() {
-    eintraege = null;
+    alleEintraege = null;
     fehler = '';
     await eintraegeLaden();
   }
 
   /**
-   * Holt die Liste vom Server, der die Gutschein- und Ereignis-Zeilen selbst
-   * ableitet, und ersetzt sie; meldet, ob sie angekommen ist.
+   * Lädt alle Jahre für die Rückzahlungsrechnung; die anderen Ansichten
+   * filtern dieselben Daten auf das gewählte Jahr.
    */
   async function eintraegeLaden(): Promise<boolean> {
     const signal = gate.start();
-    const outcome = await apiRequest<unknown[]>(`/api/abrechnung?jahr=${jahr}`, {
+    const outcome = await apiRequest<unknown[]>('/api/abrechnung?jahr=alle', {
       signal,
       fallback: 'Die Abrechnung konnte nicht geladen werden.',
     });
     if (!gate.isCurrent(signal)) return false;
-    if (outcome.ok) {
-      eintraege = sortieren(normalizeAbrechnungEintraege(outcome.data as AbrechnungEintragRaw[]));
-    } else if (outcome.kind !== 'aborted') {
-      console.error(outcome.message);
+    if (outcome.ok && Array.isArray(outcome.data)) {
+      alleEintraege = sortieren(
+        normalizeAbrechnungEintraege(outcome.data as AbrechnungEintragRaw[]),
+      );
+      return true;
+    } else if (outcome.ok || outcome.kind !== 'aborted') {
+      console.error(outcome.ok ? 'Ungültige Abrechnungsdaten.' : outcome.message);
       if (!import.meta.env.PROD) {
         // Dev ohne API: Beispieldaten, damit die Seite bedienbar bleibt;
         // in Production-Builds bleibt es bei der Fehlermeldung.
-        eintraege = devEintraege(jahr);
+        alleEintraege = devEintraege(jahr);
         statusAnzeigen('Beispieldaten — die API ist im Dev-Server nicht erreichbar.');
         return true;
       }
       fehler = 'Die Abrechnung konnte nicht geladen werden.';
     }
-    return outcome.ok;
+    return false;
   }
 
   /**
@@ -143,10 +149,10 @@
           id: id ?? crypto.randomUUID(),
           ...buchung,
         } as AbrechnungEintragRaw);
-        eintraege = sortieren(
+        alleEintraege = sortieren(
           id
-            ? (eintraege ?? []).map((eintrag) => (eintrag.id === id ? lokal : eintrag))
-            : [...(eintraege ?? []), lokal],
+            ? (alleEintraege ?? []).map((eintrag) => (eintrag.id === id ? lokal : eintrag))
+            : [...(alleEintraege ?? []), lokal],
         );
         statusAnzeigen('Nur lokal (Dev ohne API) gespeichert — die API antwortet nicht.', true);
         return null;
@@ -155,12 +161,12 @@
     }
 
     const gespeichert = normalizeAbrechnungEintrag(outcome.data as AbrechnungEintragRaw);
-    if (id && eintraege) {
-      eintraege = sortieren(
-        eintraege.map((eintrag) => (eintrag.id === id ? gespeichert : eintrag)),
+    if (id && alleEintraege) {
+      alleEintraege = sortieren(
+        alleEintraege.map((eintrag) => (eintrag.id === id ? gespeichert : eintrag)),
       );
     } else {
-      eintraege = sortieren([...(eintraege ?? []), gespeichert]);
+      alleEintraege = sortieren([...(alleEintraege ?? []), gespeichert]);
       jahreLaden();
     }
     statusAnzeigen(
@@ -179,13 +185,13 @@
     if (!outcome.ok) {
       if (!import.meta.env.PROD) {
         // Dev ohne API: lokal löschen, damit der Erfassungsfluss testbar bleibt.
-        eintraege = (eintraege ?? []).filter((eintrag) => eintrag.id !== id);
+        alleEintraege = (alleEintraege ?? []).filter((eintrag) => eintrag.id !== id);
         statusAnzeigen('Nur lokal (Dev ohne API) gelöscht — die API antwortet nicht.', true);
         return null;
       }
       return anfrageFehlgeschlagen(outcome);
     }
-    eintraege = (eintraege ?? []).filter((eintrag) => eintrag.id !== id);
+    alleEintraege = (alleEintraege ?? []).filter((eintrag) => eintrag.id !== id);
     statusAnzeigen('Buchung wurde gelöscht.');
     return null;
   }
@@ -195,6 +201,7 @@
     jahreLaden();
     alpakasLaden();
     produkteLaden();
+    return () => gate.dispose();
   });
 
   /**
@@ -312,7 +319,7 @@
     <header class="kopf">
       <h2>Abrechnung {jahr}</h2>
       <div class="steuerung">
-        <select class="jahr-select" bind:value={jahr} onchange={laden} aria-label="Jahr wählen">
+        <select class="jahr-select" bind:value={jahr} aria-label="Jahr wählen">
           {#each jahre ?? [jahr] as option (option)}
             <option value={option}>{option}</option>
           {/each}
@@ -359,7 +366,7 @@
       {:else if tab === 'produkte'}
         <Produkte {produkte} onSpeichern={produktSpeichern} />
       {:else if tab === 'kassenbewegungen'}
-        <Kassenbewegungen {jahr} {eintraege} />
+        <Kassenbewegungen {jahr} eintraege={alleEintraege ?? []} />
       {:else}
         <Monatsraster {jahr} {eintraege} />
       {/if}

@@ -44,7 +44,7 @@
       <span class="kachel-wert">− {formatCurrency(ausgaben)}</span>
     </div>
     <div class="saldo-kachel saldo-kachel-wert">
-      <span class="kachel-label">Saldo</span>
+      <span class="kachel-label">Jahressaldo ohne Einlagen und Entnahmen</span>
       <span class="kachel-wert">{formatCurrency(saldo)}</span>
     </div>
   </div>
