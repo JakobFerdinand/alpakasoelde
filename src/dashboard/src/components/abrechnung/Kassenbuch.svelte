@@ -36,6 +36,7 @@
   import VorschlagsEingabe from './VorschlagsEingabe.svelte';
   import AlpakaAuswahl from './AlpakaAuswahl.svelte';
   import KassenVerknuepfungAuswahl from './KassenVerknuepfungAuswahl.svelte';
+  import KassenbuchVorschau from './KassenbuchVorschau.svelte';
   import { kassenbuchZeilen } from '../../utils/verknuepfungen';
   import { onEditorRowKeydown } from '../../utils/tableEditor';
   import type { Snippet } from 'svelte';
@@ -150,6 +151,7 @@
   let bearbeiteId = $state<string | null>(null);
   let bearbeitungsEntwurf = $state<Entwurf>(leererEntwurf('einnahme'));
   let loeschBestaetigung = $state<string | null>(null);
+  let detailsId = $state<string | null>(null);
   let formFehler = $state('');
   let senden = $state(false);
 
@@ -1064,11 +1066,27 @@
           {/if}
         {:else}
           <tr
+            class="buchungs-zeile"
+            class:details-offen={detailsId === eintrag.id}
+            class:mit-stueckpreis={eintrag.art === 'einnahme' && eintrag.quelle === 'buchung'}
             class:offen-zeile={eintrag.art === 'einnahme' && !eintrag.bezahlt}
             class:verknuepft={zeile.verbunden}
             class:gegenbuchung={zeile.gegenbuchung}
             class:jahresfremd={zeile.nurKontext}
           >
+            <td class="mobil-uebersicht" colspan="7">
+              <KassenbuchVorschau
+                {eintrag}
+                verbunden={zeile.verbunden}
+                nurKontext={zeile.nurKontext}
+                {jahr}
+                offen={detailsId === eintrag.id}
+                onToggle={() => {
+                  detailsId = detailsId === eintrag.id ? null : eintrag.id;
+                  loeschBestaetigung = null;
+                }}
+              />
+            </td>
             {#if eintrag.quelle === 'gutschein'}
               <td class="art-zelle leer"></td>
               <td class="datum-zelle">
@@ -1083,8 +1101,10 @@
                 {eintrag.person ?? '—'}
                 <span class="badge badge-himmelblau">{quelleLabel(eintrag.quelle)}</span>
               </td>
-              <td class="buchung-zelle">
-                {eintrag.bezeichnung}
+              <td class="buchung-zelle" class:hat-details={!!eintrag.gegenbuchungId}>
+                <span class="gutschein-titel">
+                  {eintrag.bezeichnung}
+                </span>
                 {#if eintrag.gegenbuchungId}
                   <button
                     class="verknuepfungs-link"
@@ -1171,7 +1191,10 @@
                   )}
                 {/if}
               </td>
-              <td class="buchung-zelle">
+              <td
+                class="buchung-zelle"
+                class:hat-details={!!eintrag.notiz || !!eintrag.gegenbuchungId}
+              >
                 {#if zeile.gegenbuchung}<span class="paar-hinweis">
                     Zugehörige Kassenbewegung
                   </span>{/if}
@@ -1480,7 +1503,7 @@
   .buchungen tr.verknuepft {
     background: rgba(141, 165, 211, 0.08);
   }
-  .buchungen tr.verknuepft > td:first-child {
+  .buchungen tr.verknuepft > td.art-zelle {
     border-left: 3px solid var(--taubenblau);
   }
   .buchungen tr.gegenbuchung > td {
@@ -1495,6 +1518,9 @@
   }
   .buchungen tr.jahresfremd {
     background: rgba(0, 32, 73, 0.04);
+  }
+  .mobil-uebersicht {
+    display: none;
   }
   .verknuepfung-details {
     margin: 0.6rem 0;
@@ -1951,12 +1977,12 @@
     }
   }
 
-  /* Mobile: jede Zeile als gestapelte Karte, volle Breite, kein Seitwärtsscroll. */
+  /* Mobile: kompakte Übersicht; zusätzliche Angaben und Aktionen erst beim Aufklappen. */
   @media (max-width: 720px) {
     .buchungen tr.verknuepft {
       border-left: 3px solid var(--taubenblau);
     }
-    .buchungen tr.verknuepft > td:first-child {
+    .buchungen tr.verknuepft > td.art-zelle {
       border-left: 0;
     }
     .editor-felder {
@@ -1973,20 +1999,83 @@
       padding: 0.35rem 0.5rem;
     }
 
-    .buchungen
-      tbody
-      tr:not(.neu-zeile):not(.edit-zeile):not(.fehler-zeile):not(.erfassungs-zeile):not(
-        .verknuepfung-zeile
-      ) {
+    .buchungen tbody tr.buchungs-zeile {
       display: grid;
-      grid-template-columns: 1fr auto;
+      grid-template-columns: minmax(0, 1fr) 7rem;
       grid-template-areas:
-        'gruppe aktionen'
-        'datum datum'
+        'uebersicht uebersicht'
         'buchung buchung'
         'alpakas alpakas'
-        'betrag betrag';
-      padding: 0.4rem 0;
+        'betrag aktionen';
+      padding: 0;
+    }
+
+    .buchungen tr.buchungs-zeile > td {
+      display: none;
+      min-width: 0;
+    }
+
+    .buchungen tr.buchungs-zeile > td.mobil-uebersicht {
+      display: block;
+      grid-area: uebersicht;
+      padding: 0;
+    }
+
+    .buchungen tr.details-offen > td.buchung-zelle.hat-details,
+    .buchungen tr.details-offen > td.alpaka-zelle:not(.leer),
+    .buchungen tr.details-offen.mit-stueckpreis > td.betrag-zelle,
+    .buchungen tr.details-offen > td.aktionen {
+      display: block;
+    }
+
+    .buchungen tr.buchungs-zeile .buchung-zelle > .zellen-knopf,
+    .buchungen tr.buchungs-zeile .gutschein-titel,
+    .buchungen tr.buchungs-zeile .paar-hinweis,
+    .buchungen tr.buchungs-zeile .buchung-zelle > .badge,
+    .buchungen tr.buchungs-zeile .gesamt-betrag {
+      display: none;
+    }
+
+    .buchungen tr.details-offen > td.aktionen {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+      gap: 0.25rem;
+      padding-bottom: 0.4rem;
+    }
+
+    .buchungen tr.details-offen .icon-button {
+      min-width: 2.75rem;
+      min-height: 2.75rem;
+    }
+
+    .buchungen tr.details-offen .loesch-hinweis {
+      flex-basis: 100%;
+      white-space: normal;
+    }
+
+    .buchungen tr.details-offen > td.betrag-zelle {
+      align-self: center;
+      text-align: left;
+    }
+
+    .buchungen tr.details-offen .ein-editor {
+      max-width: 100%;
+      flex-wrap: wrap;
+      justify-content: flex-start;
+    }
+
+    .buchungen tr.buchungs-zeile .buchung-zelle {
+      font-weight: 400;
+    }
+
+    .buchungen tr.buchungs-zeile:hover > td {
+      background: transparent;
+    }
+
+    .buchungen tr.offen-zeile {
+      background: rgba(215, 133, 75, 0.12);
     }
 
     /* Erfassungszeile: eigene Karte, denn der Art-Umschalter steht links
