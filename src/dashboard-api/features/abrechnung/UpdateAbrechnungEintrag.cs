@@ -63,6 +63,8 @@ public sealed class UpdateAbrechnungEintrag
 			{
 				return (null, NichtGefunden);
 			}
+			if (existing.GutscheinNummer is not null)
+				return (null, "Gutscheindaten sind schreibgeschützt. Bitte die Barentnahme über den Gutschein zuordnen.");
 
 			var (entity, fehler) = AbrechnungValidierung.Erstelle(buchung);
 			if (fehler is not null || entity is null)

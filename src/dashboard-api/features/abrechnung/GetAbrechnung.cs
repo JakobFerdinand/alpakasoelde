@@ -84,14 +84,22 @@ public sealed class GetAbrechnung
 		internal async Task<IReadOnlyList<EintragResult>> HandleAlleAsync(CancellationToken cancellationToken)
 		{
 			List<EintragResult> eintraege = [];
+			var buchungen = await _store.GetAllAsync(cancellationToken).ConfigureAwait(false);
+			var anker = buchungen.Where(buchung => buchung.GutscheinNummer is not null)
+				.ToDictionary(buchung => buchung.RowKey, StringComparer.Ordinal);
 
 			eintraege.AddRange(
-				(await _store.GetAllAsync(cancellationToken).ConfigureAwait(false))
+				buchungen.Where(buchung => buchung.GutscheinNummer is null)
 				.Select(AbrechnungProjektion.VonBuchung));
 
 			eintraege.AddRange(
 				(await _gutscheinStore.GetAllAsync(cancellationToken).ConfigureAwait(false))
-				.Select(gutschein => AbrechnungProjektion.VonGutschein(gutschein.Gutscheinnummer, GutscheinDates.ToDay(gutschein.Kaufdatum), gutschein.Betrag, gutschein.VerkauftAn)));
+				.Select(gutschein =>
+				{
+					anker.TryGetValue($"g:{gutschein.Gutscheinnummer}", out var verbindung);
+					return AbrechnungProjektion.VonGutschein(gutschein.Gutscheinnummer, GutscheinDates.ToDay(gutschein.Kaufdatum),
+						gutschein.Betrag, gutschein.VerkauftAn, verbindung?.GegenbuchungId, verbindung?.PrivatPerson);
+				}));
 
 			return [.. eintraege.OrderBy(eintrag => eintrag.Datum).ThenBy(eintrag => eintrag.Art, StringComparer.Ordinal).ThenBy(eintrag => eintrag.Bezeichnung, StringComparer.Ordinal)];
 		}

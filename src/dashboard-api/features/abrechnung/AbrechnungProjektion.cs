@@ -50,7 +50,8 @@ public static class AbrechnungProjektion
 		entity.GegenbuchungId,
 		entity.PrivatPerson);
 
-	internal static EintragResult VonGutschein(string gutscheinnummer, DateTimeOffset kaufdatum, double betrag, string? verkauftAn) => new(
+	internal static EintragResult VonGutschein(string gutscheinnummer, DateTimeOffset kaufdatum, double betrag, string? verkauftAn,
+		string? gegenbuchungId = null, string? privatPerson = null) => new(
 		$"g:{gutscheinnummer}",
 		"gutschein",
 		"einnahme",
@@ -63,5 +64,7 @@ public static class AbrechnungProjektion
 		1,
 		betrag,
 		betrag,
-		true);
+		true,
+		gegenbuchungId,
+		privatPerson);
 }

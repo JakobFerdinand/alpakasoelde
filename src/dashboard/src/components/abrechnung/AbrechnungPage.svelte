@@ -28,6 +28,7 @@
   import Monatsraster from './Monatsraster.svelte';
   import Produkte from './Produkte.svelte';
   import { devAlpakas, devEintraege, devProdukte } from '../../utils/devdaten';
+  import { sortiereBuchungen as sortieren } from '../../utils/verknuepfungen';
 
   const gate = new RequestGate();
 
@@ -58,14 +59,6 @@
   let fehler = $state('');
   let status = $state('');
   let statusIstFehler = $state(false);
-
-  const sortieren = (liste: AbrechnungEintrag[]): AbrechnungEintrag[] =>
-    liste.toSorted(
-      (x, y) =>
-        x.datum.localeCompare(y.datum) ||
-        x.art.localeCompare(y.art) ||
-        x.bezeichnung.localeCompare(y.bezeichnung),
-    );
 
   const statusAnzeigen = (nachricht: string, istFehler = false) => {
     status = nachricht;
@@ -310,7 +303,8 @@
     datum: string;
     betrag: number;
     verkauftAn: string;
-  }): Promise<string | null> {
+    kassenVerknuepfung?: AbrechnungBuchung['kassenVerknuepfung'];
+  }): Promise<{ id?: string; fehler?: string }> {
     const outcome = await apiRequest<unknown>('/api/gutscheine', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -322,12 +316,48 @@
       }),
       fallback: 'Der Gutschein konnte nicht gespeichert werden.',
     });
-    if (!outcome.ok) return anfrageFehlgeschlagen(outcome);
+    if (!outcome.ok) return { fehler: anfrageFehlgeschlagen(outcome) };
 
     const nummer = normalizeGutschein(outcome.data as GutscheinRaw).gutscheinnummer;
+    const id = `g:${nummer}`;
     jahreLaden();
-    if (await eintraegeLaden()) statusAnzeigen(`Gutschein ${nummer} wurde gespeichert.`);
-    else statusAnzeigen('Die Abrechnung konnte nicht geladen werden.', true);
+    if (gutschein.kassenVerknuepfung) {
+      const error = await gutscheinVerknuepfungSpeichern(id, gutschein.kassenVerknuepfung);
+      if (error) {
+        const fehler = `Gutschein ${nummer} wurde gespeichert. Die Barentnahme konnte nicht zugeordnet werden: ${error}`;
+        if (!(await eintraegeLaden())) alleEintraege = null;
+        statusAnzeigen(fehler, true);
+        return { id, fehler };
+      }
+    } else if (!(await eintraegeLaden())) {
+      alleEintraege = null;
+      statusAnzeigen(`Gutschein ${nummer} gespeichert. Bitte die Abrechnung erneut laden.`, true);
+    }
+    if (alleEintraege) statusAnzeigen(`Gutschein ${nummer} wurde gespeichert.`);
+    return { id };
+  }
+
+  async function gutscheinVerknuepfungSpeichern(
+    id: string,
+    verknuepfung: NonNullable<AbrechnungBuchung['kassenVerknuepfung']>,
+  ): Promise<string | null> {
+    const outcome = await apiRequest<unknown>(
+      `/api/gutscheine/${encodeURIComponent(id.slice(2))}/barentnahme`,
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(verknuepfung),
+        fallback: 'Die Barentnahme konnte nicht zugeordnet werden.',
+      },
+    );
+    if (!outcome.ok) return anfrageFehlgeschlagen(outcome);
+    if (!(await eintraegeLaden())) {
+      alleEintraege = null;
+      statusAnzeigen('Verknüpfung gespeichert. Bitte die Abrechnung erneut laden.', true);
+      return null;
+    }
+    jahreLaden();
+    statusAnzeigen('Gutschein-Verknüpfung wurde aktualisiert.');
     return null;
   }
 </script>
@@ -381,6 +411,7 @@
           onSpeichern={buchungSpeichern}
           onLoeschen={buchungLoeschen}
           onGutscheinSpeichern={gutscheinSpeichern}
+          onGutscheinVerknuepfung={gutscheinVerknuepfungSpeichern}
           onProduktAnlegen={produktSpeichern}
         />
       {:else if tab === 'produkte'}

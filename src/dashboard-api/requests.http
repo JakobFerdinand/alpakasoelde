@@ -145,6 +145,30 @@ Content-Type: application/json
 
 @gutscheinnummer=202501
 
+# Neue Barentnahme zu einem bestehenden Gutschein; Person ist verpflichtend.
+PUT {{devbase}}/api/gutscheine/{{gutscheinnummer}}/barentnahme
+Content-Type: application/json
+
+{ "person": "Marlene Diermair" }
+
+###
+
+# Vorhandene freie Barentnahme mit gleichem Betrag und derselben Person zuordnen.
+PUT {{devbase}}/api/gutscheine/{{gutscheinnummer}}/barentnahme
+Content-Type: application/json
+
+{ "person": "Jakob Wegenschimmel", "buchungId": "BESTEHENDE-BARENTNAHME-ID" }
+
+###
+
+# Nur Verbindung lösen: Gutschein und Barentnahme bleiben bestehen.
+PUT {{devbase}}/api/gutscheine/{{gutscheinnummer}}/barentnahme
+Content-Type: application/json
+
+{ "loesen": true }
+
+###
+
 POST {{devbase}}/api/gutscheine/{{gutscheinnummer}}/einloesen
 Content-Type: application/json
 

@@ -16,6 +16,8 @@ public sealed class AbrechnungEntity : ITableEntity
 	public string? GegenbuchungId { get; set; }
 	/// <summary>Privat zahlende/entnehmende Person der Einnahme oder Ausgabe; Käufer bleibt separat.</summary>
 	public string? PrivatPerson { get; set; }
+	/// <summary>Nur Verknüpfungsanker für einen Gutschein; keine zusätzliche Einnahme.</summary>
+	public string? GutscheinNummer { get; set; }
 	public double Anzahl { get; set; } = 1;
 	public double Einzelpreis { get; set; }
 	public double Betrag { get; set; }

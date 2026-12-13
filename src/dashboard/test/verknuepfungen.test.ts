@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import { normalizeAbrechnungEintrag as eintrag } from '../src/utils/abrechnung';
-import { passendeKassenbewegungen } from '../src/utils/verknuepfungen';
+import {
+  kassenbuchZeilen,
+  passendeKassenbewegungen,
+  sortiereBuchungen,
+} from '../src/utils/verknuepfungen';
 
 describe('Bestehende Kassenbewegungen zuordnen', () => {
   test.each([
@@ -48,5 +52,123 @@ describe('Bestehende Kassenbewegungen zuordnen', () => {
       gegenbuchungId: 'einlage',
       privatPerson: 'Marlene Diermair',
     });
+  });
+});
+
+describe('Reihenfolge und zusammenhängende Buchungen', () => {
+  const basis = { art: 'einnahme', datum: '2026-12-12', betrag: 50 };
+  const ids = (daten: ReturnType<typeof eintrag>[]) =>
+    kassenbuchZeilen(daten).map((z) => z.eintrag.id);
+
+  test('Datum kommt vor Käufer, Käufer vor Produkt; leere Käufer zuletzt, Gutscheine eingeschlossen', () => {
+    const daten = [
+      eintrag({ ...basis, id: 'ohne', person: ' ', bezeichnung: 'A' }),
+      eintrag({ ...basis, id: 'z', person: 'Zoe', bezeichnung: 'A' }),
+      eintrag({ ...basis, id: 'g:1', quelle: 'gutschein', person: 'Änne', bezeichnung: 'Z' }),
+      eintrag({ ...basis, id: 'anna', person: 'anna', bezeichnung: 'Z' }),
+      eintrag({ ...basis, id: 'frueher', datum: '2026-12-11', person: 'Zoe' }),
+      eintrag({ ...basis, id: 'spaeter', datum: '2026-12-13', person: 'Anna' }),
+    ];
+    const vorher = structuredClone(daten);
+    expect(sortiereBuchungen(daten).map((b) => b.id)).toEqual([
+      'frueher',
+      'anna',
+      'g:1',
+      'z',
+      'ohne',
+      'spaeter',
+    ]);
+    expect(daten).toEqual(vorher);
+  });
+
+  test.each(['buchung', 'gutschein'] as const)(
+    'Einnahme aus %s bestimmt Datum/Käufer, Entnahme folgt direkt',
+    (quelle) => {
+      const daten = [
+        eintrag({
+          ...basis,
+          id: 'kasse-b',
+          art: 'barentnahme',
+          person: 'Marlene Diermair',
+          datum: '2026-01-01',
+          gegenbuchungId: 'b',
+        }),
+        eintrag({ ...basis, id: 'b', quelle, person: 'Berta', gegenbuchungId: 'kasse-b' }),
+        eintrag({ ...basis, id: 'c', person: 'Clara' }),
+        eintrag({
+          ...basis,
+          id: 'kasse-a',
+          art: 'barentnahme',
+          person: 'Jakob Wegenschimmel',
+          gegenbuchungId: 'a',
+        }),
+        eintrag({ ...basis, id: 'a', person: 'Anna', gegenbuchungId: 'kasse-a' }),
+      ];
+      expect(ids(daten)).toEqual(['a', 'kasse-a', 'b', 'kasse-b', 'c']);
+      expect(ids([...daten].reverse())).toEqual(ids(daten));
+      expect(
+        kassenbuchZeilen(daten)
+          .filter((z) => z.gegenbuchung)
+          .map((z) => z.eintrag.id),
+      ).toEqual(['kasse-a', 'kasse-b']);
+    },
+  );
+
+  test('Ausgabe steht vor ihrer Bareinlage, auch bei unterschiedlichem Datum', () => {
+    const einlage = eintrag({
+      ...basis,
+      id: 'einlage',
+      art: 'bareinlage',
+      gegenbuchungId: 'decken',
+    });
+    const decken = eintrag({
+      ...basis,
+      id: 'decken',
+      art: 'ausgabe',
+      datum: '2026-12-13',
+      gegenbuchungId: 'einlage',
+    });
+    const vorher = eintrag({ ...basis, id: 'vorher', art: 'ausgabe' });
+    expect(ids([einlage, decken, vorher])).toEqual(['vorher', 'decken', 'einlage']);
+  });
+
+  test.each(['basis', 'kasse'])(
+    'Jahresauswahl nur %s ergänzt den Partner einmalig als Kontext',
+    (auswahlId) => {
+      const daten = [
+        eintrag({ ...basis, id: 'basis', quelle: 'gutschein', gegenbuchungId: 'kasse' }),
+        eintrag({
+          ...basis,
+          id: 'kasse',
+          art: 'barentnahme',
+          datum: '2025-12-31',
+          gegenbuchungId: 'basis',
+        }),
+        eintrag({ ...basis, id: 'fremd', datum: '2024-01-01' }),
+      ];
+      const auswahl = daten.filter((b) => b.id === auswahlId);
+      const zeilen = kassenbuchZeilen(auswahl, daten);
+      expect(zeilen.map((z) => z.eintrag.id)).toEqual(['basis', 'kasse']);
+      expect(zeilen.filter((z) => !z.nurKontext).map((z) => z.eintrag.id)).toEqual([auswahlId]);
+      expect(kassenbuchZeilen(daten.slice(0, 2), daten)).toHaveLength(2);
+      expect(kassenbuchZeilen([], daten)).toEqual([]);
+      // Monatsdetails holen keinen Partner außerhalb ihres Zeitraums hinzu.
+      expect(kassenbuchZeilen(auswahl).map((z) => z.eintrag.id)).toEqual([auswahlId]);
+    },
+  );
+
+  test('Nur gegenseitige passende Verknüpfungen gruppieren, gleiche Beträge allein nicht', () => {
+    const daten = [
+      eintrag({ ...basis, id: 'a', gegenbuchungId: 'b' }),
+      eintrag({ ...basis, id: 'b', art: 'barentnahme' }),
+      eintrag({ ...basis, id: 'c', gegenbuchungId: 'd' }),
+      eintrag({ ...basis, id: 'd', art: 'bareinlage', gegenbuchungId: 'c' }),
+      eintrag({ ...basis, id: 'e', gegenbuchungId: 'fehlt' }),
+      eintrag({ ...basis, id: 'f', gegenbuchungId: 'f' }),
+    ];
+    const zeilen = kassenbuchZeilen(daten);
+    expect(zeilen).toHaveLength(daten.length);
+    expect(new Set(zeilen.map((z) => z.eintrag.id)).size).toBe(daten.length);
+    expect(zeilen.every((z) => !z.verbunden && !z.gegenbuchung)).toBe(true);
   });
 });

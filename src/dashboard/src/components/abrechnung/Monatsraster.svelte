@@ -3,6 +3,7 @@
   // Saldo und separat ausgewiesenen Kassenbewegungen; ein Klick öffnet die Buchungen.
   import { formatCurrency } from '../../utils/formatters';
   import { monatsSummen, type AbrechnungEintrag } from '../../utils/abrechnung';
+  import { kassenbuchZeilen } from '../../utils/verknuepfungen';
 
   let {
     jahr,
@@ -50,7 +51,7 @@
       const monat = Number(eintrag.datum.slice(5, 7)) - 1;
       if (Number.isInteger(monat) && monat >= 0 && monat <= 11) proMonat[monat].push(eintrag);
     }
-    return proMonat;
+    return proMonat.map((buchungen) => kassenbuchZeilen(buchungen).map((zeile) => zeile.eintrag));
   });
 
   const hoehe = (wert: number): string => `${Math.max((wert / maximum) * 100, wert > 0 ? 6 : 0)}%`;

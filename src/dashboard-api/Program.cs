@@ -100,6 +100,7 @@ var host = new HostBuilder()
         services.AddScoped<AddAbrechnungEintrag.Handler>();
         services.AddScoped<UpdateAbrechnungEintrag.Handler>();
         services.AddScoped<DeleteAbrechnungEintrag.Handler>();
+        services.AddScoped<SetGutscheinBarentnahme.Handler>();
         services.AddScoped<IAbrechnungStore, TableAbrechnungStore>();
         services.AddScoped<GetProdukte.Handler>();
         services.AddScoped<AddProdukt.Handler>();

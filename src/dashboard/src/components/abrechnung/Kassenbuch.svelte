@@ -6,7 +6,7 @@
   // Zellen geändert oder über den Stift komplett bearbeitet (Notiz, Alpakas,
   // bezahlt). Eine Ausgabe mit Alpaka-Auswahl ist ein Ereignis, mit Betrag 0
   // ein reines Ereignis ohne Kosten. Verkaufte Gutscheine erscheinen
-  // schreibgeschützt mit Herkunfts-Badge.
+  // mit Herkunfts-Badge; nur ihre Barentnahme-Zuordnung ist editierbar.
   import {
     formatCurrency,
     formatDate,
@@ -36,6 +36,7 @@
   import VorschlagsEingabe from './VorschlagsEingabe.svelte';
   import AlpakaAuswahl from './AlpakaAuswahl.svelte';
   import KassenVerknuepfungAuswahl from './KassenVerknuepfungAuswahl.svelte';
+  import { kassenbuchZeilen } from '../../utils/verknuepfungen';
   import { onEditorRowKeydown } from '../../utils/tableEditor';
   import type { Snippet } from 'svelte';
   import { Check, Pencil, Plus, Trash2, X } from '@lucide/svelte';
@@ -50,6 +51,7 @@
     onSpeichern,
     onLoeschen,
     onGutscheinSpeichern,
+    onGutscheinVerknuepfung,
     onProduktAnlegen,
   }: {
     jahr: number;
@@ -64,7 +66,12 @@
       datum: string;
       betrag: number;
       verkauftAn: string;
-    }) => Promise<string | null>;
+      kassenVerknuepfung?: AbrechnungBuchung['kassenVerknuepfung'];
+    }) => Promise<{ id?: string; fehler?: string }>;
+    onGutscheinVerknuepfung: (
+      id: string,
+      wunsch: NonNullable<AbrechnungBuchung['kassenVerknuepfung']>,
+    ) => Promise<string | null>;
     onProduktAnlegen: (produkt: { name: string; preis: number }) => Promise<string | null>;
   } = $props();
 
@@ -156,6 +163,8 @@
   const einnahmen = $derived(einnahmenSumme(eintraege));
   const ausgaben = $derived(ausgabenSumme(eintraege));
   const saldo = $derived(einnahmen - ausgaben);
+  const zeilen = $derived(kassenbuchZeilen(eintraege, alleEintraege));
+  const hatKontext = $derived(zeilen.some((zeile) => zeile.nurKontext));
 
   /** Neue Gutschein-Zeile: fixe Bezeichnung, speichert in die Gutscheine-Tabelle. */
   const startNeuGutschein = () => {
@@ -394,7 +403,7 @@
   async function zelleSpeichern() {
     if (!zelle || zelleSenden) return;
     const edit = zelle;
-    const eintrag = eintraege.find((e) => e.id === edit.id && e.quelle === 'buchung');
+    const eintrag = alleEintraege.find((e) => e.id === edit.id && e.quelle === 'buchung');
     if (!eintrag) {
       zelle = null;
       return;
@@ -511,11 +520,6 @@
 
   const validiere = (entwurf: Entwurf, modus: Modus): string | null => {
     if (!entwurf.datum) return 'Bitte ein Datum angeben.';
-    if (modus === 'gutschein') {
-      if (!entwurf.person.trim()) return 'Bitte den Käufer angeben.';
-      if (toZahl(entwurf.betrag) <= 0) return 'Der Betrag muss größer als 0 sein.';
-      return null;
-    }
     if (!entwurf.bezeichnung.trim()) return 'Bitte eine Bezeichnung angeben.';
     if (
       !istKassenBuchung(entwurf.art) &&
@@ -530,6 +534,10 @@
         return 'Eine offene Einnahme kann noch nicht mit einer Barentnahme verknüpft werden.';
       if (entwurf.art === 'ausgabe' && toZahl(entwurf.betrag) <= 0)
         return 'Für eine Verknüpfung muss der Betrag größer als 0 sein.';
+    }
+    if (modus === 'gutschein') {
+      if (toZahl(entwurf.betrag) <= 0) return 'Der Betrag muss größer als 0 sein.';
+      return null;
     }
     if (entwurf.art === 'einnahme') {
       if (toZahl(entwurf.anzahl) <= 0) return 'Die Anzahl muss größer als 0 sein.';
@@ -551,7 +559,11 @@
   };
 
   async function entwurfSpeichern(entwurf: Entwurf, id?: string) {
-    const modus: Modus = id ? 'buchung' : neuerModus;
+    const modus: Modus = id ? (id.startsWith('g:') ? 'gutschein' : 'buchung') : neuerModus;
+    if (modus === 'gutschein' && !id && !entwurf.person.trim()) {
+      formFehler = 'Bitte den Käufer angeben.';
+      return;
+    }
     const fehler = validiere(entwurf, modus);
     if (fehler) {
       formFehler = fehler;
@@ -561,11 +573,25 @@
     senden = true;
     let error: string | null;
     if (modus === 'gutschein') {
-      error = await onGutscheinSpeichern({
-        datum: entwurf.datum,
-        betrag: toZahl(entwurf.betrag),
-        verkauftAn: entwurf.person.trim(),
-      });
+      const wunsch = verknuepfungVonEntwurf(entwurf);
+      if (id) {
+        error = wunsch ? await onGutscheinVerknuepfung(id, wunsch) : null;
+      } else {
+        const result = await onGutscheinSpeichern({
+          datum: entwurf.datum,
+          betrag: toZahl(entwurf.betrag),
+          verkauftAn: entwurf.person.trim(),
+          kassenVerknuepfung: wunsch,
+        });
+        error = result.fehler ?? null;
+        if (error && result.id) {
+          // Gutschein bereits gespeichert: beim Wiederholen nur die Zuordnung versuchen.
+          neuOffen = false;
+          bearbeiteId = result.id;
+          bearbeitungsEntwurf = { ...entwurf };
+          onJahrWechsel(Number(entwurf.datum.slice(0, 4)));
+        }
+      }
     } else {
       error = await onSpeichern(buchungVonEntwurf(entwurf), id);
 
@@ -606,7 +632,7 @@
     loeschBestaetigung = null;
     const error = await onLoeschen(
       id,
-      !!eintraege.find((eintrag) => eintrag.id === id)?.gegenbuchungId,
+      !!alleEintraege.find((eintrag) => eintrag.id === id)?.gegenbuchungId,
     );
     if (error) formFehler = error;
   }
@@ -758,14 +784,18 @@
   <div class="feld feld-buchung">
     {#if modus === 'gutschein'}
       <span class="fix-bezeichnung">Gutschein</span>
-      <VorschlagsEingabe
-        klein
-        bind:wert={entwurf.person}
-        vorschlaege={kundenVorschlaege}
-        placeholder="Verkauft an"
-        ariaLabel="Verkauft an"
-        onKeydown={(event) => onZeileKeydown(event, entwurf, id)}
-      />
+      {#if id}
+        <span>{entwurf.person || 'Ohne Käufer'}</span>
+      {:else}
+        <VorschlagsEingabe
+          klein
+          bind:wert={entwurf.person}
+          vorschlaege={kundenVorschlaege}
+          placeholder="Verkauft an"
+          ariaLabel="Verkauft an"
+          onKeydown={(event) => onZeileKeydown(event, entwurf, id)}
+        />
+      {/if}
     {:else}
       <VorschlagsEingabe
         bind:wert={() => entwurf.bezeichnung, (wert) => bezeichnungWaehlen(entwurf, wert)}
@@ -812,7 +842,7 @@
   </select>
 {/snippet}
 
-{#snippet verknuepfungAuswahl(entwurf: Entwurf)}
+{#snippet verknuepfungAuswahl(entwurf: Entwurf, modus: Modus = 'buchung')}
   {#if !istKassenBuchung(entwurf.art) || entwurf.gegenbuchungId}
     <details class="verknuepfung-details" open={!!entwurf.gegenbuchungId || !!entwurf.privatPerson}>
       <summary>
@@ -824,11 +854,12 @@
       </summary>
       <KassenVerknuepfungAuswahl
         art={entwurf.art}
-        betrag={entwurf.art === 'einnahme'
+        betrag={entwurf.art === 'einnahme' && modus !== 'gutschein'
           ? Math.round(toZahl(entwurf.anzahl) * toZahl(entwurf.einzelpreis) * 100) / 100
           : toZahl(entwurf.betrag)}
         eintraege={alleEintraege}
         gegenbuchungId={entwurf.gegenbuchungId}
+        festerBetrag={modus === 'gutschein'}
         bind:person={entwurf.privatPerson}
         bind:auswahl={entwurf.gegenbuchungAuswahl}
         bind:loesen={entwurf.verknuepfungLoesen}
@@ -867,6 +898,7 @@
       type="date"
       bind:value={entwurf.datum}
       aria-label="Datum"
+      disabled={modus === 'gutschein' && !!id}
       onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
     />
   </div>
@@ -930,9 +962,10 @@
         bind:value={entwurf.betrag}
         placeholder="0,00"
         aria-label="Betrag in Euro"
-        disabled={istKassenBuchung(entwurf.art) &&
-          !!entwurf.gegenbuchungId &&
-          !entwurf.verknuepfungLoesen}
+        disabled={(modus === 'gutschein' && !!id) ||
+          (istKassenBuchung(entwurf.art) &&
+            !!entwurf.gegenbuchungId &&
+            !entwurf.verknuepfungLoesen)}
         onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
       />
     {/if}
@@ -959,11 +992,16 @@
       <div class="editor-felder">
         {@render editorZellen(entwurf, modus, id)}
       </div>
-      {#if modus === 'buchung'}{@render verknuepfungAuswahl(entwurf)}{/if}
+      {@render verknuepfungAuswahl(entwurf, modus)}
     </td>
   </tr>
 {/snippet}
 
+<p class="sortier-hinweis">
+  Nach Datum und Käufer sortiert. Verknüpfte Buchungen stehen zusammen; maßgeblich ist die Einnahme
+  oder Ausgabe.
+  {#if hatKontext}Buchungen aus anderen Jahren sind markiert und zählen nicht zur Jahressumme.{/if}
+</p>
 <div class="table-wrapper">
   <table class="data-table karten-tabelle buchungen">
     <thead>
@@ -1015,39 +1053,72 @@
         </tr>
       {/if}
 
-      {#each eintraege as eintrag (eintrag.id)}
+      {#each zeilen as zeile (zeile.eintrag.id)}
+        {@const eintrag = zeile.eintrag}
         {#if bearbeiteId === eintrag.id}
-          {@render editorZeile(bearbeitungsEntwurf, 'buchung', eintrag.id)}
+          {@render editorZeile(bearbeitungsEntwurf, eintrag.quelle, eintrag.id)}
           {#if formFehler}
             <tr class="fehler-zeile">
               <td colspan="7">{formFehler}</td>
             </tr>
           {/if}
         {:else}
-          <tr class:offen-zeile={eintrag.art === 'einnahme' && !eintrag.bezahlt}>
+          <tr
+            class:offen-zeile={eintrag.art === 'einnahme' && !eintrag.bezahlt}
+            class:verknuepft={zeile.verbunden}
+            class:gegenbuchung={zeile.gegenbuchung}
+            class:jahresfremd={zeile.nurKontext}
+          >
             {#if eintrag.quelle === 'gutschein'}
               <td class="art-zelle leer"></td>
-              <td class="datum-zelle">{formatDate(eintrag.datum)}</td>
+              <td class="datum-zelle">
+                {formatDate(eintrag.datum)}
+                {#if zeile.nurKontext}
+                  <span class="kontext-hinweis">
+                    Aus {eintrag.datum.slice(0, 4)} · nicht in Jahressumme {jahr}
+                  </span>
+                {/if}
+              </td>
               <td class="gruppe-zelle">
-                —
+                {eintrag.person ?? '—'}
                 <span class="badge badge-himmelblau">{quelleLabel(eintrag.quelle)}</span>
               </td>
               <td class="buchung-zelle">
                 {eintrag.bezeichnung}
-                {#if eintrag.person}
-                  · {eintrag.person}
+                {#if eintrag.gegenbuchungId}
+                  <button
+                    class="verknuepfungs-link"
+                    type="button"
+                    onclick={() => startBearbeiten(eintrag)}
+                  >
+                    Barentnahme durch {eintrag.privatPerson}
+                  </button>
                 {/if}
               </td>
               <td class="alpaka-zelle leer"></td>
               <td class="zahl betrag-zelle ein">
                 <span class="gesamt-betrag">+{formatCurrency(eintrag.betrag)}</span>
               </td>
-              <td class="aktionen leer"></td>
+              <td class="aktionen">
+                <button
+                  type="button"
+                  class="icon-button"
+                  aria-label="Barentnahme zum Gutschein zuordnen"
+                  onclick={() => startBearbeiten(eintrag)}
+                >
+                  <Pencil />
+                </button>
+              </td>
             {:else}
               <td class="art-zelle leer"></td>
               <td class="datum-zelle">
                 {#snippet datumLesbar()}{formatDate(eintrag.datum)}{/snippet}
                 {@render zellenZelle(eintrag, 'datum', 'Datum (z. B. 412 für 4.12.)', datumLesbar)}
+                {#if zeile.nurKontext}
+                  <span class="kontext-hinweis">
+                    Aus {eintrag.datum.slice(0, 4)} · nicht in Jahressumme {jahr}
+                  </span>
+                {/if}
               </td>
               <td class="gruppe-zelle">
                 {#if istKassenBuchung(eintrag.art)}
@@ -1101,6 +1172,9 @@
                 {/if}
               </td>
               <td class="buchung-zelle">
+                {#if zeile.gegenbuchung}<span class="paar-hinweis">
+                    Zugehörige Kassenbewegung
+                  </span>{/if}
                 {#snippet bezeichnungLesbar()}{eintrag.bezeichnung}{/snippet}
                 {@render zellenVorschlag(
                   eintrag,
@@ -1179,6 +1253,10 @@
                   type="button"
                   class="icon-button"
                   class:loesch-bestaetigen={loeschBestaetigung === eintrag.id}
+                  disabled={eintrag.gegenbuchungId?.startsWith('g:')}
+                  title={eintrag.gegenbuchungId?.startsWith('g:')
+                    ? 'Zum Löschen zuerst die Gutschein-Verknüpfung lösen'
+                    : undefined}
                   aria-label={loeschBestaetigung === eintrag.id
                     ? eintrag.gegenbuchungId
                       ? 'Beide Buchungen löschen bestätigen'
@@ -1394,6 +1472,30 @@
 </div>
 
 <style>
+  .sortier-hinweis {
+    margin: 0 0 0.75rem;
+    font-size: 0.85rem;
+    color: rgba(0, 32, 73, 0.7);
+  }
+  .buchungen tr.verknuepft {
+    background: rgba(141, 165, 211, 0.08);
+  }
+  .buchungen tr.verknuepft > td:first-child {
+    border-left: 3px solid var(--taubenblau);
+  }
+  .buchungen tr.gegenbuchung > td {
+    border-top: 0;
+  }
+  .kontext-hinweis,
+  .paar-hinweis {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 400;
+    color: rgba(0, 32, 73, 0.7);
+  }
+  .buchungen tr.jahresfremd {
+    background: rgba(0, 32, 73, 0.04);
+  }
   .verknuepfung-details {
     margin: 0.6rem 0;
     font-size: 0.9rem;
@@ -1851,6 +1953,12 @@
 
   /* Mobile: jede Zeile als gestapelte Karte, volle Breite, kein Seitwärtsscroll. */
   @media (max-width: 720px) {
+    .buchungen tr.verknuepft {
+      border-left: 3px solid var(--taubenblau);
+    }
+    .buchungen tr.verknuepft > td:first-child {
+      border-left: 0;
+    }
     .editor-felder {
       grid-template-columns: 1fr;
     }

@@ -9,6 +9,7 @@
     betrag,
     eintraege,
     gegenbuchungId = null,
+    festerBetrag = false,
     person = $bindable(''),
     auswahl = $bindable(''),
     loesen = $bindable(false),
@@ -17,6 +18,7 @@
     betrag: number;
     eintraege: AbrechnungEintrag[];
     gegenbuchungId?: string | null;
+    festerBetrag?: boolean;
     person?: string;
     auswahl?: string;
     loesen?: boolean;
@@ -74,7 +76,12 @@
     {#if person}
       <p class="hinweis">
         {#if gegenbuchungId}
-          Betrag und zugeordnete Person werden bei beiden Buchungen gemeinsam geändert.
+          {#if festerBetrag}
+            Die Person der Barentnahme kann geändert werden. Der Betrag entspricht dem
+            Gutscheinwert.
+          {:else}
+            Betrag und zugeordnete Person werden bei beiden Buchungen gemeinsam geändert.
+          {/if}
         {:else if auswahl === 'neu'}
           Beim Speichern wird eine {label} über {formatCurrency(betrag)} mit derselben Person angelegt.
           {#if passend.length > 0}Es gibt bereits passende Buchungen. Wähle eine davon, wenn sie zu
