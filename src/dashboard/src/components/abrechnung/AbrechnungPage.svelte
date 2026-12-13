@@ -133,6 +133,7 @@
    * null und aktualisiert die Liste lokal, sonst die Fehlermeldung der API.
    */
   async function buchungSpeichern(buchung: AbrechnungBuchung, id?: string): Promise<string | null> {
+    const vorher = alleEintraege?.find((eintrag) => eintrag.id === id);
     const outcome = await apiRequest<unknown>(
       id ? `/api/abrechnung/${encodeURIComponent(id)}` : '/api/abrechnung',
       {
@@ -143,7 +144,7 @@
       },
     );
     if (!outcome.ok) {
-      if (!import.meta.env.PROD) {
+      if (!import.meta.env.PROD && !buchung.kassenVerknuepfung && !vorher?.gegenbuchungId) {
         // Dev ohne API: lokal behalten, damit der Erfassungsfluss testbar bleibt.
         const lokal = normalizeAbrechnungEintrag({
           id: id ?? crypto.randomUUID(),
@@ -161,7 +162,14 @@
     }
 
     const gespeichert = normalizeAbrechnungEintrag(outcome.data as AbrechnungEintragRaw);
-    if (id && alleEintraege) {
+    if (gespeichert.gegenbuchungId || vorher?.gegenbuchungId) {
+      if (!(await eintraegeLaden())) {
+        alleEintraege = null;
+        statusAnzeigen('Buchungen gespeichert. Bitte die Abrechnung erneut laden.', true);
+        return null;
+      }
+      jahreLaden();
+    } else if (id && alleEintraege) {
       alleEintraege = sortieren(
         alleEintraege.map((eintrag) => (eintrag.id === id ? gespeichert : eintrag)),
       );
@@ -177,13 +185,17 @@
     return null;
   }
 
-  async function buchungLoeschen(id: string): Promise<string | null> {
-    const outcome = await apiRequest(`/api/abrechnung/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-      fallback: 'Die Buchung konnte nicht gelöscht werden.',
-    });
+  async function buchungLoeschen(id: string, mitGegenbuchung = false): Promise<string | null> {
+    const vorher = alleEintraege?.find((eintrag) => eintrag.id === id);
+    const outcome = await apiRequest(
+      `/api/abrechnung/${encodeURIComponent(id)}${mitGegenbuchung ? '?mitGegenbuchung=true' : ''}`,
+      {
+        method: 'DELETE',
+        fallback: 'Die Buchung konnte nicht gelöscht werden.',
+      },
+    );
     if (!outcome.ok) {
-      if (!import.meta.env.PROD) {
+      if (!import.meta.env.PROD && !vorher?.gegenbuchungId) {
         // Dev ohne API: lokal löschen, damit der Erfassungsfluss testbar bleibt.
         alleEintraege = (alleEintraege ?? []).filter((eintrag) => eintrag.id !== id);
         statusAnzeigen('Nur lokal (Dev ohne API) gelöscht — die API antwortet nicht.', true);
@@ -191,7 +203,13 @@
       }
       return anfrageFehlgeschlagen(outcome);
     }
-    alleEintraege = (alleEintraege ?? []).filter((eintrag) => eintrag.id !== id);
+    if (vorher?.gegenbuchungId) {
+      if (!(await eintraegeLaden())) {
+        alleEintraege = null;
+        statusAnzeigen('Buchungen gelöscht. Bitte die Abrechnung erneut laden.', true);
+        return null;
+      }
+    } else alleEintraege = (alleEintraege ?? []).filter((eintrag) => eintrag.id !== id);
     statusAnzeigen('Buchung wurde gelöscht.');
     return null;
   }
@@ -356,6 +374,8 @@
         <Kassenbuch
           {jahr}
           {eintraege}
+          alleEintraege={alleEintraege ?? []}
+          onJahrWechsel={(auswahl) => (jahr = auswahl)}
           {alpakas}
           {produkte}
           onSpeichern={buchungSpeichern}

@@ -240,8 +240,35 @@ Content-Type: application/json
 
 ###
 
-# Produkte: Stammdaten für Kassenbuch-Vorschläge und Sortiment-Übersicht
+# Privat bezahlte Ausgabe: legt die Bareinlage atomisch mit an.
+POST {{devbase}}/api/abrechnung
+Content-Type: application/json
 
+{
+  "art": "ausgabe", "datum": "2026-12-13", "bezeichnung": "Decken", "kategorie": "Produkte", "betrag": 2000,
+  "kassenVerknuepfung": { "person": "Marlene Diermair" }
+}
+
+###
+
+# Bestehende Einnahme mit bestehender Barentnahme verknüpfen; gleiche Person und gleicher Betrag.
+PUT {{devbase}}/api/abrechnung/{{buchungsId}}
+Content-Type: application/json
+
+{
+  "art": "einnahme", "datum": "2026-12-13", "bezeichnung": "Decken", "person": "Kundin", "anzahl": 2, "einzelpreis": 100, "bezahlt": true,
+  "kassenVerknuepfung": { "person": "Jakob Wegenschimmel", "buchungId": "BESTEHENDE-BARENTNAHME-ID" }
+}
+
+###
+
+# Zum Lösen im vollständigen PUT-Datensatz: "kassenVerknuepfung": { "loesen": true }.
+# Beide verknüpften Buchungen gemeinsam löschen (erst nach ausdrücklicher Auswahl in der Oberfläche).
+DELETE {{devbase}}/api/abrechnung/{{buchungsId}}?mitGegenbuchung=true
+
+###
+
+# Produkte: Stammdaten für Kassenbuch-Vorschläge und Sortiment-Übersicht
 GET {{devbase}}/api/produkte
 
 ###

@@ -75,7 +75,8 @@ public sealed class UpdateAbrechnungEintrag
 			entity.Timestamp = existing.Timestamp;
 			entity.ETag = existing.ETag;
 
-			await _store.UpdateAsync(entity, cancellationToken).ConfigureAwait(false);
+			fehler = await KassenVerknuepfungen.SpeichernAsync(_store, entity, existing, buchung.KassenVerknuepfung, cancellationToken).ConfigureAwait(false);
+			if (fehler is not null) return (null, fehler);
 			_logger.LogInformation("Abrechnungsbuchung {Id} aktualisiert", command.Id);
 			return (AbrechnungProjektion.VonBuchung(entity), null);
 		}

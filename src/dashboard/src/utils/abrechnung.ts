@@ -22,6 +22,8 @@ export interface AbrechnungEintrag {
   einzelpreis: number;
   betrag: number;
   bezahlt: boolean;
+  gegenbuchungId?: string | null;
+  privatPerson?: string | null;
 }
 
 export interface AbrechnungEintragRaw {
@@ -51,6 +53,10 @@ export interface AbrechnungEintragRaw {
   Betrag?: number;
   bezahlt?: boolean;
   Bezahlt?: boolean;
+  gegenbuchungId?: string | null;
+  GegenbuchungId?: string | null;
+  privatPerson?: string | null;
+  PrivatPerson?: string | null;
 }
 
 /**
@@ -79,6 +85,8 @@ export const normalizeAbrechnungEintrag = (
   einzelpreis: eintrag?.einzelpreis ?? eintrag?.Einzelpreis ?? 0,
   betrag: eintrag?.betrag ?? eintrag?.Betrag ?? 0,
   bezahlt: eintrag?.bezahlt ?? eintrag?.Bezahlt ?? true,
+  gegenbuchungId: eintrag?.gegenbuchungId ?? eintrag?.GegenbuchungId ?? null,
+  privatPerson: eintrag?.privatPerson ?? eintrag?.PrivatPerson ?? null,
 });
 
 /**
@@ -103,6 +111,7 @@ export interface AbrechnungBuchung {
   einzelpreis?: number | null;
   betrag?: number | null;
   bezahlt?: boolean | null;
+  kassenVerknuepfung?: { person?: string; buchungId?: string | null; loesen?: boolean };
 }
 
 /** Eine vorhandene Zeile als Buchung, für Änderungen an einzelnen Feldern (PUT). */

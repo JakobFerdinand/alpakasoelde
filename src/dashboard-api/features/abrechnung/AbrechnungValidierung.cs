@@ -22,7 +22,11 @@ public sealed record BuchungsCommand(
 	double? Betrag,
 	bool? Bezahlt,
 	List<string>? AlpakaIds,
-	string? Notiz);
+	string? Notiz,
+	KassenVerknuepfungCommand? KassenVerknuepfung = null);
+
+/// <summary>Null erhält eine bestehende Verbindung. Loesen trennt sie, ohne Geldbuchungen zu löschen.</summary>
+public sealed record KassenVerknuepfungCommand(string? Person = null, string? BuchungId = null, bool Loesen = false);
 
 /// <summary>Eine Buchung, wie sie das Dashboard im Anfrageinhalt von Add und Update schickt.</summary>
 public sealed record BuchungsRequest
@@ -38,6 +42,7 @@ public sealed record BuchungsRequest
 	public bool? Bezahlt { get; init; }
 	public List<string>? AlpakaIds { get; init; }
 	public string? Notiz { get; init; }
+	public KassenVerknuepfungCommand? KassenVerknuepfung { get; init; }
 
 	public BuchungsCommand ToCommand() => new(
 		Art ?? string.Empty,
@@ -50,7 +55,8 @@ public sealed record BuchungsRequest
 		Betrag,
 		Bezahlt,
 		AlpakaIds,
-		Notiz);
+		Notiz,
+		KassenVerknuepfung);
 }
 
 /// <summary>Geteilte Validierung von Add und Update.</summary>

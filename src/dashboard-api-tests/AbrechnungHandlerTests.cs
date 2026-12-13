@@ -336,9 +336,10 @@ public sealed class AbrechnungHandlerTests
 		InMemoryAbrechnungStore store = new();
 		DeleteAbrechnungEintrag.Handler handler = DeleteHandler(store);
 
-		bool deleted = await handler.HandleAsync(new DeleteAbrechnungEintrag.Command("fehlt"), TestContext.Current.CancellationToken);
+		var (deleted, error) = await handler.HandleAsync(new DeleteAbrechnungEintrag.Command("fehlt"), TestContext.Current.CancellationToken);
 
 		Assert.False(deleted);
+		Assert.Null(error);
 	}
 
 	[Fact]

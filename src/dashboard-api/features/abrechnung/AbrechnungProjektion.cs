@@ -23,7 +23,9 @@ public sealed record EintragResult(
 	double Anzahl,
 	double Einzelpreis,
 	double Betrag,
-	bool Bezahlt);
+	bool Bezahlt,
+	string? GegenbuchungId = null,
+	string? PrivatPerson = null);
 
 public static class AbrechnungProjektion
 {
@@ -44,7 +46,9 @@ public static class AbrechnungProjektion
 		entity.Anzahl,
 		entity.Einzelpreis,
 		entity.Betrag,
-		entity.Bezahlt);
+		entity.Bezahlt,
+		entity.GegenbuchungId,
+		entity.PrivatPerson);
 
 	internal static EintragResult VonGutschein(string gutscheinnummer, DateTimeOffset kaufdatum, double betrag, string? verkauftAn) => new(
 		$"g:{gutscheinnummer}",

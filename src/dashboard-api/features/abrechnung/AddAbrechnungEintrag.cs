@@ -58,7 +58,8 @@ public sealed class AddAbrechnungEintrag
 				return (null, fehler);
 			}
 
-			await _store.AddAsync(entity, cancellationToken).ConfigureAwait(false);
+			fehler = await KassenVerknuepfungen.SpeichernAsync(_store, entity, null, command.KassenVerknuepfung, cancellationToken).ConfigureAwait(false);
+			if (fehler is not null) return (null, fehler);
 			_logger.LogInformation("Abrechnungsbuchung {Bezeichnung} gespeichert", entity.Bezeichnung);
 			return (AbrechnungProjektion.VonBuchung(entity), null);
 		}

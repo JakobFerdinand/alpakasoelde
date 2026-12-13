@@ -11,7 +11,11 @@ public interface IAbrechnungStore
 	Task AddAsync(AbrechnungEntity entity, CancellationToken cancellationToken);
 	Task UpdateAsync(AbrechnungEntity entity, CancellationToken cancellationToken);
 	Task DeleteAsync(string id, CancellationToken cancellationToken);
+	Task SchreibeGemeinsamAsync(IReadOnlyList<AbrechnungSchreibvorgang> vorgaenge, CancellationToken cancellationToken);
 }
+
+public enum AbrechnungSchreibart { Anlegen, Aendern, Loeschen }
+public sealed record AbrechnungSchreibvorgang(AbrechnungEntity Entity, AbrechnungSchreibart Art);
 
 public sealed class TableAbrechnungStore(TableServiceClient tableServiceClient) : IAbrechnungStore
 {
@@ -53,7 +57,7 @@ public sealed class TableAbrechnungStore(TableServiceClient tableServiceClient) 
 	{
 		TableClient tableClient = _tableServiceClient.GetTableClient(TableName);
 		await tableClient.CreateIfNotExistsAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-		await tableClient.UpdateEntityAsync(entity, ETag.All, TableUpdateMode.Replace, cancellationToken).ConfigureAwait(false);
+		await tableClient.UpdateEntityAsync(entity, entity.ETag, TableUpdateMode.Replace, cancellationToken).ConfigureAwait(false);
 	}
 
 	public async Task DeleteAsync(string id, CancellationToken cancellationToken)
@@ -61,5 +65,19 @@ public sealed class TableAbrechnungStore(TableServiceClient tableServiceClient) 
 		TableClient tableClient = _tableServiceClient.GetTableClient(TableName);
 		await tableClient.CreateIfNotExistsAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
 		await tableClient.DeleteEntityAsync("AbrechnungPartition", id, cancellationToken: cancellationToken).ConfigureAwait(false);
+	}
+
+	public async Task SchreibeGemeinsamAsync(IReadOnlyList<AbrechnungSchreibvorgang> vorgaenge, CancellationToken cancellationToken)
+	{
+		TableClient tableClient = _tableServiceClient.GetTableClient(TableName);
+		await tableClient.CreateIfNotExistsAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+		var aktionen = vorgaenge.Select(vorgang => new TableTransactionAction(
+			vorgang.Art switch
+			{
+				AbrechnungSchreibart.Anlegen => TableTransactionActionType.Add,
+				AbrechnungSchreibart.Aendern => TableTransactionActionType.UpdateReplace,
+				_ => TableTransactionActionType.Delete,
+			}, vorgang.Entity, vorgang.Entity.ETag));
+		await tableClient.SubmitTransactionAsync(aktionen, cancellationToken).ConfigureAwait(false);
 	}
 }

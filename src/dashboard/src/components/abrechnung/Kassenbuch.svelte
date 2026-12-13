@@ -35,6 +35,7 @@
   } from '../../utils/kassenbuch';
   import VorschlagsEingabe from './VorschlagsEingabe.svelte';
   import AlpakaAuswahl from './AlpakaAuswahl.svelte';
+  import KassenVerknuepfungAuswahl from './KassenVerknuepfungAuswahl.svelte';
   import { onEditorRowKeydown } from '../../utils/tableEditor';
   import type { Snippet } from 'svelte';
   import { Check, Pencil, Plus, Trash2, X } from '@lucide/svelte';
@@ -42,6 +43,8 @@
   let {
     jahr,
     eintraege,
+    alleEintraege = eintraege,
+    onJahrWechsel = () => {},
     alpakas,
     produkte,
     onSpeichern,
@@ -51,10 +54,12 @@
   }: {
     jahr: number;
     eintraege: AbrechnungEintrag[];
+    alleEintraege?: AbrechnungEintrag[];
+    onJahrWechsel?: (jahr: number) => void;
     alpakas: { id: string; name: string }[] | null;
     produkte: Produkt[] | null;
     onSpeichern: (buchung: AbrechnungBuchung, id?: string) => Promise<string | null>;
-    onLoeschen: (id: string) => Promise<string | null>;
+    onLoeschen: (id: string, mitGegenbuchung?: boolean) => Promise<string | null>;
     onGutscheinSpeichern: (gutschein: {
       datum: string;
       betrag: number;
@@ -81,6 +86,10 @@
     einzelpreis: string;
     betrag: string;
     bezahlt: boolean;
+    gegenbuchungId: string | null;
+    privatPerson: string;
+    gegenbuchungAuswahl: string;
+    verknuepfungLoesen: boolean;
     /** Zuletzt vorgeschlagenes Produkt; manuelle Preisänderungen bleiben erhalten. */
     preisProduktId: string | null;
   };
@@ -97,6 +106,10 @@
     einzelpreis: '',
     betrag: '',
     bezahlt: true,
+    gegenbuchungId: null,
+    privatPerson: '',
+    gegenbuchungAuswahl: '',
+    verknuepfungLoesen: false,
     preisProduktId: null,
   });
 
@@ -114,6 +127,10 @@
       einzelpreis: String(eintrag.einzelpreis),
       betrag: String(eintrag.betrag),
       bezahlt: eintrag.bezahlt,
+      gegenbuchungId: eintrag.gegenbuchungId ?? null,
+      privatPerson: eintrag.privatPerson ?? '',
+      gegenbuchungAuswahl: eintrag.gegenbuchungId ?? '',
+      verknuepfungLoesen: false,
       // Beim Öffnen des Editors keinen Preis überschreiben: der gemerkte
       // Produktvorschlag entspricht der vorhandenen Bezeichnung.
       preisProduktId: passendesProdukt?.id ?? null,
@@ -152,6 +169,7 @@
   };
 
   const startBearbeiten = (eintrag: AbrechnungEintrag) => {
+    onJahrWechsel(Number(eintrag.datum.slice(0, 4)));
     neuOffen = false;
     zelle = null;
     bearbeitungsEntwurf = entwurfVon(eintrag);
@@ -185,10 +203,17 @@
     if (istEinnahme(erfassung.art) === istEinnahme(art)) return;
     if (istSystemprodukt(erfassung.bezeichnung)) erfassung.bezeichnung = '';
     erfassung.art = art;
+    erfassung.privatPerson = '';
+    erfassung.gegenbuchungAuswahl = '';
   };
 
   const bezeichnungWaehlen = (entwurf: Entwurf, bezeichnung: string) => {
+    const vorherigeArt = entwurf.art;
     entwurf.art = artNachBezeichnung(entwurf.art, entwurf.bezeichnung, bezeichnung);
+    if (entwurf.art !== vorherigeArt && !entwurf.gegenbuchungId) {
+      entwurf.privatPerson = '';
+      entwurf.gegenbuchungAuswahl = '';
+    }
     entwurf.bezeichnung = bezeichnung;
     if (istKassenBuchung(entwurf.art) && !istKassenPerson(entwurf.person)) entwurf.person = '';
   };
@@ -244,6 +269,15 @@
   const fokusErfassung = () => erfassungsBezeichnung?.fokusieren();
 
   /** Überführt einen validierten Buchungs-Entwurf in die API-Payload. */
+  const verknuepfungVonEntwurf = (entwurf: Entwurf): AbrechnungBuchung['kassenVerknuepfung'] => {
+    if (entwurf.verknuepfungLoesen) return { loesen: true };
+    if (istKassenBuchung(entwurf.art) || !entwurf.privatPerson) return undefined;
+    return {
+      person: entwurf.privatPerson,
+      buchungId: entwurf.gegenbuchungAuswahl === 'neu' ? null : entwurf.gegenbuchungAuswahl,
+    };
+  };
+
   const buchungVonEntwurf = (entwurf: Entwurf): AbrechnungBuchung => {
     if (istKassenBuchung(entwurf.art)) {
       return {
@@ -253,6 +287,7 @@
         person: entwurf.person.trim(),
         notiz: entwurf.notiz.trim() || null,
         betrag: toZahl(entwurf.betrag),
+        kassenVerknuepfung: verknuepfungVonEntwurf(entwurf),
       };
     }
     return entwurf.art === 'einnahme'
@@ -265,6 +300,7 @@
           einzelpreis: toZahl(entwurf.einzelpreis),
           betrag: Math.round(toZahl(entwurf.anzahl) * toZahl(entwurf.einzelpreis) * 100) / 100,
           bezahlt: entwurf.bezahlt,
+          kassenVerknuepfung: verknuepfungVonEntwurf(entwurf),
         }
       : {
           art: 'ausgabe',
@@ -274,6 +310,7 @@
           notiz: entwurf.notiz.trim() || null,
           alpakaIds: entwurf.alpakaIds.length > 0 ? entwurf.alpakaIds : null,
           betrag: toZahl(entwurf.betrag),
+          kassenVerknuepfung: verknuepfungVonEntwurf(entwurf),
         };
   };
 
@@ -330,6 +367,15 @@
   let zelleSenden = $state(false);
 
   const zelleOeffnen = (eintrag: AbrechnungEintrag, feld: ZellenFeld) => {
+    if (
+      eintrag.gegenbuchungId &&
+      istKassenBuchung(eintrag.art) &&
+      (feld === 'betrag' || feld === 'person')
+    ) {
+      const partner = alleEintraege.find((buchung) => buchung.id === eintrag.gegenbuchungId);
+      if (partner) startBearbeiten(partner);
+      return;
+    }
     neuOffen = false;
     bearbeiteId = null;
     formFehler = '';
@@ -471,6 +517,20 @@
       return null;
     }
     if (!entwurf.bezeichnung.trim()) return 'Bitte eine Bezeichnung angeben.';
+    if (
+      !istKassenBuchung(entwurf.art) &&
+      !entwurf.verknuepfungLoesen &&
+      (entwurf.privatPerson || entwurf.gegenbuchungId)
+    ) {
+      if (!istKassenPerson(entwurf.privatPerson))
+        return 'Bitte eine Person für die Verknüpfung auswählen.';
+      if (!entwurf.gegenbuchungAuswahl)
+        return 'Bitte eine vorhandene Kassenbewegung auswählen oder eine neue anlegen.';
+      if (entwurf.art === 'einnahme' && !entwurf.bezahlt)
+        return 'Eine offene Einnahme kann noch nicht mit einer Barentnahme verknüpft werden.';
+      if (entwurf.art === 'ausgabe' && toZahl(entwurf.betrag) <= 0)
+        return 'Für eine Verknüpfung muss der Betrag größer als 0 sein.';
+    }
     if (entwurf.art === 'einnahme') {
       if (toZahl(entwurf.anzahl) <= 0) return 'Die Anzahl muss größer als 0 sein.';
       if (toZahl(entwurf.einzelpreis) <= 0) return 'Der Einzelpreis muss größer als 0 sein.';
@@ -544,7 +604,10 @@
       return;
     }
     loeschBestaetigung = null;
-    const error = await onLoeschen(id);
+    const error = await onLoeschen(
+      id,
+      !!eintraege.find((eintrag) => eintrag.id === id)?.gegenbuchungId,
+    );
     if (error) formFehler = error;
   }
 
@@ -735,12 +798,43 @@
 {/snippet}
 
 {#snippet personAuswahl(entwurf: Entwurf)}
-  <select class="person-auswahl" bind:value={entwurf.person} aria-label="Person" required>
+  <select
+    class="person-auswahl"
+    bind:value={entwurf.person}
+    aria-label="Person"
+    required
+    disabled={!!entwurf.gegenbuchungId && !entwurf.verknuepfungLoesen}
+  >
     <option value="" disabled>Person auswählen</option>
     {#each KASSEN_PERSONEN as person (person)}
       <option value={person}>{person}</option>
     {/each}
   </select>
+{/snippet}
+
+{#snippet verknuepfungAuswahl(entwurf: Entwurf)}
+  {#if !istKassenBuchung(entwurf.art) || entwurf.gegenbuchungId}
+    <details class="verknuepfung-details" open={!!entwurf.gegenbuchungId || !!entwurf.privatPerson}>
+      <summary>
+        {entwurf.gegenbuchungId
+          ? 'Verknüpfte Buchung'
+          : entwurf.art === 'ausgabe'
+            ? 'Privat bezahlt / Bareinlage zuordnen (optional)'
+            : 'Barentnahme zuordnen (optional)'}
+      </summary>
+      <KassenVerknuepfungAuswahl
+        art={entwurf.art}
+        betrag={entwurf.art === 'einnahme'
+          ? Math.round(toZahl(entwurf.anzahl) * toZahl(entwurf.einzelpreis) * 100) / 100
+          : toZahl(entwurf.betrag)}
+        eintraege={alleEintraege}
+        gegenbuchungId={entwurf.gegenbuchungId}
+        bind:person={entwurf.privatPerson}
+        bind:auswahl={entwurf.gegenbuchungAuswahl}
+        bind:loesen={entwurf.verknuepfungLoesen}
+      />
+    </details>
+  {/if}
 {/snippet}
 
 {#snippet feldGruppe(entwurf: Entwurf, modus: Modus, id?: string)}
@@ -836,6 +930,9 @@
         bind:value={entwurf.betrag}
         placeholder="0,00"
         aria-label="Betrag in Euro"
+        disabled={istKassenBuchung(entwurf.art) &&
+          !!entwurf.gegenbuchungId &&
+          !entwurf.verknuepfungLoesen}
         onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
       />
     {/if}
@@ -862,6 +959,7 @@
       <div class="editor-felder">
         {@render editorZellen(entwurf, modus, id)}
       </div>
+      {#if modus === 'buchung'}{@render verknuepfungAuswahl(entwurf)}{/if}
     </td>
   </tr>
 {/snippet}
@@ -1015,6 +1113,25 @@
                 {#if eintrag.notiz}
                   <span class="neben">· {eintrag.notiz}</span>
                 {/if}
+                {#if eintrag.gegenbuchungId}
+                  {@const partner = alleEintraege.find(
+                    (buchung) => buchung.id === eintrag.gegenbuchungId,
+                  )}
+                  {#if partner}
+                    <button
+                      class="verknuepfungs-link"
+                      type="button"
+                      onclick={() => startBearbeiten(partner)}
+                    >
+                      {eintrag.art === 'ausgabe'
+                        ? `Privat bezahlt von ${eintrag.privatPerson}`
+                        : eintrag.art === 'einnahme'
+                          ? `Barentnahme durch ${eintrag.privatPerson}`
+                          : `Zu ${partner.art === 'ausgabe' ? 'Ausgabe' : 'Einnahme'}: ${partner.bezeichnung}`}
+                      · {formatDate(partner.datum)}
+                    </button>
+                  {/if}
+                {/if}
                 {#if eintrag.art === 'einnahme' && !eintrag.bezahlt}
                   <span class="badge badge-backstein">offen</span>
                 {/if}
@@ -1063,12 +1180,19 @@
                   class="icon-button"
                   class:loesch-bestaetigen={loeschBestaetigung === eintrag.id}
                   aria-label={loeschBestaetigung === eintrag.id
-                    ? 'Löschen bestätigen'
-                    : 'Buchung löschen'}
+                    ? eintrag.gegenbuchungId
+                      ? 'Beide Buchungen löschen bestätigen'
+                      : 'Löschen bestätigen'
+                    : eintrag.gegenbuchungId
+                      ? 'Verknüpfte Buchungen löschen'
+                      : 'Buchung löschen'}
                   onclick={() => loeschen(eintrag.id)}
                 >
                   <Trash2 />
                 </button>
+                {#if loeschBestaetigung === eintrag.id && eintrag.gegenbuchungId}
+                  <span class="loesch-hinweis">Beide verknüpften Buchungen löschen?</span>
+                {/if}
               </td>
             {/if}
           </tr>
@@ -1238,6 +1362,11 @@
           </button>
         </td>
       </tr>
+      {#if !istKassenBuchung(erfassung.art)}
+        <tr class="verknuepfung-zeile">
+          <td colspan="7">{@render verknuepfungAuswahl(erfassung)}</td>
+        </tr>
+      {/if}
       {#if formFehler && bearbeiteId === null && !neuOffen}
         <tr class="fehler-zeile">
           <td colspan="7">{formFehler}</td>
@@ -1265,6 +1394,30 @@
 </div>
 
 <style>
+  .verknuepfung-details {
+    margin: 0.6rem 0;
+    font-size: 0.9rem;
+  }
+  .verknuepfung-details summary {
+    cursor: pointer;
+  }
+  .verknuepfungs-link {
+    display: block;
+    padding: 0.2rem 0;
+    border: 0;
+    background: transparent;
+    color: var(--taubenblau);
+    font: inherit;
+    font-size: 0.8rem;
+    text-decoration: underline;
+    text-align: left;
+    cursor: pointer;
+  }
+  .loesch-hinweis {
+    display: block;
+    color: var(--backstein);
+    font-size: 0.8rem;
+  }
   .neu-leiste {
     display: flex;
     align-items: center;
@@ -1712,7 +1865,11 @@
       padding: 0.35rem 0.5rem;
     }
 
-    .buchungen tbody tr:not(.neu-zeile):not(.edit-zeile):not(.fehler-zeile):not(.erfassungs-zeile) {
+    .buchungen
+      tbody
+      tr:not(.neu-zeile):not(.edit-zeile):not(.fehler-zeile):not(.erfassungs-zeile):not(
+        .verknuepfung-zeile
+      ) {
       display: grid;
       grid-template-columns: 1fr auto;
       grid-template-areas:

@@ -12,6 +12,10 @@ public sealed class AbrechnungEntity : ITableEntity
 	public string? Kategorie { get; set; }
 	/// <summary>Käufer bei Einnahmen, verpflichtende zugeordnete Person bei Kassenbewegungen.</summary>
 	public string? Person { get; set; }
+	/// <summary>Gegenseitige 1:1-Verknüpfung einer Einnahme/Ausgabe mit ihrer Kassenbewegung.</summary>
+	public string? GegenbuchungId { get; set; }
+	/// <summary>Privat zahlende/entnehmende Person der Einnahme oder Ausgabe; Käufer bleibt separat.</summary>
+	public string? PrivatPerson { get; set; }
 	public double Anzahl { get; set; } = 1;
 	public double Einzelpreis { get; set; }
 	public double Betrag { get; set; }
@@ -27,4 +31,6 @@ public sealed class AbrechnungEntity : ITableEntity
 	public string RowKey { get; set; } = Guid.NewGuid().ToString();
 	public DateTimeOffset? Timestamp { get; set; }
 	public ETag ETag { get; set; }
+
+	public AbrechnungEntity Kopie() => (AbrechnungEntity)MemberwiseClone();
 }

@@ -99,6 +99,14 @@
                         <span class="notiz">{buchung.bezeichnung}</span>
                       {/if}
                       {#if buchung.notiz}<span class="notiz">{buchung.notiz}</span>{/if}
+                      {#if buchung.gegenbuchungId}
+                        {@const partner = eintraege.find(
+                          (eintrag) => eintrag.id === buchung.gegenbuchungId,
+                        )}
+                        {#if partner}<span class="notiz">
+                            Verknüpft: {partner.bezeichnung} · {formatDate(partner.datum)}
+                          </span>{/if}
+                      {/if}
                     </td>
                     <td
                       class="zahl"
