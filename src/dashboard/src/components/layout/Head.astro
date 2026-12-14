@@ -11,11 +11,19 @@ const { title = 'Alpakasölde Dashboard', robots = 'noindex, nofollow' } = Astro
 const siteUrl = Astro.site ?? Astro.url.origin;
 const canonical = new URL(Astro.url.pathname, siteUrl).toString();
 const imageUrl = new URL(Logo.src, siteUrl).toString();
+// PROTOTYPE: je Nav-Variante einen anderen Icon-Entwurf ausliefern, damit man
+// jede Variante am iPhone wirklich „Zum Homescreen hinzufügen" und so das
+// Icon live vergleichen kann.
+const variantParam = Astro.url.searchParams.get('variant');
+const prototypIcon =
+  variantParam === 'A' || variantParam === 'B' || variantParam === 'C'
+    ? `/prototype-icons/icon-${variantParam.toLowerCase()}.png`
+    : '/apple-touch-icon.png';
 ---
 
 <link rel="icon" type="image/svg+xml" href={Favicon.src} />
 <link rel="manifest" href="/manifest.webmanifest" />
-<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<link rel="apple-touch-icon" href={prototypIcon} />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-title" content="Alpakasölde" />
 <!--

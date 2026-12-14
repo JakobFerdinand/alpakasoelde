@@ -1,6 +1,7 @@
 ---
 import '../styles/global.css';
 import DashboardNavbar from '../components/layout/DashboardNavbar.svelte';
+import PrototypeMobileNav from '../components/layout/prototype/PrototypeMobileNav.svelte';
 import Head from '../components/layout/Head.astro';
 
 interface Props {
@@ -8,6 +9,10 @@ interface Props {
 }
 
 const { title } = Astro.props;
+// PROTOTYPE: ?variant=A|B|C ersetzt die Navbar durch eine Mobile-Nav-Variante.
+const variantParam = Astro.url.searchParams.get('variant');
+const prototypVariante =
+  variantParam === 'A' || variantParam === 'B' || variantParam === 'C' ? variantParam : null;
 ---
 
 <!doctype html>
@@ -21,7 +26,11 @@ const { title } = Astro.props;
     <a href="#main-content" class="skip-link">
       Zum Inhalt springen
     </a>
-    <DashboardNavbar client:only="svelte" />
+    {prototypVariante ? (
+      <PrototypeMobileNav client:only="svelte" variant={prototypVariante} />
+    ) : (
+      <DashboardNavbar client:only="svelte" />
+    )}
     <main id="main-content">
       <slot />
     </main>
