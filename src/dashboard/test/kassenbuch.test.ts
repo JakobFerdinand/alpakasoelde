@@ -2,7 +2,6 @@ import { describe, expect, test } from 'vitest';
 import {
   artNachBezeichnung,
   istEinnahme,
-  istKassenPerson,
   istSystemprodukt,
   produktVorschlagen,
   type PreisEntwurf,
@@ -85,13 +84,6 @@ describe('Produktpreise im Kassenbuch', () => {
 });
 
 describe('Systemprodukte im Kassenbuch', () => {
-  test('verlangt eine der beiden gültigen Personen', () => {
-    expect(istKassenPerson('Marlene Diermair')).toBe(true);
-    expect(istKassenPerson('Jakob Wegenschimmel')).toBe(true);
-    expect(istKassenPerson(null)).toBe(false);
-    expect(istKassenPerson('')).toBe(false);
-    expect(istKassenPerson('Marlene')).toBe(false);
-  });
   test.each([
     ['einnahme', 'Bareinlage', 'bareinlage'],
     ['ausgabe', 'Barentnahme', 'barentnahme'],

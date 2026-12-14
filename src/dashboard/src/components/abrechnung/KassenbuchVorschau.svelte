@@ -2,7 +2,8 @@
   import { ChevronDown, Link2 } from '@lucide/svelte';
   import type { AbrechnungEintrag } from '../../utils/abrechnung';
   import { formatCurrency, formatDate } from '../../utils/formatters';
-  import { istEinnahme, kassenPerson } from '../../utils/kassenbuch';
+  import { istEinnahme } from '../../utils/kassenbuch';
+  import { kassenPerson } from '../../utils/buchungsregeln';
 
   let {
     eintrag,

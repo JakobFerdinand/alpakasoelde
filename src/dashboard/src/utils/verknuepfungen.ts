@@ -1,8 +1,5 @@
 import type { AbrechnungEintrag } from './abrechnung';
-import { kassenPerson } from './kassenbuch';
-
-export const gegenbuchungsArt = (art: AbrechnungEintrag['art']) =>
-  art === 'ausgabe' ? 'bareinlage' : art === 'einnahme' ? 'barentnahme' : null;
+import { kassenArtVon, kassenPerson } from './buchungsregeln';
 
 /** Bereits verknüpfte oder anders zugeordnete Beträge dürfen nicht erneut verwendet werden. */
 export const passendeKassenbewegungen = (
@@ -15,7 +12,7 @@ export const passendeKassenbewegungen = (
     .filter(
       (eintrag) =>
         eintrag.quelle === 'buchung' &&
-        eintrag.art === gegenbuchungsArt(art) &&
+        eintrag.art === kassenArtVon(art) &&
         !eintrag.gegenbuchungId &&
         kassenPerson(eintrag.art, eintrag.person) === person &&
         eintrag.betrag === betrag,
@@ -72,10 +69,9 @@ export const kassenbuchZeilen = (
       (eintrag.quelle === 'buchung' || eintrag.art === 'einnahme') &&
       (partner.quelle === 'buchung' || partner.art === 'einnahme') &&
       partner.gegenbuchungId === eintrag.id &&
-      (gegenbuchungsArt(eintrag.art) === partner.art ||
-        gegenbuchungsArt(partner.art) === eintrag.art);
+      (kassenArtVon(eintrag.art) === partner.art || kassenArtVon(partner.art) === eintrag.art);
     const buchungen = verbunden
-      ? gegenbuchungsArt(eintrag.art)
+      ? kassenArtVon(eintrag.art)
         ? [eintrag, partner]
         : [partner, eintrag]
       : [eintrag];

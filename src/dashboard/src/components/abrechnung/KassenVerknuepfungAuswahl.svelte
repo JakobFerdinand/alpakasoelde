@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { AbrechnungEintrag } from '../../utils/abrechnung';
   import { formatCurrency, formatDate } from '../../utils/formatters';
-  import { KASSEN_PERSONEN } from '../../utils/kassenbuch';
+  import { KASSEN_PERSONEN } from '../../utils/buchungsregeln';
   import { passendeKassenbewegungen } from '../../utils/verknuepfungen';
 
   let {
