@@ -26,13 +26,28 @@
     artNachBezeichnung,
     istEinnahme,
     istKassenBuchung,
-    istKassenPerson,
-    kassenPerson,
-    KASSEN_PERSONEN,
     istSystemprodukt,
     produktVorschlagen,
     type Buchungsart as Art,
   } from '../../utils/kassenbuch';
+  import {
+    ausgabeBezeichnungen,
+    buchungVonEntwurf,
+    einnahmeBezeichnungen,
+    entwurfVonEintrag,
+    istKassenPerson,
+    kassenPerson,
+    KASSEN_PERSONEN,
+    kategorieVorschlaege,
+    kundenVorschlaege,
+    leererEntwurf,
+    regelMeldungen,
+    rundeBetrag,
+    validiereBuchung,
+    verknuepfungVonEntwurf,
+    type Entwurf,
+    type Modus,
+  } from '../../utils/buchungsregeln';
   import VorschlagsEingabe from './VorschlagsEingabe.svelte';
   import AlpakaAuswahl from './AlpakaAuswahl.svelte';
   import KassenVerknuepfungAuswahl from './KassenVerknuepfungAuswahl.svelte';
@@ -76,74 +91,15 @@
     onProduktAnlegen: (produkt: { name: string; preis: number }) => Promise<string | null>;
   } = $props();
 
-  type Modus = 'buchung' | 'gutschein';
-
   /** Badge-Text der Kassenbewegungen, für Kassenbuch und Monatsraster. */
   const kassenLabel = (art: Art): string => (art === 'bareinlage' ? 'Bareinlage' : 'Barentnahme');
 
-  type Entwurf = {
-    art: Art;
-    datum: string;
-    bezeichnung: string;
-    kategorie: string;
-    person: string;
-    notiz: string;
-    /** Tierbezug: Ereignisse sind Ausgaben mit mindestens einem Alpaka. */
-    alpakaIds: string[];
-    anzahl: string;
-    einzelpreis: string;
-    betrag: string;
-    bezahlt: boolean;
-    gegenbuchungId: string | null;
-    privatPerson: string;
-    gegenbuchungAuswahl: string;
-    verknuepfungLoesen: boolean;
-    /** Zuletzt vorgeschlagenes Produkt; manuelle Preisänderungen bleiben erhalten. */
-    preisProduktId: string | null;
-  };
-
-  const leererEntwurf = (art: Art): Entwurf => ({
-    art,
-    datum: '',
-    bezeichnung: '',
-    kategorie: '',
-    person: '',
-    notiz: '',
-    alpakaIds: [],
-    anzahl: '1',
-    einzelpreis: '',
-    betrag: '',
-    bezahlt: true,
-    gegenbuchungId: null,
-    privatPerson: '',
-    gegenbuchungAuswahl: '',
-    verknuepfungLoesen: false,
-    preisProduktId: null,
+  const entwurfVon = (eintrag: AbrechnungEintrag): Entwurf => ({
+    ...entwurfVonEintrag(eintrag),
+    // Beim Öffnen des Editors keinen Preis überschreiben: der gemerkte
+    // Produktvorschlag entspricht der vorhandenen Bezeichnung.
+    preisProduktId: findeProdukt(eintrag.bezeichnung, false)?.id ?? null,
   });
-
-  const entwurfVon = (eintrag: AbrechnungEintrag): Entwurf => {
-    const passendesProdukt = findeProdukt(eintrag.bezeichnung, false);
-    return {
-      art: eintrag.art,
-      datum: eintrag.datum,
-      bezeichnung: eintrag.bezeichnung,
-      kategorie: eintrag.kategorie ?? '',
-      person: kassenPerson(eintrag.art, eintrag.person) ?? '',
-      notiz: eintrag.notiz ?? '',
-      alpakaIds: [...eintrag.alpakaIds],
-      anzahl: String(eintrag.anzahl),
-      einzelpreis: String(eintrag.einzelpreis),
-      betrag: String(eintrag.betrag),
-      bezahlt: eintrag.bezahlt,
-      gegenbuchungId: eintrag.gegenbuchungId ?? null,
-      privatPerson: eintrag.privatPerson ?? '',
-      gegenbuchungAuswahl: eintrag.gegenbuchungId ?? '',
-      verknuepfungLoesen: false,
-      // Beim Öffnen des Editors keinen Preis überschreiben: der gemerkte
-      // Produktvorschlag entspricht der vorhandenen Bezeichnung.
-      preisProduktId: passendesProdukt?.id ?? null,
-    };
-  };
 
   let neuOffen = $state(false);
   let neuerModus = $state<'buchung' | 'gutschein'>('buchung');
@@ -279,52 +235,6 @@
   let erfassungsBezeichnung = $state<null | { fokusieren: () => void }>(null);
   const fokusErfassung = () => erfassungsBezeichnung?.fokusieren();
 
-  /** Überführt einen validierten Buchungs-Entwurf in die API-Payload. */
-  const verknuepfungVonEntwurf = (entwurf: Entwurf): AbrechnungBuchung['kassenVerknuepfung'] => {
-    if (entwurf.verknuepfungLoesen) return { loesen: true };
-    if (istKassenBuchung(entwurf.art) || !entwurf.privatPerson) return undefined;
-    return {
-      person: entwurf.privatPerson,
-      buchungId: entwurf.gegenbuchungAuswahl === 'neu' ? null : entwurf.gegenbuchungAuswahl,
-    };
-  };
-
-  const buchungVonEntwurf = (entwurf: Entwurf): AbrechnungBuchung => {
-    if (istKassenBuchung(entwurf.art)) {
-      return {
-        art: entwurf.art,
-        datum: entwurf.datum,
-        bezeichnung: entwurf.bezeichnung.trim(),
-        person: entwurf.person.trim(),
-        notiz: entwurf.notiz.trim() || null,
-        betrag: toZahl(entwurf.betrag),
-        kassenVerknuepfung: verknuepfungVonEntwurf(entwurf),
-      };
-    }
-    return entwurf.art === 'einnahme'
-      ? {
-          art: 'einnahme',
-          datum: entwurf.datum,
-          bezeichnung: entwurf.bezeichnung.trim(),
-          person: entwurf.person.trim() || null,
-          anzahl: toZahl(entwurf.anzahl),
-          einzelpreis: toZahl(entwurf.einzelpreis),
-          betrag: Math.round(toZahl(entwurf.anzahl) * toZahl(entwurf.einzelpreis) * 100) / 100,
-          bezahlt: entwurf.bezahlt,
-          kassenVerknuepfung: verknuepfungVonEntwurf(entwurf),
-        }
-      : {
-          art: 'ausgabe',
-          datum: entwurf.datum,
-          bezeichnung: entwurf.bezeichnung.trim(),
-          kategorie: entwurf.kategorie.trim() || null,
-          notiz: entwurf.notiz.trim() || null,
-          alpakaIds: entwurf.alpakaIds.length > 0 ? entwurf.alpakaIds : null,
-          betrag: toZahl(entwurf.betrag),
-          kassenVerknuepfung: verknuepfungVonEntwurf(entwurf),
-        };
-  };
-
   async function erfassungSpeichern() {
     const art = erfassung.art;
     if (!erfassung.datum) {
@@ -340,9 +250,9 @@
       return;
     }
     const entwurf: Entwurf = erfassung;
-    const fehler = validiere(entwurf, 'buchung');
-    if (fehler) {
-      formFehler = fehler;
+    const verstoß = validiereBuchung(entwurf);
+    if (verstoß.length > 0) {
+      formFehler = verstoß[0].meldung;
       return;
     }
     senden = true;
@@ -452,11 +362,11 @@
         break;
       case 'anzahl':
         geaendert.anzahl = toZahl(edit.wert);
-        geaendert.betrag = Math.round(geaendert.anzahl * geaendert.einzelpreis * 100) / 100;
+        geaendert.betrag = rundeBetrag(geaendert.anzahl, geaendert.einzelpreis);
         break;
       case 'einzelpreis':
         geaendert.einzelpreis = toZahl(edit.wert);
-        geaendert.betrag = Math.round(geaendert.anzahl * geaendert.einzelpreis * 100) / 100;
+        geaendert.betrag = rundeBetrag(geaendert.anzahl, geaendert.einzelpreis);
         break;
       case 'betrag':
         geaendert.betrag = toZahl(edit.wert);
@@ -468,7 +378,7 @@
       bearbeitungsEntwurf.person = '';
       bearbeiteId = geaendert.id;
       zelle = null;
-      formFehler = 'Bitte eine Person auswählen.';
+      formFehler = regelMeldungen.kassenPerson;
       return;
     }
     // Unveränderte Zelle: nur schließen, nicht speichern.
@@ -478,16 +388,11 @@
       zelle = null;
       return;
     }
-    const fehler =
-      geaendert.art === 'einnahme' && (geaendert.anzahl <= 0 || geaendert.einzelpreis <= 0)
-        ? 'Anzahl und Einzelpreis müssen größer als 0 sein.'
-        : geaendert.art === 'ausgabe' && geaendert.betrag < 0
-          ? 'Der Betrag darf nicht negativ sein.'
-          : istKassenBuchung(geaendert.art) && geaendert.betrag <= 0
-            ? 'Der Betrag muss größer als 0 sein.'
-            : null;
-    if (fehler) {
-      formFehler = fehler;
+    // Dieselben Regeln wie der Stift-Editor: ungültige Eingaben lassen die
+    // Zelle offen, damit sich der Wert korrigieren lässt (Escape setzt zurück).
+    const verstoß = validiereBuchung(entwurfVonEintrag(geaendert))[0];
+    if (verstoß) {
+      formFehler = verstoß.meldung;
       return;
     }
     zelleSenden = true;
@@ -514,50 +419,10 @@
 
   const vorschauBetrag = (entwurf: Entwurf): string => {
     if (entwurf.art === 'einnahme') {
-      const betrag = toZahl(entwurf.anzahl) * toZahl(entwurf.einzelpreis);
-      return betrag > 0 ? formatCurrency(Math.round(betrag * 100) / 100) : '';
+      const betrag = rundeBetrag(toZahl(entwurf.anzahl), toZahl(entwurf.einzelpreis));
+      return betrag > 0 ? formatCurrency(betrag) : '';
     }
     return toZahl(entwurf.betrag) > 0 ? formatCurrency(toZahl(entwurf.betrag)) : '';
-  };
-
-  const validiere = (entwurf: Entwurf, modus: Modus): string | null => {
-    if (!entwurf.datum) return 'Bitte ein Datum angeben.';
-    if (!entwurf.bezeichnung.trim()) return 'Bitte eine Bezeichnung angeben.';
-    if (
-      !istKassenBuchung(entwurf.art) &&
-      !entwurf.verknuepfungLoesen &&
-      (entwurf.privatPerson || entwurf.gegenbuchungId)
-    ) {
-      if (!istKassenPerson(entwurf.privatPerson))
-        return 'Bitte eine Person für die Verknüpfung auswählen.';
-      if (!entwurf.gegenbuchungAuswahl)
-        return 'Bitte eine vorhandene Kassenbewegung auswählen oder eine neue anlegen.';
-      if (entwurf.art === 'einnahme' && !entwurf.bezahlt)
-        return 'Eine offene Einnahme kann noch nicht mit einer Barentnahme verknüpft werden.';
-      if (entwurf.art === 'ausgabe' && toZahl(entwurf.betrag) <= 0)
-        return 'Für eine Verknüpfung muss der Betrag größer als 0 sein.';
-    }
-    if (modus === 'gutschein') {
-      if (toZahl(entwurf.betrag) <= 0) return 'Der Betrag muss größer als 0 sein.';
-      return null;
-    }
-    if (entwurf.art === 'einnahme') {
-      if (toZahl(entwurf.anzahl) <= 0) return 'Die Anzahl muss größer als 0 sein.';
-      if (toZahl(entwurf.einzelpreis) <= 0) return 'Der Einzelpreis muss größer als 0 sein.';
-    } else if (istKassenBuchung(entwurf.art)) {
-      if (!istKassenPerson(entwurf.person)) return 'Bitte eine Person auswählen.';
-      if (toZahl(entwurf.betrag) <= 0) return 'Der Betrag muss größer als 0 sein.';
-    } else {
-      if (toZahl(entwurf.betrag) < 0) return 'Der Betrag darf nicht negativ sein.';
-      // Betrag 0 ist ein reines Ereignis ohne Kosten und braucht einen Tierbezug.
-      if (toZahl(entwurf.betrag) === 0 && entwurf.alpakaIds.length === 0) {
-        return 'Bei Betrag 0 bitte mindestens ein Alpaka auswählen.';
-      }
-      if (toZahl(entwurf.betrag) > 0 && !entwurf.kategorie.trim()) {
-        return 'Bitte eine Kategorie angeben.';
-      }
-    }
-    return null;
   };
 
   async function entwurfSpeichern(entwurf: Entwurf, id?: string) {
@@ -566,9 +431,9 @@
       formFehler = 'Bitte den Käufer angeben.';
       return;
     }
-    const fehler = validiere(entwurf, modus);
-    if (fehler) {
-      formFehler = fehler;
+    const verstoß = validiereBuchung(entwurf, modus)[0];
+    if (verstoß) {
+      formFehler = verstoß.meldung;
       return;
     }
 
@@ -648,41 +513,11 @@
       .map((id) => (alpakas ?? []).find((alpaka) => alpaka.id === id)?.name ?? null)
       .filter((name): name is string => name !== null);
 
-  /** Einmalige Bezeichnungen der bestehenden Einträge, nach Buchungsart, für die Vorschläge des Bezeichnungs-Dropdowns. */
-  const bezeichnungsVorschlaege = (art: AbrechnungEintrag['art']): string[] =>
-    [
-      ...new Set(
-        eintraege.filter((eintrag) => eintrag.art === art).map((eintrag) => eintrag.bezeichnung),
-      ),
-    ].sort((x, y) => x.localeCompare(y, 'de'));
-
-  /**
-   * Bezeichnungs-Vorschläge für Einnahmen: Produkte im Sortiment immer zuerst
-   * (alphabetisch, mit dezentem „Produkt“-Hinweis), danach die übrigen
-   * einmaligen Bezeichnungen der Einnahme-Einträge.
-   */
-  const einnahmeVorschlaege = $derived.by(() => {
-    const produkteImSortiment = (produkte ?? [])
-      .filter((produkt) => produkt.sortimentAus === null && !istSystemprodukt(produkt.name))
-      .map((produkt) => produkt.name)
-      .sort((x, y) => x.localeCompare(y, 'de'));
-    const produktNamen = new Set(produkteImSortiment.map((name) => name.trim().toLowerCase()));
-    return [
-      { text: 'Bareinlage', hinweis: 'System' },
-      ...produkteImSortiment.map((name) => ({ text: name, hinweis: 'Produkt' })),
-      ...bezeichnungsVorschlaege('einnahme')
-        .filter((name) => !istSystemprodukt(name) && !produktNamen.has(name.trim().toLowerCase()))
-        .map((name) => ({ text: name })),
-    ];
-  });
-
-  /** Systemprodukt plus bisherige Ausgaben, ohne doppelte Systemnamen. */
-  const ausgabeVorschlaege = $derived([
-    { text: 'Barentnahme', hinweis: 'System' },
-    ...bezeichnungsVorschlaege('ausgabe')
-      .filter((name) => !istSystemprodukt(name))
-      .map((text) => ({ text })),
-  ]);
+  /** Vorschlagslisten: Bezeichnungen, Kategorien und Kunden aus dem Modul. */
+  const einnahmeVorschlaege = $derived(einnahmeBezeichnungen(eintraege, produkte ?? []));
+  const ausgabeVorschlaege = $derived(ausgabeBezeichnungen(eintraege));
+  const kategorien = $derived(kategorieVorschlaege(eintraege));
+  const kunden = $derived(kundenVorschlaege(eintraege));
 
   /**
    * Findet ein Produkt zur getippten Bezeichnung (case-insensitive, getrimmt);
@@ -706,32 +541,6 @@
     if (neuOffen && neuerModus === 'buchung') produktVorschlagen(neuerEntwurf, produkte ?? []);
     if (bearbeiteId !== null) produktVorschlagen(bearbeitungsEntwurf, produkte ?? []);
     produktVorschlagen(erfassung, produkte ?? []);
-  });
-
-  /** Feste Ausgaben-Kategorien plus bereits verwendete eigene. */
-  const kategorieVorschlaege = $derived.by(() => {
-    const feste = ['Futter', 'Tierarzt', 'Produkte', 'Utensilien', 'Weiteres'];
-    const eigene = new Set(
-      eintraege
-        .filter((eintrag) => eintrag.art === 'ausgabe' && eintrag.kategorie)
-        .map((eintrag) => eintrag.kategorie as string),
-    );
-    return [
-      ...feste,
-      ...[...eigene]
-        .filter((kategorie) => !feste.includes(kategorie))
-        .sort((x, y) => x.localeCompare(y, 'de')),
-    ];
-  });
-
-  /** Bestehende Kunden aus Einnahmen-Zeilen (inkl. Gutschein-Käufern). */
-  const kundenVorschlaege = $derived.by(() => {
-    const kunden = new Set(
-      eintraege
-        .filter((eintrag) => eintrag.art === 'einnahme' && eintrag.person)
-        .map((eintrag) => eintrag.person as string),
-    );
-    return [...kunden].sort((x, y) => x.localeCompare(y, 'de'));
   });
 </script>
 
@@ -792,7 +601,7 @@
         <VorschlagsEingabe
           klein
           bind:wert={entwurf.person}
-          vorschlaege={kundenVorschlaege}
+          vorschlaege={kunden}
           placeholder="Verkauft an"
           ariaLabel="Verkauft an"
           onKeydown={(event) => onZeileKeydown(event, entwurf, id)}
@@ -810,7 +619,7 @@
         <VorschlagsEingabe
           klein
           bind:wert={entwurf.person}
-          vorschlaege={kundenVorschlaege}
+          vorschlaege={kunden}
           placeholder="Käufer (optional)"
           ariaLabel="Käufer"
           onKeydown={(event) => onZeileKeydown(event, entwurf, id)}
@@ -857,7 +666,7 @@
       <KassenVerknuepfungAuswahl
         art={entwurf.art}
         betrag={entwurf.art === 'einnahme' && modus !== 'gutschein'
-          ? Math.round(toZahl(entwurf.anzahl) * toZahl(entwurf.einzelpreis) * 100) / 100
+          ? rundeBetrag(toZahl(entwurf.anzahl), toZahl(entwurf.einzelpreis))
           : toZahl(entwurf.betrag)}
         eintraege={alleEintraege}
         gegenbuchungId={entwurf.gegenbuchungId}
@@ -880,7 +689,7 @@
     {:else if entwurf.art === 'ausgabe'}
       <VorschlagsEingabe
         bind:wert={entwurf.kategorie}
-        vorschlaege={kategorieVorschlaege}
+        vorschlaege={kategorien}
         placeholder="Kategorie"
         ariaLabel="Kategorie"
         onKeydown={(event) => onZeileKeydown(event, entwurf, id)}
@@ -1171,21 +980,14 @@
                   <span class="badge badge-himmelblau">{kassenLabel(eintrag.art)}</span>
                 {:else if eintrag.art === 'einnahme'}
                   {#snippet kaufLesbar()}{eintrag.person ?? 'Käufer …'}{/snippet}
-                  {@render zellenVorschlag(
-                    eintrag,
-                    'person',
-                    true,
-                    kundenVorschlaege,
-                    'Käufer',
-                    kaufLesbar,
-                  )}
+                  {@render zellenVorschlag(eintrag, 'person', true, kunden, 'Käufer', kaufLesbar)}
                 {:else}
                   {#snippet kategorieLesbar()}{eintrag.kategorie ?? 'Kategorie …'}{/snippet}
                   {@render zellenVorschlag(
                     eintrag,
                     'kategorie',
                     true,
-                    kategorieVorschlaege,
+                    kategorien,
                     'Kategorie',
                     kategorieLesbar,
                   )}
@@ -1363,7 +1165,7 @@
           {#if erfassung.art === 'ausgabe'}
             <VorschlagsEingabe
               bind:wert={erfassung.kategorie}
-              vorschlaege={kategorieVorschlaege}
+              vorschlaege={kategorien}
               placeholder="Kategorie"
               ariaLabel="Kategorie"
             />
@@ -1379,7 +1181,7 @@
             <VorschlagsEingabe
               klein
               bind:wert={erfassung.person}
-              vorschlaege={kundenVorschlaege}
+              vorschlaege={kunden}
               placeholder="Käufer (optional)"
               ariaLabel="Käufer"
             />

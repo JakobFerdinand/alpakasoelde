@@ -1,4 +1,5 @@
-import { istKassenBuchung, kassenPerson, KASSEN_PERSONEN } from './kassenbuch';
+import { istKassenBuchung } from './kassenbuch';
+import { kassenPerson, KASSEN_PERSONEN } from './buchungsregeln';
 
 /**
  * Abrechnung type definitions.
