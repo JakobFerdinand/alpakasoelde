@@ -1,10 +1,15 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { Menu } from '@lucide/svelte';
+  import { Menu, RotateCw } from '@lucide/svelte';
   import Logo from '../../images/AS_Symbolik_Backstein.svg?url';
 
   let expanded = $state(false);
   let userName = $state('');
+
+  // Die installierte App hat keine Browserleiste und damit kein Neuladen.
+  const installiert =
+    window.matchMedia('(display-mode: standalone)').matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
   const closeMenu = () => {
     expanded = false;
@@ -63,6 +68,12 @@
           </ul>
         </div>
       {/each}
+      {#if installiert}
+        <button type="button" class="reload" onclick={() => window.location.reload()}>
+          <RotateCw aria-hidden="true" />
+          Neu laden
+        </button>
+      {/if}
       <div class="user-info">
         <span class="user-name">{userName}</span>
         <img
@@ -135,6 +146,22 @@
     text-decoration: none;
     color: var(--taubenblau);
     font-weight: 600;
+  }
+  .reload {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0;
+    background: none;
+    border: none;
+    color: var(--taubenblau);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  :global(.reload svg) {
+    width: 1.1rem;
+    height: 1.1rem;
   }
   .user-info {
     display: flex;

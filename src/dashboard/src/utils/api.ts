@@ -6,6 +6,8 @@
  * superseded request can therefore never surface as an error.
  */
 
+import { renewExpiredSession } from './session';
+
 type ApiStatusOutcome = {
   ok: false;
   kind: 'status';
@@ -63,7 +65,7 @@ const isAbortError = (error: unknown): boolean =>
  * (or `Detail`, or the given German fallback), and aborts are reported as
  * `{ ok: false, kind: 'aborted' }` so they never surface as an error.
  */
-export const apiRequest = async <T>(
+const performRequest = async <T>(
   path: string,
   options: ApiRequestOptions = {},
 ): Promise<ApiResult<T>> => {
@@ -100,6 +102,20 @@ export const apiRequest = async <T>(
       message: options.networkFallback ?? options.fallback ?? DEFAULT_NETWORK_FALLBACK,
     };
   }
+};
+
+/**
+ * {@link performRequest}, plus a new login if loading failed because the session
+ * expired. Writes are left alone, so unsaved input is not lost.
+ */
+export const apiRequest = async <T>(
+  path: string,
+  options: ApiRequestOptions = {},
+): Promise<ApiResult<T>> => {
+  const outcome = await performRequest<T>(path, options);
+  const isRead = (options.method ?? 'GET').toUpperCase() === 'GET';
+  if (isRead && !outcome.ok && outcome.kind !== 'aborted') await renewExpiredSession();
+  return outcome;
 };
 
 /**
