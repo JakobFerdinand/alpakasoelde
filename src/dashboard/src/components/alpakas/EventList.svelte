@@ -13,23 +13,21 @@
     Worm,
   } from '@lucide/svelte';
   import { formatCurrency, formatDate } from '../../utils/formatters';
-  import { EVENT_TYPE_ICON_KEYS, normalizeEvents, type EventListItem } from '../../utils/events';
+  import { EVENT_TYPE_ICON_KEYS, type Ereignis } from '../../utils/ereignisse';
 
   let {
     id,
     emptyText = 'Keine Ereignisse vorhanden.',
     loadingText = 'Lade Ereignisse...',
-    showAlpakaNames = true,
     events = null,
   }: {
     id: string;
     emptyText?: string;
     loadingText?: string;
-    showAlpakaNames?: boolean;
-    events?: EventListItem[] | null;
+    events?: Ereignis[] | null;
   } = $props();
 
-  const items = $derived(normalizeEvents(events));
+  const items = $derived(events ?? []);
   const isLoading = $derived(events === null);
 
   const hasCosts = $derived(items.some((event) => !Number.isNaN(Number(event.cost))));
@@ -95,13 +93,6 @@
                 </span>
               </td>
               <td class="event-details">
-                {#if showAlpakaNames && Array.isArray(item.alpakaNames) && item.alpakaNames.length > 0}
-                  <ul class="alpaka-list">
-                    {#each item.alpakaNames as name}
-                      <li class="alpaka-name">{name}</li>
-                    {/each}
-                  </ul>
-                {/if}
                 {#if item.comment}
                   <p class="event-comment">{item.comment}</p>
                 {/if}
@@ -142,13 +133,6 @@
             {/if}
           </div>
           <div class="event-card-body">
-            {#if showAlpakaNames && Array.isArray(item.alpakaNames) && item.alpakaNames.length > 0}
-              <ul class="alpaka-list">
-                {#each item.alpakaNames as name}
-                  <li class="alpaka-name">{name}</li>
-                {/each}
-              </ul>
-            {/if}
             {#if item.comment}
               <p class="event-comment">{item.comment}</p>
             {/if}
@@ -280,17 +264,6 @@
     color: var(--taubenblau);
   }
 
-  .alpaka-list {
-    margin: 0 0 0.35rem;
-    padding-left: 1.25rem;
-    color: var(--taubenblau);
-  }
-
-  .alpaka-name {
-    margin-bottom: 0.25rem;
-    line-height: 1.4;
-  }
-
   .event-comment {
     margin: 0;
     color: var(--taubenblau);
@@ -360,11 +333,7 @@
     border-top: 1px solid rgba(0, 32, 73, 0.08);
   }
 
-  .event-card-body .alpaka-list {
-    margin-bottom: 0;
-  }
-
-  .event-card-body .alpaka-list + .event-comment {
+  .event-card-body .event-comment {
     margin-top: 0.35rem;
   }
 

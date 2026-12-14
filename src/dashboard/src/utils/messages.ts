@@ -1,55 +1,71 @@
 /**
- * Casing-tolerant normalizers for the messages API.
- * The API answers PascalCase, older shapes camelCase — both must keep working.
+ * Readers for the messages API. The answers arrive in camelCase; these
+ * readers only fill gaps of truncated payloads with safe defaults.
  */
-import { asCount, asString, pickCase } from './casing';
+
+type MessageRaw = {
+  id?: string;
+  name?: string;
+  email?: string;
+  phone?: string;
+  message?: string;
+  timestamp?: string;
+  isSpam?: boolean;
+};
 
 export type Message = {
-  Id: string;
-  Name: string;
-  Email: string;
-  Phone: string;
-  Message: string;
-  Timestamp: string;
-  IsSpam: boolean;
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  message: string;
+  timestamp: string;
+  isSpam: boolean;
 };
 
-export type MessagePeriodBucket = { Period: string; Spam: number; Legit: number };
+export type MessagePeriodBucket = { period: string; spam: number; legit: number };
 
 export type MessageStats = {
-  Total: number;
-  Spam: number;
-  Legit: number;
-  OldCount: number;
-  Series: MessagePeriodBucket[];
+  total: number;
+  spam: number;
+  legit: number;
+  oldCount: number;
+  series: MessagePeriodBucket[];
 };
 
-export const normalizeMessage = (raw: unknown): Message => ({
-  Id: asString(pickCase(raw, 'id')),
-  Name: asString(pickCase(raw, 'name')),
-  Email: asString(pickCase(raw, 'email')),
-  Phone: asString(pickCase(raw, 'phone')),
-  Message: asString(pickCase(raw, 'message')),
-  Timestamp: asString(pickCase(raw, 'timestamp')),
-  IsSpam: pickCase(raw, 'isSpam') === true,
+const asString = (raw: unknown): string => (typeof raw === 'string' ? raw : '');
+
+const asCount = (raw: unknown): number => (typeof raw === 'number' ? raw : 0);
+
+export const normalizeMessage = (raw: MessageRaw | null | undefined): Message => ({
+  id: asString(raw?.id),
+  name: asString(raw?.name),
+  email: asString(raw?.email),
+  phone: asString(raw?.phone),
+  message: asString(raw?.message),
+  timestamp: asString(raw?.timestamp),
+  isSpam: raw?.isSpam === true,
 });
 
 export const normalizeMessages = (raw: unknown): Message[] =>
   Array.isArray(raw) ? raw.map(normalizeMessage) : [];
 
-const normalizeBucket = (bucket: unknown): MessagePeriodBucket => ({
-  Period: asString(pickCase(bucket, 'period')),
-  Spam: asCount(pickCase(bucket, 'spam')),
-  Legit: asCount(pickCase(bucket, 'legit')),
-});
+const normalizeBucket = (bucket: unknown): MessagePeriodBucket => {
+  const entry = bucket as MessagePeriodBucket | null;
+  return {
+    period: asString(entry?.period),
+    spam: asCount(entry?.spam),
+    legit: asCount(entry?.legit),
+  };
+};
 
 export const normalizeMessageStats = (raw: unknown): MessageStats => {
-  const series = pickCase<unknown>(raw, 'series');
+  const payload = raw as MessageStats | null;
   return {
-    Total: asCount(pickCase(raw, 'total')),
-    Spam: asCount(pickCase(raw, 'spam')),
-    Legit: asCount(pickCase(raw, 'legit')),
-    OldCount: asCount(pickCase(raw, 'oldCount')),
-    Series: Array.isArray(series) ? series.map(normalizeBucket) : [],
+    total: asCount(payload?.total),
+    spam: asCount(payload?.spam),
+    legit: asCount(payload?.legit),
+    oldCount: asCount(payload?.oldCount),
+    series: Array.isArray(payload?.series) ? payload.series.map(normalizeBucket) : [],
   };
 };

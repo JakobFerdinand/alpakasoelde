@@ -12,66 +12,66 @@ import {
 } from '../src/utils/pageviews';
 
 describe('normalizePageViewStats', () => {
-  test('reads the PascalCase answer of /api/pageviews/stats', () => {
+  test('reads the camelCase answer of /api/pageviews/stats', () => {
     const stats = normalizePageViewStats({
-      Total: 400,
-      UniquePaths: 9,
-      TopPaths: [
-        { Path: '/', Count: 120 },
-        { Path: '/gutscheine', Count: 80 },
+      total: 400,
+      uniquePaths: 9,
+      topPaths: [
+        { path: '/', count: 120 },
+        { path: '/gutscheine', count: 80 },
       ],
-      Devices: [{ Category: 'desktop', Count: 300 }],
-      Origins: [{ Domain: 'google.com', Count: 150 }],
-      Series: [{ Period: '2026-09-27T00:00:00Z', Group: '', Count: 12 }],
-      Sessions: 60,
-      Visitors: 55,
-      Navigations: [{ Type: 'reload', Count: 8 }],
-      AudienceSeries: [{ Period: '2026-09-27T00:00:00Z', Visitors: 20, Sessions: 22 }],
-      Granularity: 'week',
-      GroupBy: 'path',
+      devices: [{ category: 'desktop', count: 300 }],
+      origins: [{ domain: 'google.com', count: 150 }],
+      series: [{ period: '2026-09-27T00:00:00Z', group: '', count: 12 }],
+      sessions: 60,
+      visitors: 55,
+      navigations: [{ type: 'reload', count: 8 }],
+      audienceSeries: [{ period: '2026-09-27T00:00:00Z', visitors: 20, sessions: 22 }],
+      granularity: 'week',
+      groupBy: 'path',
     });
 
     expect(stats).toEqual({
-      Total: 400,
-      UniquePaths: 9,
-      TopPaths: [
-        { Path: '/', Count: 120 },
-        { Path: '/gutscheine', Count: 80 },
+      total: 400,
+      uniquePaths: 9,
+      topPaths: [
+        { path: '/', count: 120 },
+        { path: '/gutscheine', count: 80 },
       ],
-      Devices: [{ Category: 'desktop', Count: 300 }],
-      Origins: [{ Domain: 'google.com', Count: 150 }],
-      Series: [{ Period: '2026-09-27T00:00:00Z', Group: '', Count: 12 }],
-      Sessions: 60,
-      Visitors: 55,
-      Navigations: [{ Type: 'reload', Count: 8 }],
-      AudienceSeries: [{ Period: '2026-09-27T00:00:00Z', Visitors: 20, Sessions: 22 }],
-      Granularity: 'week',
-      GroupBy: 'path',
+      devices: [{ category: 'desktop', count: 300 }],
+      origins: [{ domain: 'google.com', count: 150 }],
+      series: [{ period: '2026-09-27T00:00:00Z', group: '', count: 12 }],
+      sessions: 60,
+      visitors: 55,
+      navigations: [{ type: 'reload', count: 8 }],
+      audienceSeries: [{ period: '2026-09-27T00:00:00Z', visitors: 20, sessions: 22 }],
+      granularity: 'week',
+      groupBy: 'path',
     });
   });
 
-  test('also reads camelCase payloads and defaults the rest', () => {
+  test('defaults a truncated payload', () => {
     const stats = normalizePageViewStats({ total: 7, series: [{ period: 'x', count: 2 }] });
 
     expect(stats).toEqual({
-      Total: 7,
-      UniquePaths: 0,
-      TopPaths: [],
-      Devices: [],
-      Origins: [],
-      Series: [{ Period: 'x', Group: null, Count: 2 }],
-      Sessions: 0,
-      Visitors: 0,
-      Navigations: [],
-      AudienceSeries: [],
-      Granularity: 'day',
-      GroupBy: 'total',
+      total: 7,
+      uniquePaths: 0,
+      topPaths: [],
+      devices: [],
+      origins: [],
+      series: [{ period: 'x', group: null, count: 2 }],
+      sessions: 0,
+      visitors: 0,
+      navigations: [],
+      audienceSeries: [],
+      granularity: 'day',
+      groupBy: 'total',
     });
   });
 
-  test('keeps a null Group instead of inventing a string', () => {
+  test('keeps a null group instead of inventing a string', () => {
     const stats = normalizePageViewStats({ series: [{ period: 'x', group: null, count: 1 }] });
-    expect(stats.Series[0]?.Group).toBeNull();
+    expect(stats.series[0]?.group).toBeNull();
   });
 });
 
@@ -231,8 +231,8 @@ describe('toSeriesRows / toAudienceRows', () => {
     });
 
     expect(toSeriesRows(stats)).toEqual([
-      { Period: '2026-09-28', Group: '/', Count: 3 },
-      { Period: '2026-09-28', Group: 'Gesamt', Count: 9 },
+      { period: '2026-09-28', group: '/', count: 3 },
+      { period: '2026-09-28', group: 'Gesamt', count: 9 },
     ]);
     expect(toSeriesRows(null)).toEqual([]);
   });
@@ -243,8 +243,8 @@ describe('toSeriesRows / toAudienceRows', () => {
     });
 
     expect(toAudienceRows(stats)).toEqual([
-      { Period: '2026-09-28', Group: 'Besucher', Count: 5 },
-      { Period: '2026-09-28', Group: 'Sitzungen', Count: 7 },
+      { period: '2026-09-28', group: 'Besucher', count: 5 },
+      { period: '2026-09-28', group: 'Sitzungen', count: 7 },
     ]);
     expect(toAudienceRows(null)).toEqual([]);
   });

@@ -1,4 +1,5 @@
 using System.ClientModel;
+using Azure.Core.Serialization;
 using Azure.Data.Tables;
 using Azure.Storage.Blobs;
 using DashboardApi.Features.Alpakas;
@@ -18,7 +19,12 @@ using OpenAI;
 using OpenAI.Chat;
 
 var host = new HostBuilder()
-    .ConfigureFunctionsWorkerDefaults()
+    .ConfigureFunctionsWorkerDefaults(options =>
+    {
+        // Eine Schreibweise für alle Antworten: die Serializer-Optionen gelten für jedes
+        // WriteAsJsonAsync, damit das Dashboard ohne Dual-Casing-Roh-Typen auskommt.
+        options.Serializer = new JsonObjectSerializer(JsonSerialization.Options);
+    })
     .ConfigureServices(services =>
     {
         string connectionString = Environment.GetEnvironmentVariable(EnvironmentVariables.StorageConnection)

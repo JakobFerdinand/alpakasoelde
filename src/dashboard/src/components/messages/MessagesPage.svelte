@@ -22,11 +22,11 @@
   let sortDir = $state<SortDir>('desc');
 
   const isOldMessage = (message: Message): boolean =>
-    new Date(message.Timestamp).getTime() < Date.now() - oldMessageAgeMs;
+    new Date(message.timestamp).getTime() < Date.now() - oldMessageAgeMs;
 
   function matchesFilter(message: Message): boolean {
-    if (filter === 'spam') return message.IsSpam;
-    if (filter === 'legit') return !message.IsSpam;
+    if (filter === 'spam') return message.isSpam;
+    if (filter === 'legit') return !message.isSpam;
     return true;
   }
 
@@ -34,26 +34,26 @@
     let result: number;
     switch (sortKey) {
       case 'name':
-        result = collator.compare(a.Name, b.Name);
+        result = collator.compare(a.name, b.name);
         break;
       case 'message':
-        result = collator.compare(a.Message, b.Message);
+        result = collator.compare(a.message, b.message);
         break;
       case 'email':
-        result = collator.compare(a.Email, b.Email);
+        result = collator.compare(a.email, b.email);
         break;
       case 'phone':
-        result = collator.compare(a.Phone, b.Phone);
+        result = collator.compare(a.phone, b.phone);
         break;
       case 'timestamp':
-        result = new Date(a.Timestamp).getTime() - new Date(b.Timestamp).getTime();
+        result = new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime();
         break;
     }
     return sortDir === 'asc' ? result : -result;
   }
 
   const visible = $derived(messages.filter(matchesFilter).sort(compareMessages));
-  const spamCount = $derived(messages.filter((m) => m.IsSpam).length);
+  const spamCount = $derived(messages.filter((m) => m.isSpam).length);
   const summary = $derived(
     messages.length === 0
       ? ''
@@ -97,7 +97,7 @@
       console.error('Failed to delete message', id, outcome);
       return;
     }
-    messages = messages.filter((m) => m.Id !== id);
+    messages = messages.filter((m) => m.id !== id);
   }
 
   async function loadMessages() {
@@ -245,10 +245,10 @@
               <td colspan={columnCount}>{emptyText}</td>
             </tr>
           {:else}
-            {#each visible as message (message.Id)}
-              <tr class:is-spam={message.IsSpam} class:is-old={isOldMessage(message)}>
+            {#each visible as message (message.id)}
+              <tr class:is-spam={message.isSpam} class:is-old={isOldMessage(message)}>
                 <td class="marker-cell">
-                  {#if message.IsSpam}
+                  {#if message.isSpam}
                     <span
                       class="marker marker-spam"
                       role="img"
@@ -269,19 +269,19 @@
                     </span>
                   {/if}
                 </td>
-                <td>{message.Name}</td>
+                <td>{message.name}</td>
                 <td class="message-cell">
-                  <MessageCell message={message.Message} />
+                  <MessageCell message={message.message} />
                 </td>
-                <td>{message.Email}</td>
-                <td>{message.Phone || '–'}</td>
-                <td class="nowrap">{formatTimestamp(message.Timestamp)}</td>
+                <td>{message.email}</td>
+                <td>{message.phone || '–'}</td>
+                <td class="nowrap">{formatTimestamp(message.timestamp)}</td>
                 <td class="action-cell">
                   <button
                     type="button"
                     class="icon-button"
                     aria-label="Nachricht löschen"
-                    onclick={() => deleteMessage(message.Id)}
+                    onclick={() => deleteMessage(message.id)}
                   >
                     <Trash2 class="delete-icon" aria-hidden="true" />
                   </button>

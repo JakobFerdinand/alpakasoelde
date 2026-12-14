@@ -75,20 +75,20 @@
 
   const hourDisabled = $derived(computedWindow.days > MAX_HOUR_GRANULARITY_DAYS);
 
-  const total = $derived(pathStats?.Total ?? 0);
-  const sessions = $derived(pathStats?.Sessions ?? 0);
-  const visitors = $derived(pathStats?.Visitors ?? 0);
+  const total = $derived(pathStats?.total ?? 0);
+  const sessions = $derived(pathStats?.sessions ?? 0);
+  const visitors = $derived(pathStats?.visitors ?? 0);
   const markedShare = $derived.by(() => {
-    const marked = (pathStats?.Navigations ?? [])
-      .filter((entry) => entry.Type === 'reload' || entry.Type === 'back_forward')
-      .reduce((acc, entry) => acc + entry.Count, 0);
+    const marked = (pathStats?.navigations ?? [])
+      .filter((entry) => entry.type === 'reload' || entry.type === 'back_forward')
+      .reduce((acc, entry) => acc + entry.count, 0);
     return total > 0 ? marked / total : 0;
   });
-  const topPath = $derived(pathStats?.TopPaths[0] ?? null);
-  const uniquePages = $derived(pathStats?.UniquePaths ?? 0);
-  const hasData = $derived(Boolean(pathStats) && pathStats!.Total > 0);
-  const devices = $derived(deviceStats?.Devices ?? []);
-  const deviceTotal = $derived(devices.reduce((acc, device) => acc + device.Count, 0));
+  const topPath = $derived(pathStats?.topPaths[0] ?? null);
+  const uniquePages = $derived(pathStats?.uniquePaths ?? 0);
+  const hasData = $derived(Boolean(pathStats) && pathStats!.total > 0);
+  const devices = $derived(deviceStats?.devices ?? []);
+  const deviceTotal = $derived(devices.reduce((acc, device) => acc + device.count, 0));
   const granularityLabel = $derived(
     granularity === 'hour' ? 'Stunde' : granularity === 'day' ? 'Tag' : 'Woche',
   );
@@ -166,15 +166,15 @@
     loading = true;
     error = '';
     const outcomes = await Promise.all([
-      apiRequest<unknown>(statsUrl('path'), {
+      apiRequest<StatsResult>(statsUrl('path'), {
         signal,
         fallback: 'Statistik konnte nicht geladen werden.',
       }),
-      apiRequest<unknown>(statsUrl('device'), {
+      apiRequest<StatsResult>(statsUrl('device'), {
         signal,
         fallback: 'Statistik konnte nicht geladen werden.',
       }),
-      apiRequest<unknown>(statsUrl('origin'), {
+      apiRequest<StatsResult>(statsUrl('origin'), {
         signal,
         fallback: 'Statistik konnte nicht geladen werden.',
       }),
@@ -319,9 +319,9 @@
         </div>
         <div class="kpi-tile kpi-tile-top">
           <Eye class="kpi-icon" aria-hidden="true" />
-          <span class="kpi-value kpi-value-top" title={topPath?.Path}>{topPath?.Path ?? '—'}</span>
+          <span class="kpi-value kpi-value-top" title={topPath?.path}>{topPath?.path ?? '—'}</span>
           {#if topPath}
-            <span class="kpi-percent">{formatCount(topPath.Count)} Aufrufe</span>
+            <span class="kpi-percent">{formatCount(topPath.count)} Aufrufe</span>
           {/if}
           <span class="kpi-label">Meistbesuchte Seite</span>
         </div>
@@ -373,9 +373,9 @@
               <tbody>
                 {#each pathRows as row}
                   <tr>
-                    <th scope="row">{formatLabel(row.Period)}</th>
-                    <td>{row.Group}</td>
-                    <td>{formatCount(row.Count)}</td>
+                    <th scope="row">{formatLabel(row.period)}</th>
+                    <td>{row.group}</td>
+                    <td>{formatCount(row.count)}</td>
                   </tr>
                 {/each}
               </tbody>
@@ -407,9 +407,9 @@
               <tbody>
                 {#each audienceRows as row}
                   <tr>
-                    <th scope="row">{formatLabel(row.Period)}</th>
-                    <td>{row.Group}</td>
-                    <td>{formatCount(row.Count)}</td>
+                    <th scope="row">{formatLabel(row.period)}</th>
+                    <td>{row.group}</td>
+                    <td>{formatCount(row.count)}</td>
                   </tr>
                 {/each}
               </tbody>
@@ -426,10 +426,10 @@
               </tr>
             </thead>
             <tbody>
-              {#each pathStats?.TopPaths ?? [] as path}
+              {#each pathStats?.topPaths ?? [] as path}
                 <tr>
-                  <th scope="row">{path.Path}</th>
-                  <td class="table-count">{formatCount(path.Count)}</td>
+                  <th scope="row">{path.path}</th>
+                  <td class="table-count">{formatCount(path.count)}</td>
                 </tr>
               {/each}
             </tbody>
@@ -460,9 +460,9 @@
               <tbody>
                 {#each deviceRows as row}
                   <tr>
-                    <th scope="row">{formatLabel(row.Period)}</th>
-                    <td>{row.Group}</td>
-                    <td>{formatCount(row.Count)}</td>
+                    <th scope="row">{formatLabel(row.period)}</th>
+                    <td>{row.group}</td>
+                    <td>{formatCount(row.count)}</td>
                   </tr>
                 {/each}
               </tbody>
@@ -474,13 +474,13 @@
           <div class="device-block">
             <h3 class="device-title">Gerätekategorien</h3>
             {#each devices as device}
-              {@const share = deviceTotal > 0 ? device.Count / deviceTotal : 0}
+              {@const share = deviceTotal > 0 ? device.count / deviceTotal : 0}
               <div class="device-row">
-                <span class="device-label">{device.Category}</span>
+                <span class="device-label">{device.category}</span>
                 <div class="device-bar-wrap" aria-hidden="true">
                   <div class="device-bar" style="width: {share * 100}%"></div>
                 </div>
-                <span class="device-value">{formatCount(device.Count)}</span>
+                <span class="device-value">{formatCount(device.count)}</span>
                 <span class="device-percent">{formatPercent(share)}</span>
               </div>
             {/each}
@@ -511,9 +511,9 @@
               <tbody>
                 {#each originRows as row}
                   <tr>
-                    <th scope="row">{formatLabel(row.Period)}</th>
-                    <td>{row.Group}</td>
-                    <td>{formatCount(row.Count)}</td>
+                    <th scope="row">{formatLabel(row.period)}</th>
+                    <td>{row.group}</td>
+                    <td>{formatCount(row.count)}</td>
                   </tr>
                 {/each}
               </tbody>
@@ -530,10 +530,10 @@
               </tr>
             </thead>
             <tbody>
-              {#each originStats?.Origins ?? [] as origin}
+              {#each originStats?.origins ?? [] as origin}
                 <tr>
-                  <th scope="row">{origin.Domain}</th>
-                  <td class="table-count">{formatCount(origin.Count)}</td>
+                  <th scope="row">{origin.domain}</th>
+                  <td class="table-count">{formatCount(origin.count)}</td>
                 </tr>
               {/each}
             </tbody>

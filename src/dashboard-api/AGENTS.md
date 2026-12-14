@@ -2,6 +2,7 @@
 
 - Endpoints are `AuthorizationLevel.Function` because SWA injects the key; `website-api` is the reverse, so keep each side as it is.
 - Put each endpoint in one vertical slice under `features/<area>/` (`[Function]` class, `Command`/`Query`/`Result` records, store interface, `Handler`), with shared table entities in `shared/entities`.
+- Every function writes answers through `WriteAsJsonAsync` with the camelCase `JsonSerialization.Options` (set as `WorkerOptions.Serializer` in Program.cs); problem-details names are pinned lowercase, and the assistant's SQLite columns come from AssistantTables, not from this policy.
 - POST/PUT functions read the body through `JsonBodyReader.ReadAsync<T>` in `shared/`, and a request DTO shared by Add and Update lives once in the slice's `*Validierung.cs` with a `ToCommand()`.
 - Partition keys: `alpakas` → `AlpakaPartition`, `gutscheine` → `GutscheinePartition`, `abrechnung` → `AbrechnungPartition`, `produkte` → `ProduktePartition`.
 - A Gutschein's RowKey is its Gutscheinnummer in `{year}{NN}` form; the server assigns it from the Kaufdatum year when left empty and rejects collisions with 'Die angegebene Gutscheinnummer existiert bereits.'

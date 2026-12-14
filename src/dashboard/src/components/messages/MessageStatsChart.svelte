@@ -27,20 +27,20 @@
   let stats = $state<MessageStats | null>(null);
 
   const chartData = $derived.by(() =>
-    stats ? groupStackData(toLongRows(stats.Series), { xKey: 'Period', stackBy: 'kind' }) : [],
+    stats ? groupStackData(toLongRows(stats.series), { xKey: 'Period', stackBy: 'kind' }) : [],
   );
 
-  const total = $derived(stats?.Total ?? 0);
-  const spam = $derived(stats?.Spam ?? 0);
-  const legit = $derived(stats?.Legit ?? 0);
+  const total = $derived(stats?.total ?? 0);
+  const spam = $derived(stats?.spam ?? 0);
+  const legit = $derived(stats?.legit ?? 0);
   const spamPct = $derived(total > 0 ? Math.round((spam / total) * 100) : null);
   const legitPct = $derived(total > 0 ? Math.round((legit / total) * 100) : null);
-  const hasData = $derived(Boolean(stats) && stats!.Series.length > 0);
+  const hasData = $derived(Boolean(stats) && stats!.series.length > 0);
 
   function toLongRows(series: MessagePeriodBucket[]): KindRow[] {
     return series.flatMap((bucket) => [
-      { Period: bucket.Period, kind: 'legit' as const, value: bucket.Legit },
-      { Period: bucket.Period, kind: 'spam' as const, value: bucket.Spam },
+      { Period: bucket.period, kind: 'legit' as const, value: bucket.legit },
+      { Period: bucket.period, kind: 'spam' as const, value: bucket.spam },
     ]);
   }
 
@@ -127,19 +127,20 @@
         </span>
       </div>
 
-      {#if stats && stats.OldCount > 0}
+      {#if stats && stats.oldCount > 0}
         <span class="old-chip">
-          {formatCount(stats.OldCount)} Nachricht{stats.OldCount === 1 ? '' : 'en'} älter als 6 Monate
+          {formatCount(stats.oldCount)} Nachricht{stats.oldCount === 1 ? '' : 'en'} älter als 6 Monate
         </span>
       {/if}
 
       {#if hasData}
         <div class="chart-legend" aria-hidden="true">
-          <span class="legend-item"
-            ><span class="legend-swatch legend-swatch-legit"></span>Legit</span
-          >
-          <span class="legend-item"><span class="legend-swatch legend-swatch-spam"></span>Spam</span
-          >
+          <span class="legend-item">
+            <span class="legend-swatch legend-swatch-legit"></span>Legit
+          </span>
+          <span class="legend-item">
+            <span class="legend-swatch legend-swatch-spam"></span>Spam
+          </span>
         </div>
       {/if}
 
@@ -210,11 +211,11 @@
           </tr>
         </thead>
         <tbody>
-          {#each stats?.Series ?? [] as bucket}
+          {#each stats?.series ?? [] as bucket}
             <tr>
-              <th scope="row">{formatWeekLabel(bucket.Period)}</th>
-              <td>{formatCount(bucket.Legit)}</td>
-              <td>{formatCount(bucket.Spam)}</td>
+              <th scope="row">{formatWeekLabel(bucket.period)}</th>
+              <td>{formatCount(bucket.legit)}</td>
+              <td>{formatCount(bucket.spam)}</td>
             </tr>
           {/each}
         </tbody>

@@ -1,101 +1,108 @@
 /**
- * Casing-tolerant normalizers for the pageviews API.
- * The API answers PascalCase; readers keep their PascalCase result type
- * while the lookup itself accepts both spellings.
+ * Readers for the pageviews API. The answers arrive in camelCase; these
+ * readers only fill gaps of truncated payloads with safe defaults.
  */
-import { asCount, asString, pickCase } from './casing';
 
-export type PathCount = { Path: string; Count: number };
-export type DeviceCount = { Category: string; Count: number };
-export type OriginCount = { Domain: string; Count: number };
-export type Bucket = { Period: string; Group: string | null; Count: number };
-export type AudienceBucket = { Period: string; Visitors: number; Sessions: number };
-export type NavigationCount = { Type: string; Count: number };
+export type PathCount = { path: string; count: number };
+export type DeviceCount = { category: string; count: number };
+export type OriginCount = { domain: string; count: number };
+export type Bucket = { period: string; group: string | null; count: number };
+export type AudienceBucket = { period: string; visitors: number; sessions: number };
+export type NavigationCount = { type: string; count: number };
 export type Granularity = 'week' | 'day' | 'hour';
 export type GroupBy = 'path' | 'device' | 'origin';
 export type ChartType = 'bars-stacked' | 'bars-grouped' | 'line' | 'area';
 
 export type StatsResult = {
-  Total: number;
-  UniquePaths: number;
-  TopPaths: PathCount[];
-  Devices: DeviceCount[];
-  Origins: OriginCount[];
-  Series: Bucket[];
-  Sessions: number;
-  Visitors: number;
-  Navigations: NavigationCount[];
-  AudienceSeries: AudienceBucket[];
-  Granularity: Granularity;
-  GroupBy: GroupBy | 'total';
+  total: number;
+  uniquePaths: number;
+  topPaths: PathCount[];
+  devices: DeviceCount[];
+  origins: OriginCount[];
+  series: Bucket[];
+  sessions: number;
+  visitors: number;
+  navigations: NavigationCount[];
+  audienceSeries: AudienceBucket[];
+  granularity: Granularity;
+  groupBy: GroupBy | 'total';
 };
+
+const asString = (raw: unknown): string => (typeof raw === 'string' ? raw : '');
+
+const asCount = (raw: unknown): number => (typeof raw === 'number' ? raw : 0);
 
 const pathCounts = (raw: unknown): PathCount[] =>
   Array.isArray(raw)
-    ? raw.map((entry) => ({
-        Path: asString(pickCase(entry, 'path')),
-        Count: asCount(pickCase(entry, 'count')),
-      }))
+    ? raw.map((entry) => {
+        const path = entry as PathCount | null;
+        return { path: asString(path?.path), count: asCount(path?.count) };
+      })
     : [];
 
 const deviceCounts = (raw: unknown): DeviceCount[] =>
   Array.isArray(raw)
-    ? raw.map((entry) => ({
-        Category: asString(pickCase(entry, 'category')),
-        Count: asCount(pickCase(entry, 'count')),
-      }))
+    ? raw.map((entry) => {
+        const device = entry as DeviceCount | null;
+        return { category: asString(device?.category), count: asCount(device?.count) };
+      })
     : [];
 
 const originCounts = (raw: unknown): OriginCount[] =>
   Array.isArray(raw)
-    ? raw.map((entry) => ({
-        Domain: asString(pickCase(entry, 'domain')),
-        Count: asCount(pickCase(entry, 'count')),
-      }))
+    ? raw.map((entry) => {
+        const origin = entry as OriginCount | null;
+        return { domain: asString(origin?.domain), count: asCount(origin?.count) };
+      })
     : [];
 
 const buckets = (raw: unknown): Bucket[] =>
   Array.isArray(raw)
-    ? raw.map((entry) => ({
-        Period: asString(pickCase(entry, 'period')),
-        Group: pickCase<string | null>(entry, 'group') ?? null,
-        Count: asCount(pickCase(entry, 'count')),
-      }))
+    ? raw.map((entry) => {
+        const bucket = entry as Bucket | null;
+        return {
+          period: asString(bucket?.period),
+          group: bucket?.group ?? null,
+          count: asCount(bucket?.count),
+        };
+      })
     : [];
 
 const audienceBuckets = (raw: unknown): AudienceBucket[] =>
   Array.isArray(raw)
-    ? raw.map((entry) => ({
-        Period: asString(pickCase(entry, 'period')),
-        Visitors: asCount(pickCase(entry, 'visitors')),
-        Sessions: asCount(pickCase(entry, 'sessions')),
-      }))
+    ? raw.map((entry) => {
+        const bucket = entry as AudienceBucket | null;
+        return {
+          period: asString(bucket?.period),
+          visitors: asCount(bucket?.visitors),
+          sessions: asCount(bucket?.sessions),
+        };
+      })
     : [];
 
 const navigationCounts = (raw: unknown): NavigationCount[] =>
   Array.isArray(raw)
-    ? raw.map((entry) => ({
-        Type: asString(pickCase(entry, 'type')),
-        Count: asCount(pickCase(entry, 'count')),
-      }))
+    ? raw.map((entry) => {
+        const navigation = entry as NavigationCount | null;
+        return { type: asString(navigation?.type), count: asCount(navigation?.count) };
+      })
     : [];
 
 export const normalizePageViewStats = (raw: unknown): StatsResult => {
-  const granularity = pickCase<Granularity>(raw, 'granularity');
-  const groupBy = pickCase<StatsResult['GroupBy']>(raw, 'groupBy');
+  const payload = raw as StatsResult | null;
   return {
-    Total: asCount(pickCase(raw, 'total')),
-    UniquePaths: asCount(pickCase(raw, 'uniquePaths')),
-    TopPaths: pathCounts(pickCase(raw, 'topPaths')),
-    Devices: deviceCounts(pickCase(raw, 'devices')),
-    Origins: originCounts(pickCase(raw, 'origins')),
-    Series: buckets(pickCase(raw, 'series')),
-    Sessions: asCount(pickCase(raw, 'sessions')),
-    Visitors: asCount(pickCase(raw, 'visitors')),
-    Navigations: navigationCounts(pickCase(raw, 'navigations')),
-    AudienceSeries: audienceBuckets(pickCase(raw, 'audienceSeries')),
-    Granularity: granularity ?? 'day',
-    GroupBy: groupBy ?? 'total',
+    total: asCount(payload?.total),
+    uniquePaths: asCount(payload?.uniquePaths),
+    topPaths: pathCounts(payload?.topPaths),
+    devices: deviceCounts(payload?.devices),
+    origins: originCounts(payload?.origins),
+    series: buckets(payload?.series),
+    sessions: asCount(payload?.sessions),
+    visitors: asCount(payload?.visitors),
+    navigations: navigationCounts(payload?.navigations),
+    audienceSeries: audienceBuckets(payload?.audienceSeries),
+    granularity: payload?.granularity ?? 'day',
+    groupBy: payload?.groupBy ?? 'total',
   };
 };
 
@@ -194,19 +201,19 @@ export const statsQueryParams = (range: StatsRange, groupBy: string): URLSearchP
 };
 
 /** Chart row as layerchart consumes it; a null series group reads as Gesamt. */
-export type SeriesRow = { Period: string; Group: string; Count: number };
+export type SeriesRow = { period: string; group: string; count: number };
 
 export const toSeriesRows = (stats: StatsResult | null): SeriesRow[] =>
-  (stats?.Series ?? []).map((row) => ({
-    Period: row.Period,
-    Group: row.Group ?? 'Gesamt',
-    Count: row.Count,
+  (stats?.series ?? []).map((row) => ({
+    period: row.period,
+    group: row.group ?? 'Gesamt',
+    count: row.count,
   }));
 
 export const toAudienceRows = (stats: StatsResult | null): SeriesRow[] =>
-  (stats?.AudienceSeries ?? []).flatMap((entry) => [
-    { Period: entry.Period, Group: 'Besucher', Count: entry.Visitors },
-    { Period: entry.Period, Group: 'Sitzungen', Count: entry.Sessions },
+  (stats?.audienceSeries ?? []).flatMap((entry) => [
+    { period: entry.period, group: 'Besucher', count: entry.visitors },
+    { period: entry.period, group: 'Sitzungen', count: entry.sessions },
   ]);
 
 /** Splits an ISO period string ('yyyy-MM-dd' or 'yyyy-MM-ddTHH:mm') into parts. */

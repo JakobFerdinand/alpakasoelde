@@ -10,12 +10,8 @@
     Sparkles,
     Ticket,
   } from '@lucide/svelte';
-  import { normalizeGutscheine, type Gutschein, type GutscheinRaw } from '../../utils/gutschein';
-  import {
-    normalizeAbrechnungEintraege,
-    type AbrechnungEintrag,
-    type AbrechnungEintragRaw,
-  } from '../../utils/abrechnung';
+  import type { Gutschein } from '../../utils/gutschein';
+  import type { AbrechnungEintrag } from '../../utils/abrechnung';
   import { formatCurrency, formatDate, toNumber } from '../../utils/formatters';
   import { apiRequest, type ApiResult } from '../../utils/api';
   import { normalizeMessageStats, type MessageStats } from '../../utils/messages';
@@ -45,7 +41,7 @@
       : gutscheine.reduce((summe, g) => (!g.eingeloestAm ? summe + toNumber(g.betrag) : summe), 0),
   );
   const spamPct = $derived(
-    stats && stats.Total > 0 ? Math.round((stats.Spam / stats.Total) * 100) : null,
+    stats && stats.total > 0 ? Math.round((stats.spam / stats.total) * 100) : null,
   );
 
   const hofTiles = $derived<Tile[]>([
@@ -89,11 +85,11 @@
       icon: Inbox,
       href: '/website/messages',
       title: 'Nachrichten',
-      value: stats === null ? null : String(stats.Total),
+      value: stats === null ? null : String(stats.total),
       detail:
         stats === null
           ? null
-          : stats.Total === 0
+          : stats.total === 0
             ? 'Keine Nachrichten in 30 Tagen'
             : `${spamPct} % Spam`,
     },
@@ -124,28 +120,21 @@
 
   async function load() {
     const [alpakasOutcome, abrechnungOutcome, gutscheineOutcome, statsOutcome] = await Promise.all([
-      apiRequest<unknown[]>('/api/alpakas'),
-      apiRequest<unknown>('/api/abrechnung?jahr=alle'),
-      apiRequest<unknown>('/api/gutscheine'),
+      apiRequest<{ id: string }[]>('/api/alpakas'),
+      apiRequest<AbrechnungEintrag[]>('/api/abrechnung?jahr=alle'),
+      apiRequest<Gutschein[]>('/api/gutscheine'),
       apiRequest<unknown>('/api/messages/stats?days=30'),
     ]);
 
-    const alpakas = toData(alpakasOutcome);
-    alpakaCount = Array.isArray(alpakas) ? alpakas.length : null;
-    const abrechnungRaw = toData(abrechnungOutcome);
-    const eintraege =
-      abrechnungRaw !== null
-        ? normalizeAbrechnungEintraege(abrechnungRaw as AbrechnungEintragRaw[])
-        : null;
+    alpakaCount = toData(alpakasOutcome)?.length ?? null;
+    const eintraege = toData(abrechnungOutcome);
+    // Ereignisse sind die Abrechnungs-Buchungen mit Tierbezug (ADR 0003).
     ereignisse =
-      eintraege === null
-        ? null
-        : eintraege.filter((eintrag) => eintrag.art === 'ausgabe' && eintrag.alpakaIds.length > 0);
-    const gutscheineRaw = toData(gutscheineOutcome);
-    gutscheine =
-      gutscheineRaw !== null ? normalizeGutscheine(gutscheineRaw as GutscheinRaw[]) : null;
+      eintraege?.filter((eintrag) => eintrag.art === 'ausgabe' && eintrag.alpakaIds.length > 0) ??
+      null;
+    gutscheine = toData(gutscheineOutcome);
     const statsRaw = toData(statsOutcome);
-    stats = statsRaw !== null ? normalizeMessageStats(statsRaw) : null;
+    stats = statsRaw === null ? null : normalizeMessageStats(statsRaw);
   }
 
   onMount(load);

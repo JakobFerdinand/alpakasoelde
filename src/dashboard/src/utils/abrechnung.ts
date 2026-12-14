@@ -1,11 +1,12 @@
 import { istKassenBuchung, kassenPerson, KASSEN_PERSONEN } from './kassenbuch';
 
 /**
- * Abrechnung type definitions and normalization utilities.
+ * Abrechnung type definitions.
  *
  * The API merges two sources into one list: own book entries ("buchung",
  * editable — Ereignisse sind Ausgaben mit Alpaka-Bezug darunter) and sold
- * vouchers ("gutschein", read-only).
+ * vouchers ("gutschein", read-only). GET /api/abrechnung answers every field
+ * in camelCase, so this interface is the payload shape one to one.
  */
 
 export interface AbrechnungEintrag {
@@ -25,79 +26,6 @@ export interface AbrechnungEintrag {
   gegenbuchungId?: string | null;
   privatPerson?: string | null;
 }
-
-export interface AbrechnungEintragRaw {
-  id?: string;
-  Id?: string;
-  quelle?: string;
-  Quelle?: string;
-  art?: string;
-  Art?: string;
-  datum?: string;
-  Datum?: string;
-  bezeichnung?: string;
-  Bezeichnung?: string;
-  kategorie?: string | null;
-  Kategorie?: string | null;
-  person?: string | null;
-  Person?: string | null;
-  notiz?: string | null;
-  Notiz?: string | null;
-  alpakaIds?: string[];
-  AlpakaIds?: string[];
-  anzahl?: number;
-  Anzahl?: number;
-  einzelpreis?: number;
-  Einzelpreis?: number;
-  betrag?: number;
-  Betrag?: number;
-  bezahlt?: boolean;
-  Bezahlt?: boolean;
-  gegenbuchungId?: string | null;
-  GegenbuchungId?: string | null;
-  privatPerson?: string | null;
-  PrivatPerson?: string | null;
-}
-
-/**
- * Normalizes an abrechnung entry to handle both camelCase and PascalCase field names.
- */
-export const normalizeAbrechnungEintrag = (
-  eintrag: AbrechnungEintragRaw | null | undefined,
-): AbrechnungEintrag => ({
-  id: eintrag?.id ?? eintrag?.Id ?? '',
-  quelle: (eintrag?.quelle ?? eintrag?.Quelle ?? 'buchung') as AbrechnungEintrag['quelle'],
-  art: (eintrag?.art ?? eintrag?.Art ?? 'einnahme') as AbrechnungEintrag['art'],
-  datum: eintrag?.datum ?? eintrag?.Datum ?? '',
-  bezeichnung: eintrag?.bezeichnung ?? eintrag?.Bezeichnung ?? '',
-  kategorie: eintrag?.kategorie ?? eintrag?.Kategorie ?? null,
-  person: kassenPerson(
-    eintrag?.art ?? eintrag?.Art ?? 'einnahme',
-    eintrag?.person ?? eintrag?.Person,
-  ),
-  notiz: eintrag?.notiz ?? eintrag?.Notiz ?? null,
-  alpakaIds: Array.isArray(eintrag?.alpakaIds)
-    ? eintrag.alpakaIds
-    : Array.isArray(eintrag?.AlpakaIds)
-      ? eintrag.AlpakaIds
-      : [],
-  anzahl: eintrag?.anzahl ?? eintrag?.Anzahl ?? 1,
-  einzelpreis: eintrag?.einzelpreis ?? eintrag?.Einzelpreis ?? 0,
-  betrag: eintrag?.betrag ?? eintrag?.Betrag ?? 0,
-  bezahlt: eintrag?.bezahlt ?? eintrag?.Bezahlt ?? true,
-  gegenbuchungId: eintrag?.gegenbuchungId ?? eintrag?.GegenbuchungId ?? null,
-  privatPerson: eintrag?.privatPerson ?? eintrag?.PrivatPerson ?? null,
-});
-
-/**
- * Normalizes an array of abrechnung entries.
- */
-export const normalizeAbrechnungEintraege = (
-  eintraege: AbrechnungEintragRaw[] | null | undefined,
-): AbrechnungEintrag[] => {
-  if (!Array.isArray(eintraege)) return [];
-  return eintraege.map(normalizeAbrechnungEintrag);
-};
 
 export interface AbrechnungBuchung {
   art: 'einnahme' | 'ausgabe' | 'bareinlage' | 'barentnahme';

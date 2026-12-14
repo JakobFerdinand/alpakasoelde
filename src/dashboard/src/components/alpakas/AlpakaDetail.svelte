@@ -1,16 +1,16 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import EventList from './EventList.svelte';
-  import { normalizeEvents, type EventListItem } from '../../utils/events';
   import { calculateAge, formatDateForInput, formatDateLong } from '../../utils/formatters';
   import { apiRequest } from '../../utils/api';
+  import type { Ereignis } from '../../utils/ereignisse';
 
   type Alpaka = {
-    Id: string;
-    Name: string;
-    Geburtsdatum: string;
-    ImageUrl: string | null;
-    Events?: unknown;
+    id: string;
+    name: string;
+    geburtsdatum: string;
+    imageUrl: string | null;
+    events: Ereignis[];
   };
 
   const MAX_FILE_SIZE = 15 * 1024 * 1024;
@@ -26,8 +26,8 @@
   let photoFile = $state<File | null>(null);
 
   const loading = $derived(currentAlpaka === null && error === '');
-  const alpakaEvents = $derived<EventListItem[] | null>(
-    currentAlpaka ? normalizeEvents(currentAlpaka.Events ?? []) : null,
+  const alpakaEvents = $derived<Ereignis[] | null>(
+    currentAlpaka === null ? null : (currentAlpaka.events ?? []),
   );
 
   const searchParams = new URLSearchParams(window.location.search);
@@ -37,8 +37,8 @@
     if (!currentAlpaka) return;
     editMode = true;
     status = '';
-    name = currentAlpaka.Name ?? '';
-    geburtsdatum = formatDateForInput(currentAlpaka.Geburtsdatum);
+    name = currentAlpaka.name ?? '';
+    geburtsdatum = formatDateForInput(currentAlpaka.geburtsdatum);
     photoFile = null;
   }
 
@@ -46,8 +46,8 @@
     if (!currentAlpaka) return;
     editMode = false;
     status = '';
-    name = currentAlpaka.Name ?? '';
-    geburtsdatum = formatDateForInput(currentAlpaka.Geburtsdatum);
+    name = currentAlpaka.name ?? '';
+    geburtsdatum = formatDateForInput(currentAlpaka.geburtsdatum);
     photoFile = null;
   }
 
@@ -91,15 +91,15 @@
   }
 
   async function loadAlpaka(id: string) {
-    const outcome = await apiRequest<unknown>(`/api/alpakas/${encodeURIComponent(id)}`, {
+    const outcome = await apiRequest<Alpaka>(`/api/alpakas/${encodeURIComponent(id)}`, {
       fallback: 'Alpaka konnte nicht geladen werden.',
     });
 
     if (outcome.ok) {
-      const updated = outcome.data as Alpaka;
+      const updated = outcome.data;
       currentAlpaka = updated;
-      name = updated.Name ?? '';
-      geburtsdatum = formatDateForInput(updated.Geburtsdatum);
+      name = updated.name;
+      geburtsdatum = formatDateForInput(updated.geburtsdatum);
     } else {
       console.error('Failed to load alpaka', outcome);
       error =
@@ -157,17 +157,17 @@
         <p class="error">{error}</p>
       {:else if currentAlpaka}
         <div class="alpaka-detail-content">
-          {#if currentAlpaka.ImageUrl}
-            <img class="alpaka-photo" src={currentAlpaka.ImageUrl} alt={currentAlpaka.Name} />
+          {#if currentAlpaka.imageUrl}
+            <img class="alpaka-photo" src={currentAlpaka.imageUrl} alt={currentAlpaka.name} />
           {:else}
-            <div class="alpaka-photo placeholder">{currentAlpaka.Name.charAt(0).toUpperCase()}</div>
+            <div class="alpaka-photo placeholder">{currentAlpaka.name.charAt(0).toUpperCase()}</div>
           {/if}
 
-          <h2>{currentAlpaka.Name}</h2>
+          <h2>{currentAlpaka.name}</h2>
 
           {#if !editMode}
-            <p class="alpaka-meta">Alter: {calculateAge(currentAlpaka.Geburtsdatum)}</p>
-            <p class="alpaka-meta">Geburtsdatum: {formatDateLong(currentAlpaka.Geburtsdatum)}</p>
+            <p class="alpaka-meta">Alter: {calculateAge(currentAlpaka.geburtsdatum)}</p>
+            <p class="alpaka-meta">Geburtsdatum: {formatDateLong(currentAlpaka.geburtsdatum)}</p>
             {#if status}
               <p class="edit-status" role="status">{status}</p>
             {/if}
@@ -208,9 +208,9 @@
               </div>
               <div class="form-actions">
                 <button type="button" class="ghost-button" onclick={exitEditMode}>Abbrechen</button>
-                <button type="submit" class="primary-button" disabled={saving}
-                  >Änderungen speichern</button
-                >
+                <button type="submit" class="primary-button" disabled={saving}>
+                  Änderungen speichern
+                </button>
               </div>
               {#if status}
                 <p class="edit-status" role="status">{status}</p>
@@ -230,7 +230,6 @@
           id="alpaka-events-content"
           loadingText="Lade Ereignisse..."
           emptyText="Keine Ereignisse vorhanden."
-          showAlpakaNames={false}
           events={alpakaEvents}
         />
       </div>

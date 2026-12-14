@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { apiRequest } from '../src/utils/api';
-import { pickCase } from '../src/utils/casing';
 
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), {
@@ -55,7 +54,9 @@ describe('apiRequest', () => {
     });
   });
 
-  test('accepts a PascalCase Detail on a non-ok response', async () => {
+  test('falls back on a non-ok response with a PascalCase or missing detail', async () => {
+    // Die API pinnt die Problemdetails-Namen auf Kleinbuchstaben; ein
+    // abweichender Körper fällt auf die deutsche Fallback-Meldung zurück.
     stubFetch(() => json({ Title: 'Fehler', Status: 403, Detail: 'Kein Zugriff.' }, 403));
 
     const outcome = await apiRequest('/api/gutscheine', {
@@ -66,7 +67,7 @@ describe('apiRequest', () => {
       ok: false,
       kind: 'status',
       status: 403,
-      message: 'Kein Zugriff.',
+      message: 'Gutschein konnte nicht gespeichert werden.',
     });
   });
 
@@ -146,29 +147,5 @@ describe('apiRequest', () => {
       kind: 'network',
       message: 'Nachrichten konnten nicht geladen werden.',
     });
-  });
-});
-
-describe('pickCase', () => {
-  test('reads the value under the camelCase spelling', () => {
-    expect(pickCase<number>({ total: 3 }, 'total')).toBe(3);
-  });
-
-  test('reads the PascalCase spelling when camelCase is absent', () => {
-    expect(pickCase<number>({ Total: 3 }, 'total')).toBe(3);
-  });
-
-  test('keeps an explicit null instead of peeking at the other casing', () => {
-    expect(pickCase<number | null>({ cost: null, Cost: 5 }, 'cost')).toBeNull();
-  });
-
-  test('returns undefined for keys that are nowhere in the payload', () => {
-    expect(pickCase<number>({ Spam: 1 }, 'legit')).toBeUndefined();
-  });
-
-  test('returns undefined for anything that is not an object', () => {
-    expect(pickCase<number>(null, 'total')).toBeUndefined();
-    expect(pickCase<number>('2025', 'total')).toBeUndefined();
-    expect(pickCase<number>(undefined, 'total')).toBeUndefined();
   });
 });
