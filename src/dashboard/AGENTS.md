@@ -7,3 +7,4 @@
 - Reuse the table utilities under Inline-Editor Tables in `src/styles/global.css` for the Abrechnung tables; the stacked-cards layout is opt-in through the `karten-tabelle` class on the table.
 - Suggestion fields in the Abrechnung pages use `src/components/abrechnung/VorschlagsEingabe.svelte` instead of `<datalist>`, because native `<datalist>` popups never appear on the iPad. Suggestion lists must not contain duplicate texts: the list is keyed by text, and duplicate keys abort its rendering.
 - Call the API through `apiRequest` in `src/utils/api.ts`: a failed GET with an expired session sends the user to the login again.
+- `public/sw.js` caches the shell for the installed homescreen app: after changing shell assets (HTML, CSS, fonts), bump its `VERSION`, or installed apps keep serving the old cache.
