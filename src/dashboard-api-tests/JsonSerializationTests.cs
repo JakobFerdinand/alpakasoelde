@@ -16,7 +16,9 @@ public sealed class JsonSerializationTests
 		// in Program.cs ist exakt so konfiguriert.
 		var serializer = new JsonObjectSerializer(JsonSerialization.Options);
 
-		string json = serializer.Serialize(new Beispiel("Heu", 2, null)).ToString();
+		string json = serializer
+			.Serialize(new Beispiel("Heu", 2, null), cancellationToken: TestContext.Current.CancellationToken)
+			.ToString();
 
 		Assert.Equal("""{"bezeichnung":"Heu","anzahl":2,"kategorie":null}""", json);
 	}
