@@ -9,10 +9,6 @@ interface Props {
 }
 
 const { title } = Astro.props;
-// PROTOTYPE: ?variant=A|B|C ersetzt die Navbar durch eine Mobile-Nav-Variante.
-const variantParam = Astro.url.searchParams.get('variant');
-const prototypVariante =
-  variantParam === 'A' || variantParam === 'B' || variantParam === 'C' ? variantParam : null;
 ---
 
 <!doctype html>
@@ -26,11 +22,8 @@ const prototypVariante =
     <a href="#main-content" class="skip-link">
       Zum Inhalt springen
     </a>
-    {prototypVariante ? (
-      <PrototypeMobileNav client:only="svelte" variant={prototypVariante} />
-    ) : (
-      <DashboardNavbar client:only="svelte" />
-    )}
+    <DashboardNavbar client:only="svelte" />
+    <PrototypeMobileNav client:only="svelte" />
     <main id="main-content">
       <slot />
     </main>
@@ -39,6 +32,19 @@ const prototypVariante =
       // geladene Seite, statt einen Safari-Fehler zu zeigen.
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('/sw.js');
+      }
+    </script>
+    <script is:inline>
+      // PROTOTYPE: ?variant=A|B|C – die statisch gebauten Seiten können
+      // Query-Parameter serverseitig nicht auslesen, deshalb entscheidet hier
+      // der Browser statt Astro.url. Ohne Parameter passiert nichts. Am Ende
+      // des Body, damit die Navbar und das Icon-Element schon existieren.
+      var v = new URLSearchParams(location.search).get('variant');
+      if (v === 'A' || v === 'B' || v === 'C') {
+        var icon = document.querySelector('link[rel="apple-touch-icon"]');
+        if (icon) icon.setAttribute('href', '/prototype-icons/icon-' + v.toLowerCase() + '.png');
+        var nav = document.querySelector('.navbar');
+        if (nav) nav.style.display = 'none';
       }
     </script>
   </body>

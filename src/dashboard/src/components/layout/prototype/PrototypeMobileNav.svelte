@@ -1,23 +1,28 @@
 <!--
-  PROTOTYPE: Umschalter für die drei Mobile-Nav-Varianten, nur aktiv wenn
-  ?variant=A|B|C gesetzt ist (DashboardLayout.astro mountet dieses Element nur
-  dann statt der normalen Navbar). Pfeile oder Pfeiltasten wechseln.
+  PROTOTYPE: Umschalter für die drei Mobile-Nav-Varianten. Da die Seiten
+  statisch gebaut sind, liest diese Komponente ?variant= selbst im Browser aus
+  (client:only) und entfernt im Variant-Fall die normale Navbar. Ohne Parameter
+  rendert sie nichts. Pfeile oder Pfeiltasten wechseln.
 -->
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { ArrowLeft, ArrowRight } from '@lucide/svelte';
   import MobileNavTabbar from './MobileNavTabbar.svelte';
   import MobileNavDrawer from './MobileNavDrawer.svelte';
   import MobileNavDock from './MobileNavDock.svelte';
   import { varianten, type Variante } from './nav-data';
 
-  let { variant }: { variant: Variante } = $props();
+  const variante = new URLSearchParams(window.location.search).get('variant');
+  const aktiv: Variante | null =
+    variante === 'A' || variante === 'B' || variante === 'C' ? variante : null;
 
   const reihenfolge: Variante[] = ['A', 'B', 'C'];
 
   function wechsel(richtung: number): void {
+    if (!aktiv) return;
     const naechste =
       reihenfolge[
-        (reihenfolge.indexOf(variant) + richtung + reihenfolge.length) % reihenfolge.length
+        (reihenfolge.indexOf(aktiv) + richtung + reihenfolge.length) % reihenfolge.length
       ];
     const url = new URL(window.location.href);
     url.searchParams.set('variant', naechste);
@@ -25,36 +30,60 @@
   }
 
   function taste(e: KeyboardEvent): void {
-    const aktiv = document.activeElement as HTMLElement | null;
+    const fokus = document.activeElement as HTMLElement | null;
     if (
-      aktiv &&
-      (aktiv.tagName === 'INPUT' || aktiv.tagName === 'TEXTAREA' || aktiv.isContentEditable)
+      fokus &&
+      (fokus.tagName === 'INPUT' || fokus.tagName === 'TEXTAREA' || fokus.isContentEditable)
     )
       return;
     if (e.key === 'ArrowLeft') wechsel(-1);
     if (e.key === 'ArrowRight') wechsel(1);
   }
+
+  // Interne Links kriegen den Variant-Parameter mit, damit die Variante beim
+  // Navigieren nicht verloren geht (statische Seiten übernehmen nichts selbst).
+  function linkFangen(e: MouseEvent): void {
+    if (!aktiv) return;
+    const a = (e.target as HTMLElement | null)?.closest('a[href]');
+    if (!a) return;
+    const href = a.getAttribute('href') ?? '';
+    if (!href || href.startsWith('#') || /^(https?:)?\/\//.test(href) || href.startsWith('mailto:'))
+      return;
+    const url = new URL(href, window.location.href);
+    if (url.origin !== window.location.origin) return;
+    url.searchParams.set('variant', aktiv);
+    a.setAttribute('href', url.pathname + url.search + url.hash);
+  }
+
+  onMount(() => {
+    if (!aktiv) return;
+    document.querySelector('.navbar')?.remove();
+    document.addEventListener('click', linkFangen, true);
+    return () => document.removeEventListener('click', linkFangen, true);
+  });
 </script>
 
 <svelte:window onkeydown={taste} />
 
-{#if variant === 'A'}
+{#if aktiv === 'A'}
   <MobileNavTabbar />
-{:else if variant === 'B'}
+{:else if aktiv === 'B'}
   <MobileNavDrawer />
-{:else if variant === 'C'}
+{:else if aktiv === 'C'}
   <MobileNavDock />
 {/if}
 
-<div class="schalter" aria-label="Prototyp-Variante wechseln">
-  <button type="button" aria-label="Vorherige Variante" onclick={() => wechsel(-1)}>
-    <ArrowLeft aria-hidden="true" />
-  </button>
-  <span>{variant} · {varianten[variant].name}</span>
-  <button type="button" aria-label="Nächste Variante" onclick={() => wechsel(1)}>
-    <ArrowRight aria-hidden="true" />
-  </button>
-</div>
+{#if aktiv}
+  <div class="schalter" aria-label="Prototyp-Variante wechseln">
+    <button type="button" aria-label="Vorherige Variante" onclick={() => wechsel(-1)}>
+      <ArrowLeft aria-hidden="true" />
+    </button>
+    <span>{aktiv} · {varianten[aktiv].name}</span>
+    <button type="button" aria-label="Nächste Variante" onclick={() => wechsel(1)}>
+      <ArrowRight aria-hidden="true" />
+    </button>
+  </div>
+{/if}
 
 <style>
   .schalter {
