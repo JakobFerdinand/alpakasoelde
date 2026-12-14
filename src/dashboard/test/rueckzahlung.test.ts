@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'vitest';
-import { normalizeAbrechnungEintrag, type AbrechnungEintragRaw } from '../src/utils/abrechnung';
+import { eintrag as vollstaendig } from './fixtures/eintrag';
 import { rueckzahlungsrechnung, rueckzahlungsStichtag } from '../src/utils/rueckzahlung';
 
-const eintrag = (werte: AbrechnungEintragRaw) =>
-  normalizeAbrechnungEintrag({ datum: '2026-12-13', ...werte });
+const eintrag = (werte: Parameters<typeof vollstaendig>[0]) =>
+  vollstaendig({ datum: '2026-12-13', ...werte });
 
 describe('Stichtag der Rückzahlungsrechnung', () => {
   test('begrenzt vergangene Jahre auf deren Jahresende, sonst auf heute', () => {

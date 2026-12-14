@@ -1,51 +1,20 @@
 import { expect, test } from 'vitest';
-import { EVENT_TYPE_ICON_KEYS, normalizeEvents } from '../src/utils/events';
+import { EVENT_TYPE_ICON_KEYS, type Ereignis } from '../src/utils/ereignisse';
 
-test('normalizeEvents accepts both API casings and defaults the rest', () => {
-  const events = normalizeEvents([
-    {
-      eventType: 'Entwurmen',
-      eventDate: '2025-04-01',
-      alpakaNames: ['Richard'],
-      comment: 'Frühjahrskur',
-      cost: 42,
-    },
-    {
-      EventType: 'Scheren',
-      EventDate: '2025-05-02',
-      AlpakaNames: ['Ludwig', 'Amadeus'],
-      Comment: 'Ganze Herde',
-      Cost: 180,
-    },
-    { eventType: 'Impfen', eventDate: '2025-06-03' },
-  ]);
+test('ein Ereignis trägt die Felder des Alpaka-Detail-Endpunkts', () => {
+  const ereignis: Ereignis = {
+    id: 'e1',
+    eventType: 'Entwurmen',
+    eventDate: '2025-04-01',
+    comment: 'Frühjahrskur',
+    cost: 42,
+  };
 
-  expect(events).toEqual([
-    {
-      eventType: 'Entwurmen',
-      eventDate: '2025-04-01',
-      alpakaNames: ['Richard'],
-      comment: 'Frühjahrskur',
-      cost: 42,
-    },
-    {
-      eventType: 'Scheren',
-      eventDate: '2025-05-02',
-      alpakaNames: ['Ludwig', 'Amadeus'],
-      comment: 'Ganze Herde',
-      cost: 180,
-    },
-    { eventType: 'Impfen', eventDate: '2025-06-03', alpakaNames: [], comment: '', cost: null },
-  ]);
+  expect(ereignis.eventType).toBe('Entwurmen');
+  expect(ereignis.cost).toBe(42);
 });
 
-test('normalizeEvents returns an empty list for anything that is not an array', () => {
-  expect(normalizeEvents(undefined)).toEqual([]);
-  expect(normalizeEvents(null)).toEqual([]);
-  expect(normalizeEvents({ eventType: 'Impfen' })).toEqual([]);
-});
-
-test('every icon key maps a lowercased event type', () => {
+test('jeder Icon-Schlüssel mapped einen kleingeschriebenen Ereignistyp', () => {
   // Lookups happen on lowercased event types, so an uppercase key would never hit.
   for (const eventType of Object.keys(EVENT_TYPE_ICON_KEYS)) {
     expect(eventType).toBe(eventType.toLowerCase());

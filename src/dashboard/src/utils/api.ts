@@ -29,10 +29,11 @@ type ApiAbortedOutcome = {
 export type ApiResult<T> =
   { ok: true; data: T } | ApiStatusOutcome | ApiNetworkOutcome | ApiAbortedOutcome;
 
-/** Problem-details payload (JSON casing varies: `detail` / `Detail`). */
+/**
+ * Problem-details payload; the API pins these JSON names in lowercase.
+ */
 type ProblemDetails = {
   detail?: string;
-  Detail?: string;
 };
 
 export type ApiRequestOptions = RequestInit & {
@@ -48,12 +49,12 @@ const defaultStatusFallback = (status: number): string =>
 const DEFAULT_NETWORK_FALLBACK = 'Der Server ist momentan nicht erreichbar.';
 
 /**
- * Reads the human-readable message from a problem-details body, trying `detail`
- * and `Detail`, falling back to `fallback` (or a German default).
+ * Reads the human-readable message from a problem-details body, falling back
+ * to `fallback` (or a German default).
  */
 const problemMessage = (body: unknown, status: number, fallback?: string): string => {
   const details = typeof body === 'object' && body !== null ? (body as ProblemDetails) : null;
-  return details?.detail || details?.Detail || fallback || defaultStatusFallback(status);
+  return details?.detail || fallback || defaultStatusFallback(status);
 };
 
 const isAbortError = (error: unknown): boolean =>

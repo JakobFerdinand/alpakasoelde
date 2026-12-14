@@ -46,7 +46,7 @@
     ontransform,
   }: Props = $props();
 
-  const colorKeys = $derived(Array.from(new Set(rows.map((row) => row.Group))));
+  const colorKeys = $derived(Array.from(new Set(rows.map((row) => row.group))));
   const keyColors = $derived(
     colorKeys.map((_, index) => chartPalette[index % chartPalette.length]),
   );
@@ -55,7 +55,7 @@
   const stackedData = $derived.by(() =>
     rows.length
       ? groupStackData(
-          rows.map((row) => ({ Period: row.Period, Group: row.Group, value: row.Count })),
+          rows.map((row) => ({ Period: row.period, Group: row.group, value: row.count })),
           { xKey: 'Period', stackBy: 'Group' },
         )
       : [],
@@ -63,11 +63,11 @@
 
   const groupedData = $derived.by(() => {
     if (!rows.length) return [];
-    const periods = Array.from(new Set(rows.map((row) => row.Period)));
+    const periods = Array.from(new Set(rows.map((row) => row.period)));
     return periods.map((period) => {
       const rowOut: Record<string, string | number> = { Period: period };
       for (const key of colorKeys) {
-        rowOut[key] = rows.find((r) => r.Period === period && r.Group === key)?.Count ?? 0;
+        rowOut[key] = rows.find((r) => r.period === period && r.group === key)?.count ?? 0;
       }
       return rowOut;
     });
@@ -153,9 +153,9 @@
             <Tooltip.List>
               {#each data.data as item}
                 <Tooltip.Item
-                  label={item.Group}
+                  label={item.group}
                   value={item.value}
-                  color={context.cScale?.(item.Group)}
+                  color={context.cScale?.(item.group)}
                   format="integer"
                   valueAlign="right"
                 />

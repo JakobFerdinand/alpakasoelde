@@ -1,9 +1,10 @@
 /**
- * Produkt type definitions and normalization utilities.
+ * Produkt type definitions.
  *
  * Produkte sind die Stammdaten hinter den Kassenbuch-Vorschlägen und der
  * Sortiment-Übersicht auf der Abrechnungsseite: Name, Preis und der Tag,
- * ab dem sie aus dem Sortiment sind (null = im Sortiment).
+ * ab dem sie aus dem Sortiment sind (null = im Sortiment). GET /api/produkte
+ * antwortet jedes Feld in camelCase, dieses Interface ist die Payload-Form.
  */
 
 export interface Produkt {
@@ -12,35 +13,6 @@ export interface Produkt {
   preis: number;
   sortimentAus: string | null;
 }
-
-export interface ProduktRaw {
-  id?: string;
-  Id?: string;
-  name?: string;
-  Name?: string;
-  preis?: number;
-  Preis?: number;
-  sortimentAus?: string | null;
-  SortimentAus?: string | null;
-}
-
-/**
- * Normalizes a produkt to handle both camelCase and PascalCase field names.
- */
-export const normalizeProdukt = (produkt: ProduktRaw | null | undefined): Produkt => ({
-  id: produkt?.id ?? produkt?.Id ?? '',
-  name: produkt?.name ?? produkt?.Name ?? '',
-  preis: produkt?.preis ?? produkt?.Preis ?? 0,
-  sortimentAus: produkt?.sortimentAus ?? produkt?.SortimentAus ?? null,
-});
-
-/**
- * Normalizes an array of produkte.
- */
-export const normalizeProdukte = (produkte: ProduktRaw[] | null | undefined): Produkt[] => {
-  if (!Array.isArray(produkte)) return [];
-  return produkte.map(normalizeProdukt);
-};
 
 export interface ProduktBuchung {
   name: string;

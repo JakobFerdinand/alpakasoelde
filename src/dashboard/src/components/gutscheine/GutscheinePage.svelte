@@ -4,12 +4,7 @@
   import FormField from '../ui/FormField.svelte';
   import GutscheinListe from './GutscheinListe.svelte';
   import { apiRequest, RequestGate } from '../../utils/api';
-  import {
-    normalizeGutschein,
-    normalizeGutscheine,
-    type Gutschein,
-    type GutscheinRaw,
-  } from '../../utils/gutschein';
+  import type { Gutschein } from '../../utils/gutschein';
 
   const listGate = new RequestGate();
 
@@ -65,13 +60,13 @@
     const signal = listGate.start();
     gutscheine = null;
     listFehler = '';
-    const outcome = await apiRequest<unknown>('/api/gutscheine', {
+    const outcome = await apiRequest<Gutschein[]>('/api/gutscheine', {
       signal,
       fallback: 'Gutscheine konnten nicht geladen werden.',
     });
     if (!listGate.isCurrent(signal)) return;
     if (outcome.ok) {
-      listeRendern(normalizeGutscheine(outcome.data as GutscheinRaw[]));
+      listeRendern(Array.isArray(outcome.data) ? outcome.data : []);
     } else if (outcome.kind !== 'aborted') {
       console.error(outcome.message);
       listFehler = 'Gutscheine konnten nicht geladen werden.';
@@ -90,7 +85,7 @@
     sendenDisabled = true;
     sendenText = 'Speichern...';
 
-    const outcome = await apiRequest<unknown>('/api/gutscheine', {
+    const outcome = await apiRequest<Gutschein>('/api/gutscheine', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -114,9 +109,7 @@
       betrag = '';
       eingeloestAm = '';
       verkauftAn = '';
-      statusAnzeigen(
-        `Gutschein ${normalizeGutschein(outcome.data as GutscheinRaw).gutscheinnummer} wurde gespeichert.`,
-      );
+      statusAnzeigen(`Gutschein ${outcome.data.gutscheinnummer} wurde gespeichert.`);
       await gutscheineLaden();
     }
 
@@ -245,9 +238,9 @@
           >
             <input id="eingeloestAm" name="eingeloestAm" type="date" bind:value={eingeloestAm} />
           </FormField>
-          <button id="senden-button" type="submit" class="primary-button" disabled={sendenDisabled}
-            >{sendenText}</button
-          >
+          <button id="senden-button" type="submit" class="primary-button" disabled={sendenDisabled}>
+            {sendenText}
+          </button>
           {#if status}
             <p id="gutschein-status" class="status-message" class:error={statusIsError}>{status}</p>
           {/if}

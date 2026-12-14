@@ -7,13 +7,12 @@ import {
   monatsSummen,
   nachKategorie,
   nachProdukt,
-  normalizeAbrechnungEintrag,
-  type AbrechnungEintragRaw,
 } from '../src/utils/abrechnung';
+import { eintrag } from './fixtures/eintrag';
 
 describe('buchungVonEintrag', () => {
   test('rundet eine Zeile über die Buchung in dieselbe Zeile zurück', () => {
-    const eintrag = normalizeAbrechnungEintrag({
+    const zeile = eintrag({
       id: 'x',
       quelle: 'buchung',
       art: 'einnahme',
@@ -27,7 +26,7 @@ describe('buchungVonEintrag', () => {
       betrag: 24,
       bezahlt: false,
     });
-    const buchung = buchungVonEintrag(eintrag);
+    const buchung = buchungVonEintrag(zeile);
     expect(buchung).toEqual({
       art: 'einnahme',
       datum: '2026-07-05',
@@ -42,13 +41,11 @@ describe('buchungVonEintrag', () => {
       bezahlt: false,
     });
     // Die API rund-trippt: PUT der Buchung liefert dieselbe Zeile zurück.
-    expect(normalizeAbrechnungEintrag({ id: 'x', ...buchung } as AbrechnungEintragRaw)).toEqual(
-      eintrag,
-    );
+    expect(eintrag({ id: 'x', ...buchung })).toEqual(zeile);
   });
 
   test('behält Ausgabe-Felder inklusive Tierbezug', () => {
-    const eintrag = normalizeAbrechnungEintrag({
+    const zeile = eintrag({
       id: 'y',
       art: 'ausgabe',
       datum: '2026-07-10',
@@ -58,7 +55,7 @@ describe('buchungVonEintrag', () => {
       alpakaIds: ['a1'],
       betrag: 60,
     });
-    expect(buchungVonEintrag(eintrag)).toMatchObject({
+    expect(buchungVonEintrag(zeile)).toMatchObject({
       art: 'ausgabe',
       kategorie: 'Tierarzt',
       notiz: 'Regelmäßig',
@@ -70,17 +67,18 @@ describe('buchungVonEintrag', () => {
   test.each(['bareinlage', 'barentnahme'] as const)(
     'rund-trippt eine %s ohne Kategorie und Tierbezug',
     (art) => {
-      const eintrag = normalizeAbrechnungEintrag({
+      const zeile = eintrag({
         id: 'k1',
         art,
         datum: '2026-07-12',
         bezeichnung: 'Kasse aufgefüllt',
         notiz: 'Von der Bank',
+        person: 'Marlene Diermair',
         anzahl: 1,
         einzelpreis: 200,
         betrag: 200,
       });
-      const buchung = buchungVonEintrag(eintrag);
+      const buchung = buchungVonEintrag(zeile);
       expect(buchung).toEqual({
         art,
         datum: '2026-07-12',
@@ -94,17 +92,15 @@ describe('buchungVonEintrag', () => {
         betrag: 200,
         bezahlt: true,
       });
-      expect(normalizeAbrechnungEintrag({ id: 'k1', ...buchung } as AbrechnungEintragRaw)).toEqual(
-        eintrag,
-      );
+      expect(eintrag({ id: 'k1', ...buchung })).toEqual(zeile);
     },
   );
 });
 
 describe('Summen mit Kassenbewegungen', () => {
   test('Bareinlage zählt zu den Einnahmen, Barentnahme zu den Ausgaben', () => {
-    const eintraege = ['einnahme', 'bareinlage', 'ausgabe', 'barentnahme'].map((art) =>
-      normalizeAbrechnungEintrag({ art, betrag: 10 }),
+    const eintraege = (['einnahme', 'bareinlage', 'ausgabe', 'barentnahme'] as const).map((art) =>
+      eintrag({ id: art, art, datum: '2026-03-01', betrag: 10 }),
     );
     expect(einnahmenSumme(eintraege)).toBe(20);
     expect(ausgabenSumme(eintraege)).toBe(20);
@@ -112,10 +108,10 @@ describe('Summen mit Kassenbewegungen', () => {
 
   test('die Monatssummen führen Kassenbewegungen getrennt von Einnahmen und Ausgaben', () => {
     const monate = monatsSummen([
-      normalizeAbrechnungEintrag({ art: 'bareinlage', datum: '2026-03-05', betrag: 100 }),
-      normalizeAbrechnungEintrag({ art: 'barentnahme', datum: '2026-03-20', betrag: 40 }),
-      normalizeAbrechnungEintrag({ art: 'einnahme', datum: '2026-03-10', betrag: 25 }),
-      normalizeAbrechnungEintrag({ art: 'ausgabe', datum: '2026-03-11', betrag: 10 }),
+      eintrag({ id: 'm1', art: 'bareinlage', datum: '2026-03-05', betrag: 100 }),
+      eintrag({ id: 'm2', art: 'barentnahme', datum: '2026-03-20', betrag: 40 }),
+      eintrag({ id: 'e1', art: 'einnahme', datum: '2026-03-10', betrag: 25 }),
+      eintrag({ id: 'a1', art: 'ausgabe', datum: '2026-03-11', betrag: 10 }),
     ]);
     expect(monate[2]).toEqual({ einnahmen: 25, ausgaben: 10, bareinlagen: 100, barentnahmen: 40 });
     expect(monate[1]).toEqual({ einnahmen: 0, ausgaben: 0, bareinlagen: 0, barentnahmen: 0 });
@@ -124,31 +120,31 @@ describe('Summen mit Kassenbewegungen', () => {
 
 describe('Getrennte Auswertungen', () => {
   const eintraege = [
-    normalizeAbrechnungEintrag({ id: 'm1', art: 'bareinlage', datum: '2026-03-01', betrag: 100 }),
-    normalizeAbrechnungEintrag({ id: 'm2', art: 'barentnahme', datum: '2026-03-02', betrag: 40 }),
-    normalizeAbrechnungEintrag({
+    eintrag({ id: 'm1', art: 'bareinlage', datum: '2026-03-01', betrag: 100 }),
+    eintrag({ id: 'm2', art: 'barentnahme', datum: '2026-03-02', betrag: 40 }),
+    eintrag({
       id: 'j1',
       art: 'bareinlage',
       datum: '2026-03-03',
       betrag: 200,
       person: 'Jakob Wegenschimmel',
     }),
-    normalizeAbrechnungEintrag({
+    eintrag({
       id: 'j2',
       art: 'barentnahme',
       datum: '2026-03-04',
       betrag: 70,
       person: 'Jakob Wegenschimmel',
     }),
-    normalizeAbrechnungEintrag({
+    eintrag({
       id: 'e',
       art: 'einnahme',
       bezeichnung: 'Wolle',
       betrag: 12,
       person: 'Marlene Diermair',
     }),
-    normalizeAbrechnungEintrag({ id: 'a', art: 'ausgabe', kategorie: 'Futter', betrag: 5 }),
-    normalizeAbrechnungEintrag({ id: 'g:1', quelle: 'gutschein', art: 'einnahme', betrag: 30 }),
+    eintrag({ id: 'a', art: 'ausgabe', kategorie: 'Futter', betrag: 5 }),
+    eintrag({ id: 'g:1', quelle: 'gutschein', art: 'einnahme', betrag: 30 }),
   ];
 
   test('Produkt- und Kategorieauswertung enthalten keine Kassenbewegungen', () => {
@@ -187,15 +183,18 @@ describe('Getrennte Auswertungen', () => {
 
 describe('Personenzuordnung bestehender Kassenbewegungen', () => {
   test.each(['bareinlage', 'barentnahme'] as const)('ordnet alte %s Marlene zu', (art) => {
-    expect(normalizeAbrechnungEintrag({ art, person: null }).person).toBe('Marlene Diermair');
-    expect(normalizeAbrechnungEintrag({ Art: art, Person: '  ' }).person).toBe('Marlene Diermair');
-    expect(normalizeAbrechnungEintrag({ art, Person: 'Jakob Wegenschimmel' }).person).toBe(
-      'Jakob Wegenschimmel',
-    );
+    // Die API ordnet den Altbestand beim Lesen Marlene zu; die Auswertung
+    // fällt darüber hinaus über kassenPerson auf dieselbe Zuordnung zurück.
+    const altbestand = [eintrag({ id: 'alt', art, person: null })];
+    expect(kassenbewegungenNachPerson(altbestand)[0].buchungen.map((b) => b.id)).toEqual(['alt']);
+    const altbestandFrei = [eintrag({ id: 'frei', art, person: '   ' })];
+    expect(kassenbewegungenNachPerson(altbestandFrei)[0].buchungen.map((b) => b.id)).toEqual([
+      'frei',
+    ]);
   });
 
   test('weist normalen Einnahmen und Ausgaben keine Person zu', () => {
-    expect(normalizeAbrechnungEintrag({ art: 'einnahme' }).person).toBeNull();
-    expect(normalizeAbrechnungEintrag({ art: 'ausgabe' }).person).toBeNull();
+    expect(eintrag({ art: 'einnahme', person: null }).person).toBeNull();
+    expect(eintrag({ art: 'ausgabe', person: null }).person).toBeNull();
   });
 });

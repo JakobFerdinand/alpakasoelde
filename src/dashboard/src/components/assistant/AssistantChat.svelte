@@ -3,13 +3,7 @@
 
   import { toNumber } from '../../utils/formatters';
   import { apiRequest } from '../../utils/api';
-  import {
-    normalizeToolTraces,
-    normalizeUsage,
-    type AskResultRaw,
-    type ToolTrace,
-    type Usage,
-  } from '../../utils/assistant';
+  import type { AskResult, ToolTrace, Usage } from '../../utils/assistant';
 
   type ChatMessage = {
     id: number;
@@ -103,7 +97,7 @@
     ];
     laedt = true;
 
-    const outcome = await apiRequest<AskResultRaw>('/api/assistant', {
+    const outcome = await apiRequest<AskResult>('/api/assistant', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ question: bereinigt, session }),
@@ -119,9 +113,9 @@
       }
     } else {
       const daten = outcome.data;
-      const antwortText = daten.reply ?? daten.Reply ?? '';
-      session = daten.session ?? daten.Session ?? null;
-      const verbrauch = normalizeUsage(daten.usage ?? daten.Usage ?? null);
+      const antwortText = daten.reply ?? '';
+      session = daten.session ?? null;
+      const verbrauch = daten.usage;
       if (verbrauch) {
         gesamtEingabeTokens += verbrauch.inputTokens;
         gesamtAusgabeTokens += verbrauch.outputTokens;
@@ -135,7 +129,7 @@
           id: naechsteId++,
           role: 'assistant',
           text: antwortText || 'Darauf habe ich keine Antwort gefunden.',
-          tools: normalizeToolTraces(daten.tools ?? daten.Tools ?? null),
+          tools: daten.tools ?? [],
           verbrauch,
         },
       ];
@@ -218,8 +212,9 @@
                   {/if}
                   {#if nachricht.verbrauch}
                     <p class="antwort-verbrauch">
-                      <ArrowDown size={13} aria-hidden="true" /><span class="sr-only">Eingabe</span
-                      >{formatTokens(nachricht.verbrauch.inputTokens)}/<ArrowUp
+                      <ArrowDown size={13} aria-hidden="true" /><span class="sr-only">
+                        Eingabe
+                      </span>{formatTokens(nachricht.verbrauch.inputTokens)}/<ArrowUp
                         size={13}
                         aria-hidden="true"
                       /><span class="sr-only">Ausgabe</span>{formatTokens(
@@ -253,11 +248,10 @@
       <p class="verbrauch" title={preisHinweis}>
         <ArrowDown size={13} aria-hidden="true" /><span class="sr-only">Eingabe</span>{formatTokens(
           gesamtEingabeTokens,
-        )}/<ArrowUp size={13} aria-hidden="true" /><span class="sr-only">Ausgabe</span
-        >{formatTokens(gesamtAusgabeTokens)} Tokens ({formatTokens(gesamtDenkTokens)} Thinking) ≈ {formatBetrag(
-          gesamtKosten,
-          letzterVerbrauch.currency,
-        )}
+        )}/<ArrowUp size={13} aria-hidden="true" /><span class="sr-only">
+          Ausgabe
+        </span>{formatTokens(gesamtAusgabeTokens)} Tokens ({formatTokens(gesamtDenkTokens)} Thinking)
+        ≈ {formatBetrag(gesamtKosten, letzterVerbrauch.currency)}
       </p>
     {/if}
 

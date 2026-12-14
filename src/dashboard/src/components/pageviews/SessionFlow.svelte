@@ -5,37 +5,37 @@
   import { apiRequest, RequestGate } from '../../utils/api';
 
   type SessionSummary = {
-    SessionId: string;
-    VisitorId: string | null;
-    StartedAt: string;
-    LastSeenAt: string;
-    PageViews: number;
-    DurationSeconds: number;
-    EntryPath: string;
-    ExitPath: string;
-    EntryReferrerHost: string | null;
-    DeviceCategory: string;
+    sessionId: string;
+    visitorId: string | null;
+    startedAt: string;
+    lastSeenAt: string;
+    pageViews: number;
+    durationSeconds: number;
+    entryPath: string;
+    exitPath: string;
+    entryReferrerHost: string | null;
+    deviceCategory: string;
   };
 
   type SessionEvent = {
-    TimestampUtc: string;
-    Path: string;
-    ReferrerHost: string | null;
-    NavigationType: string | null;
-    DeviceCategory: string;
-    DwellSeconds: number | null;
+    timestampUtc: string;
+    path: string;
+    referrerHost: string | null;
+    navigationType: string | null;
+    deviceCategory: string;
+    dwellSeconds: number | null;
   };
 
   type SessionListResult = {
-    WindowDays: number;
-    Sessions: SessionSummary[];
-    Truncated: boolean;
-    UngroupedPageViews: number;
+    windowDays: number;
+    sessionsList: SessionSummary[];
+    truncated: boolean;
+    ungroupedPageViews: number;
   };
 
   type SessionDetailResult = {
-    Summary: SessionSummary;
-    Events: SessionEvent[];
+    summary: SessionSummary;
+    events: SessionEvent[];
   };
 
   type Period = '7' | '28' | '90' | '180';
@@ -44,7 +44,7 @@
   type TraceRow =
     | {
         Kind: 'event';
-        Event: SessionEvent;
+        event: SessionEvent;
         Index: number;
         OffsetPct: number;
         WidthPct: number;
@@ -83,49 +83,49 @@
   let error = $state('');
   let errorDetail = $state('');
 
-  const sessionList = $derived(sessions?.Sessions ?? []);
+  const sessionList = $derived(sessions?.sessionsList ?? []);
   const sessionCount = $derived(sessionList.length);
   const avgPages = $derived(
-    sessionCount === 0 ? 0 : sessionList.reduce((acc, s) => acc + s.PageViews, 0) / sessionCount,
+    sessionCount === 0 ? 0 : sessionList.reduce((acc, s) => acc + s.pageViews, 0) / sessionCount,
   );
   const avgDuration = $derived(
     sessionCount === 0
       ? 0
-      : sessionList.reduce((acc, s) => acc + s.DurationSeconds, 0) / sessionCount,
+      : sessionList.reduce((acc, s) => acc + s.durationSeconds, 0) / sessionCount,
   );
   const bounceShare = $derived(
-    sessionCount === 0 ? 0 : sessionList.filter((s) => s.PageViews === 1).length / sessionCount,
+    sessionCount === 0 ? 0 : sessionList.filter((s) => s.pageViews === 1).length / sessionCount,
   );
   const resultSummary = $derived(
     sessionCount === 0 ? '' : `${formatNumber(sessionCount)} Sitzungen`,
   );
 
-  const traceEvents = $derived(detail?.Events ?? []);
+  const traceEvents = $derived(detail?.events ?? []);
   const traceRows = $derived.by(() => {
     const rows: TraceRow[] = [];
     if (traceEvents.length === 0) return rows;
-    const startMs = Date.parse(traceEvents[0].TimestampUtc);
-    const endMs = Date.parse(traceEvents[traceEvents.length - 1].TimestampUtc);
+    const startMs = Date.parse(traceEvents[0].timestampUtc);
+    const endMs = Date.parse(traceEvents[traceEvents.length - 1].timestampUtc);
     const spanMs = Math.max(endMs - startMs, 0);
     for (let i = 0; i < traceEvents.length; i++) {
       const current = traceEvents[i];
       if (i > 0) {
         const gapMs =
-          Date.parse(current.TimestampUtc) - Date.parse(traceEvents[i - 1].TimestampUtc);
+          Date.parse(current.timestampUtc) - Date.parse(traceEvents[i - 1].timestampUtc);
         if (gapMs > gapThresholdMs) {
           rows.push({ Kind: 'gap', Label: formatDuration(gapMs / 1000) });
         }
       }
       const isLast = i === traceEvents.length - 1;
       const offsetPct =
-        spanMs > 0 ? ((Date.parse(current.TimestampUtc) - startMs) / spanMs) * 100 : 0;
+        spanMs > 0 ? ((Date.parse(current.timestampUtc) - startMs) / spanMs) * 100 : 0;
       const widthPct =
-        !isLast && current.DwellSeconds !== null && spanMs > 0
-          ? Math.max(((current.DwellSeconds as number) / (spanMs / 1000)) * 100, 2)
+        !isLast && current.dwellSeconds !== null && spanMs > 0
+          ? Math.max(((current.dwellSeconds as number) / (spanMs / 1000)) * 100, 2)
           : 0;
       rows.push({
         Kind: 'event',
-        Event: current,
+        event: current,
         Index: i,
         OffsetPct: offsetPct,
         WidthPct: widthPct,
@@ -188,13 +188,13 @@
     if (visitorFilter) {
       params.set('visitor', visitorFilter);
     }
-    const outcome = await apiRequest<unknown>(`/api/pageviews/sessions?${params}`, {
+    const outcome = await apiRequest<SessionListResult>(`/api/pageviews/sessions?${params}`, {
       signal,
       fallback: 'Sitzungen konnten nicht geladen werden.',
     });
     if (!listGate.isCurrent(signal)) return;
     if (outcome.ok) {
-      sessions = outcome.data as SessionListResult;
+      sessions = outcome.data;
     } else if (outcome.kind !== 'aborted') {
       console.error(outcome.message);
       error = 'Sitzungen konnten nicht geladen werden.';
@@ -207,13 +207,16 @@
     loadingDetail = true;
     errorDetail = '';
     detail = null;
-    const outcome = await apiRequest<unknown>(`/api/pageviews/sessions/${encodeURIComponent(id)}`, {
-      signal,
-      fallback: 'Sitzung konnte nicht geladen werden.',
-    });
+    const outcome = await apiRequest<SessionDetailResult>(
+      `/api/pageviews/sessions/${encodeURIComponent(id)}`,
+      {
+        signal,
+        fallback: 'Sitzung konnte nicht geladen werden.',
+      },
+    );
     if (!detailGate.isCurrent(signal)) return;
     if (outcome.ok) {
-      detail = outcome.data as SessionDetailResult;
+      detail = outcome.data;
     } else if (outcome.kind !== 'aborted') {
       console.error(outcome.message);
       errorDetail =
@@ -276,40 +279,40 @@
           <p class="loading-text">Lade Sitzung...</p>
         </div>
       {:else if detail}
-        {@const summary = detail.Summary}
+        {@const summary = detail.summary}
         <div class="card session-header">
           <dl class="summary-chips">
             <div class="chip">
               <dt>Seiten</dt>
-              <dd>{formatNumber(summary.PageViews)}</dd>
+              <dd>{formatNumber(summary.pageViews)}</dd>
             </div>
             <div class="chip">
               <dt>Dauer</dt>
-              <dd>{formatDuration(summary.DurationSeconds)}</dd>
+              <dd>{formatDuration(summary.durationSeconds)}</dd>
             </div>
             <div class="chip">
               <dt>Einstieg</dt>
-              <dd>{summary.EntryPath}</dd>
+              <dd>{summary.entryPath}</dd>
             </div>
             <div class="chip">
               <dt>Ausstieg</dt>
-              <dd>{summary.ExitPath}</dd>
+              <dd>{summary.exitPath}</dd>
             </div>
             <div class="chip">
               <dt>Referrer</dt>
-              <dd>{referrerOrDirect(summary.EntryReferrerHost)}</dd>
+              <dd>{referrerOrDirect(summary.entryReferrerHost)}</dd>
             </div>
             <div class="chip">
               <dt>Gerät</dt>
-              <dd>{summary.DeviceCategory}</dd>
+              <dd>{summary.deviceCategory}</dd>
             </div>
             <div class="chip">
               <dt>Besucher</dt>
-              <dd title={summary.VisitorId ?? undefined}>{shortId(summary.VisitorId)}</dd>
+              <dd title={summary.visitorId ?? undefined}>{shortId(summary.visitorId)}</dd>
             </div>
           </dl>
-          {#if summary.VisitorId}
-            {@const visitorId = summary.VisitorId}
+          {#if summary.visitorId}
+            {@const visitorId = summary.visitorId}
             <button
               type="button"
               class="ghost-button visitor-button"
@@ -338,27 +341,27 @@
               {:else}
                 <div
                   class="trace-row"
-                  aria-label={`Schritt ${row.Index + 1}: ${row.Event.Path} (${navigationText(row.Event.NavigationType)})`}
+                  aria-label={`Schritt ${row.Index + 1}: ${row.event.path} (${navigationText(row.event.navigationType)})`}
                 >
                   <div class="trace-gutter">
                     <span class="trace-index">{row.Index + 1}</span>
-                    <span class="trace-time">{formatTimestamp(row.Event.TimestampUtc)}</span>
+                    <span class="trace-time">{formatTimestamp(row.event.timestampUtc)}</span>
                   </div>
                   <div class="trace-track">
                     {#if row.IsLast}
                       <span
-                        class="trace-bar-marker {barClass(row.Event.NavigationType)}"
+                        class="trace-bar-marker {barClass(row.event.navigationType)}"
                         style={`left: ${row.OffsetPct}%`}
                       ></span>
                     {:else}
                       <span
-                        class="trace-bar {barClass(row.Event.NavigationType)}"
+                        class="trace-bar {barClass(row.event.navigationType)}"
                         style={`left: ${row.OffsetPct}%; width: ${row.WidthPct}%`}
                       ></span>
                     {/if}
                   </div>
                   <div class="trace-dwell">
-                    {row.IsLast ? 'offen' : formatDuration(row.Event.DwellSeconds)}
+                    {row.IsLast ? 'offen' : formatDuration(row.event.dwellSeconds)}
                   </div>
                 </div>
               {/if}
@@ -383,20 +386,16 @@
               {#each traceEvents as event, i (i)}
                 <tr>
                   <td>{i + 1}</td>
-                  <td class="nowrap">{formatTimestamp(event.TimestampUtc)}</td>
-                  <td>{event.Path}</td>
-                  <td
-                    >{event.NavigationType === null
-                      ? '–'
-                      : navigationText(event.NavigationType)}</td
-                  >
-                  <td class="nowrap"
-                    >{i === traceEvents.length - 1
-                      ? 'offen'
-                      : formatDuration(event.DwellSeconds)}</td
-                  >
-                  <td>{referrerOrDirect(event.ReferrerHost)}</td>
-                  <td>{event.DeviceCategory}</td>
+                  <td class="nowrap">{formatTimestamp(event.timestampUtc)}</td>
+                  <td>{event.path}</td>
+                  <td>
+                    {event.navigationType === null ? '–' : navigationText(event.navigationType)}
+                  </td>
+                  <td class="nowrap">
+                    {i === traceEvents.length - 1 ? 'offen' : formatDuration(event.dwellSeconds)}
+                  </td>
+                  <td>{referrerOrDirect(event.referrerHost)}</td>
+                  <td>{event.deviceCategory}</td>
                 </tr>
               {/each}
             </tbody>
@@ -459,7 +458,7 @@
       <div class="kpi-strip">
         <div class="kpi-card">
           <span class="kpi-value">{formatNumber(sessionCount)}</span>
-          {#if sessions?.Truncated}
+          {#if sessions?.truncated}
             <span class="kpi-hint">weitere vorhanden</span>
           {/if}
           <span class="kpi-label">Anzahl Sitzungen</span>
@@ -505,29 +504,29 @@
                 <td colspan={columnCount}>Keine Sitzungen im gewählten Zeitraum.</td>
               </tr>
             {:else}
-              {#each sessionList as session (session.SessionId)}
+              {#each sessionList as session (session.sessionId)}
                 <tr
                   class="session-row"
                   tabindex="0"
                   role="link"
-                  aria-label={`Sitzung vom ${formatTimestamp(session.StartedAt)} anzeigen`}
-                  onclick={() => openSession(session.SessionId)}
+                  aria-label={`Sitzung vom ${formatTimestamp(session.startedAt)} anzeigen`}
+                  onclick={() => openSession(session.sessionId)}
                   onkeydown={(event) => {
                     if (event.key === 'Enter' || event.key === ' ') {
                       event.preventDefault();
-                      openSession(session.SessionId);
+                      openSession(session.sessionId);
                     }
                   }}
                 >
-                  <td class="nowrap">{formatTimestamp(session.LastSeenAt)}</td>
-                  <td class="nowrap">{formatDuration(session.DurationSeconds)}</td>
-                  <td>{session.PageViews}</td>
-                  <td class="nowrap">{session.EntryPath} → {session.ExitPath}</td>
-                  <td>{referrerOrDirect(session.EntryReferrerHost)}</td>
-                  <td>{session.DeviceCategory}</td>
-                  <td class="nowrap" title={session.VisitorId ?? undefined}
-                    >{shortId(session.VisitorId)}</td
-                  >
+                  <td class="nowrap">{formatTimestamp(session.lastSeenAt)}</td>
+                  <td class="nowrap">{formatDuration(session.durationSeconds)}</td>
+                  <td>{session.pageViews}</td>
+                  <td class="nowrap">{session.entryPath} → {session.exitPath}</td>
+                  <td>{referrerOrDirect(session.entryReferrerHost)}</td>
+                  <td>{session.deviceCategory}</td>
+                  <td class="nowrap" title={session.visitorId ?? undefined}>
+                    {shortId(session.visitorId)}
+                  </td>
                 </tr>
               {/each}
             {/if}
@@ -535,9 +534,9 @@
         </table>
       </div>
 
-      {#if !loading && !error && sessions && sessions.UngroupedPageViews > 0}
+      {#if !loading && !error && sessions && sessions.ungroupedPageViews > 0}
         <p class="ungrouped-note">
-          {formatNumber(sessions.UngroupedPageViews)} Seitenaufrufe ohne Sitzungs-ID nicht berücksichtigt.
+          {formatNumber(sessions.ungroupedPageViews)} Seitenaufrufe ohne Sitzungs-ID nicht berücksichtigt.
         </p>
       {/if}
     {/if}

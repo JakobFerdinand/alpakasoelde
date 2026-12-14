@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { normalizeAbrechnungEintrag as eintrag } from '../src/utils/abrechnung';
+import { eintrag } from './fixtures/eintrag';
 import {
   kassenbuchZeilen,
   passendeKassenbewegungen,
@@ -36,12 +36,12 @@ describe('Bestehende Kassenbewegungen zuordnen', () => {
     },
   );
 
-  test('normalisiert die Zuordnung unabhängig von API-Schreibweise und trennt Käufer und Privatperson', () => {
+  test('trennt Käufer und Privatperson und behält die Verknüpfung', () => {
     const buchung = eintrag({
-      Art: 'einnahme',
-      Person: 'Kundin',
-      PrivatPerson: 'Jakob Wegenschimmel',
-      GegenbuchungId: 'entnahme',
+      art: 'einnahme',
+      person: 'Kundin',
+      privatPerson: 'Jakob Wegenschimmel',
+      gegenbuchungId: 'entnahme',
     });
     expect(buchung).toMatchObject({
       person: 'Kundin',
@@ -56,7 +56,7 @@ describe('Bestehende Kassenbewegungen zuordnen', () => {
 });
 
 describe('Reihenfolge und zusammenhängende Buchungen', () => {
-  const basis = { art: 'einnahme', datum: '2026-12-12', betrag: 50 };
+  const basis = { art: 'einnahme' as const, datum: '2026-12-12', betrag: 50 };
   const ids = (daten: ReturnType<typeof eintrag>[]) =>
     kassenbuchZeilen(daten).map((z) => z.eintrag.id);
 

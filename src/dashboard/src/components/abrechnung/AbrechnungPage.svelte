@@ -6,22 +6,9 @@
   // Bezug darunter) die verknüpften verkauften Gutscheine als Einnahmen.
   import { onMount } from 'svelte';
   import { apiRequest, RequestGate, type ApiResult } from '../../utils/api';
-  import { normalizeGutschein, type GutscheinRaw } from '../../utils/gutschein';
-  import {
-    normalizeAbrechnungEintrag,
-    normalizeAbrechnungEintraege,
-    type AbrechnungBuchung,
-    type AbrechnungEintrag,
-    type AbrechnungEintragRaw,
-  } from '../../utils/abrechnung';
-  import {
-    normalizeProdukt,
-    normalizeProdukte,
-    sortProdukte,
-    type Produkt,
-    type ProduktBuchung,
-    type ProduktRaw,
-  } from '../../utils/produkte';
+  import type { Gutschein } from '../../utils/gutschein';
+  import type { AbrechnungBuchung, AbrechnungEintrag } from '../../utils/abrechnung';
+  import { sortProdukte, type Produkt, type ProduktBuchung } from '../../utils/produkte';
   import Jahresabschluss from './Jahresabschluss.svelte';
   import Kassenbuch from './Kassenbuch.svelte';
   import Kassenbewegungen from './Kassenbewegungen.svelte';
@@ -84,15 +71,13 @@
    */
   async function eintraegeLaden(): Promise<boolean> {
     const signal = gate.start();
-    const outcome = await apiRequest<unknown[]>('/api/abrechnung?jahr=alle', {
+    const outcome = await apiRequest<AbrechnungEintrag[]>('/api/abrechnung?jahr=alle', {
       signal,
       fallback: 'Die Abrechnung konnte nicht geladen werden.',
     });
     if (!gate.isCurrent(signal)) return false;
     if (outcome.ok && Array.isArray(outcome.data)) {
-      alleEintraege = sortieren(
-        normalizeAbrechnungEintraege(outcome.data as AbrechnungEintragRaw[]),
-      );
+      alleEintraege = sortieren(outcome.data);
       return true;
     } else if (outcome.ok || outcome.kind !== 'aborted') {
       console.error(outcome.ok ? 'Ungültige Abrechnungsdaten.' : outcome.message);
@@ -139,10 +124,23 @@
     if (!outcome.ok) {
       if (!import.meta.env.PROD && !buchung.kassenVerknuepfung && !vorher?.gegenbuchungId) {
         // Dev ohne API: lokal behalten, damit der Erfassungsfluss testbar bleibt.
-        const lokal = normalizeAbrechnungEintrag({
+        const lokal: AbrechnungEintrag = {
           id: id ?? crypto.randomUUID(),
-          ...buchung,
-        } as AbrechnungEintragRaw);
+          quelle: 'buchung',
+          art: buchung.art,
+          datum: buchung.datum,
+          bezeichnung: buchung.bezeichnung,
+          kategorie: buchung.kategorie ?? null,
+          person: buchung.person ?? null,
+          notiz: buchung.notiz ?? null,
+          alpakaIds: buchung.alpakaIds ?? [],
+          anzahl: buchung.anzahl ?? 1,
+          einzelpreis: buchung.einzelpreis ?? 0,
+          betrag: buchung.betrag ?? 0,
+          bezahlt: buchung.bezahlt ?? true,
+          gegenbuchungId: null,
+          privatPerson: null,
+        };
         alleEintraege = sortieren(
           id
             ? (alleEintraege ?? []).map((eintrag) => (eintrag.id === id ? lokal : eintrag))
@@ -154,7 +152,7 @@
       return anfrageFehlgeschlagen(outcome);
     }
 
-    const gespeichert = normalizeAbrechnungEintrag(outcome.data as AbrechnungEintragRaw);
+    const gespeichert = outcome.data as AbrechnungEintrag;
     if (gespeichert.gegenbuchungId || vorher?.gegenbuchungId) {
       if (!(await eintraegeLaden())) {
         alleEintraege = null;
@@ -220,11 +218,11 @@
    * das Laden, bleiben die Vorschläge leer und der Tab zeigt einen Fehler.
    */
   async function produkteLaden() {
-    const outcome = await apiRequest<unknown[]>('/api/produkte', {
+    const outcome = await apiRequest<Produkt[]>('/api/produkte', {
       fallback: 'Die Produkte konnten nicht geladen werden.',
     });
     if (outcome.ok && Array.isArray(outcome.data)) {
-      produkte = sortProdukte(normalizeProdukte(outcome.data as ProduktRaw[]));
+      produkte = sortProdukte(outcome.data);
     } else if (!import.meta.env.PROD) {
       // Dev ohne API: Beispieldaten, damit Vorschläge im Kassenbuch funktionieren.
       produkte = devProdukte;
@@ -237,7 +235,7 @@
    * Fehlermeldung der API.
    */
   async function produktSpeichern(produkt: ProduktBuchung, id?: string): Promise<string | null> {
-    const outcome = await apiRequest<unknown>(
+    const outcome = await apiRequest<Produkt>(
       id ? `/api/produkte/${encodeURIComponent(id)}` : '/api/produkte',
       {
         method: id ? 'PUT' : 'POST',
@@ -248,7 +246,7 @@
     );
     if (!outcome.ok) return anfrageFehlgeschlagen(outcome, true);
 
-    const gespeichert = normalizeProdukt(outcome.data as ProduktRaw);
+    const gespeichert = outcome.data as Produkt;
     produkte = sortProdukte(
       id
         ? (produkte ?? []).map((bestand) => (bestand.id === id ? gespeichert : bestand))
@@ -280,14 +278,13 @@
 
   /** Stammdaten für die Alpaka-Auswahl in der Ausgabe-Erfassung; scheitert sie, bleibt die Auswahl einfach leer. */
   async function alpakasLaden() {
-    const outcome = await apiRequest<unknown[]>('/api/alpakas', {
+    const outcome = await apiRequest<{ id: string; name: string }[]>('/api/alpakas', {
       fallback: 'Alpakas konnten nicht geladen werden.',
     });
     if (outcome.ok && Array.isArray(outcome.data)) {
       alpakas = outcome.data
-        .map((alpaka) => alpaka as { Id?: string; Name?: string })
-        .filter((alpaka) => typeof alpaka.Id === 'string' && typeof alpaka.Name === 'string')
-        .map((alpaka) => ({ id: alpaka.Id as string, name: alpaka.Name as string }))
+        .filter((alpaka) => typeof alpaka.id === 'string' && typeof alpaka.name === 'string')
+        .map((alpaka) => ({ id: alpaka.id, name: alpaka.name }))
         .sort((x, y) => x.name.localeCompare(y.name, 'de'));
     } else if (!import.meta.env.PROD) {
       // Dev ohne API: Beispieldaten für die Alpaka-Auswahl.
@@ -305,7 +302,7 @@
     verkauftAn: string;
     kassenVerknuepfung?: AbrechnungBuchung['kassenVerknuepfung'];
   }): Promise<{ id?: string; fehler?: string }> {
-    const outcome = await apiRequest<unknown>('/api/gutscheine', {
+    const outcome = await apiRequest<Gutschein>('/api/gutscheine', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -318,7 +315,7 @@
     });
     if (!outcome.ok) return { fehler: anfrageFehlgeschlagen(outcome) };
 
-    const nummer = normalizeGutschein(outcome.data as GutscheinRaw).gutscheinnummer;
+    const nummer = outcome.data.gutscheinnummer;
     const id = `g:${nummer}`;
     jahreLaden();
     if (gutschein.kassenVerknuepfung) {

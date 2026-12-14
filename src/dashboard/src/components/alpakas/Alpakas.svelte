@@ -6,10 +6,10 @@
   import { apiRequest, RequestGate } from '../../utils/api';
 
   type Alpaka = {
-    Id: string;
-    Geburtsdatum: string;
-    ImageUrl: string | null;
-    Name: string;
+    id: string;
+    geburtsdatum: string;
+    imageUrl: string | null;
+    name: string;
   };
 
   const MAX_FILE_SIZE = 15 * 1024 * 1024;
@@ -36,7 +36,7 @@
   let eventAlpakasSelect: HTMLSelectElement | undefined = $state();
   let eventDateInput: HTMLInputElement | undefined = $state();
 
-  const sortedAlpacas = $derived(alpacas.toSorted((a, b) => a.Name.localeCompare(b.Name)));
+  const sortedAlpacas = $derived(alpacas.toSorted((a, b) => a.name.localeCompare(b.name)));
 
   function navigateToAlpaka(id: string) {
     window.location.href = `/alpakas/detail?id=${encodeURIComponent(id)}`;
@@ -44,7 +44,7 @@
 
   function ensureAlpakaSelection() {
     if (selectedAlpakaIds.length === 0 && alpacas.length > 0) {
-      selectedAlpakaIds = [alpacas[0].Id];
+      selectedAlpakaIds = [alpacas[0].id];
     }
   }
 
@@ -131,10 +131,10 @@
   async function loadAlpakas() {
     const signal = alpakaGate.start();
     loading = true;
-    const outcome = await apiRequest<unknown>('/api/alpakas', { signal });
+    const outcome = await apiRequest<Alpaka[]>('/api/alpakas', { signal });
     if (!alpakaGate.isCurrent(signal)) return;
     if (outcome.ok) {
-      alpacas = outcome.data as Alpaka[];
+      alpacas = outcome.data;
     } else if (outcome.kind !== 'aborted') {
       console.error('Failed to load alpacas:', outcome.message);
     }
@@ -190,26 +190,26 @@
               class="alpaka-item"
               tabindex="0"
               role="link"
-              aria-label={`Details für ${alpaka.Name} anzeigen`}
-              onclick={() => navigateToAlpaka(alpaka.Id)}
+              aria-label={`Details für ${alpaka.name} anzeigen`}
+              onclick={() => navigateToAlpaka(alpaka.id)}
               onkeydown={(event) => {
                 if (event.key === 'Enter' || event.key === ' ') {
                   event.preventDefault();
-                  navigateToAlpaka(alpaka.Id);
+                  navigateToAlpaka(alpaka.id);
                 }
               }}
             >
               <td>
-                {#if alpaka.ImageUrl}
-                  <img class="alpaka-profile-photo" src={alpaka.ImageUrl} alt={alpaka.Name} />
+                {#if alpaka.imageUrl}
+                  <img class="alpaka-profile-photo" src={alpaka.imageUrl} alt={alpaka.name} />
                 {:else}
                   <div class="alpaka-profile-placeholder">
-                    {alpaka.Name.charAt(0).toUpperCase()}
+                    {alpaka.name.charAt(0).toUpperCase()}
                   </div>
                 {/if}
               </td>
-              <td class="alpaka-name">{alpaka.Name}</td>
-              <td class="alpaka-age">{calculateAge(alpaka.Geburtsdatum)}</td>
+              <td class="alpaka-name">{alpaka.name}</td>
+              <td class="alpaka-age">{calculateAge(alpaka.geburtsdatum)}</td>
             </tr>
           {/each}
         {/if}
@@ -295,7 +295,7 @@
           bind:this={eventAlpakasSelect}
         >
           {#each sortedAlpacas as alpaka}
-            <option value={alpaka.Id}>{alpaka.Name}</option>
+            <option value={alpaka.id}>{alpaka.name}</option>
           {/each}
         </select>
       </FormField>

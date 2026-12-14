@@ -2,88 +2,88 @@ import { describe, expect, test } from 'vitest';
 import { normalizeMessage, normalizeMessageStats, normalizeMessages } from '../src/utils/messages';
 
 describe('normalizeMessage', () => {
-  test('reads the PascalCase answer of /api/messages', () => {
+  test('reads the camelCase answer of /api/messages', () => {
     const message = normalizeMessage({
-      Id: '10',
-      Name: 'Anna Muster',
-      Email: 'anna@example.at',
-      Phone: '+43 664 0000000',
-      Message: 'Guten Tag',
-      Timestamp: '2026-10-01T10:00:00Z',
-      IsSpam: true,
+      id: '10',
+      name: 'Anna Muster',
+      email: 'anna@example.at',
+      phone: '+43 664 0000000',
+      message: 'Guten Tag',
+      timestamp: '2026-10-01T10:00:00Z',
+      isSpam: true,
     });
 
     expect(message).toEqual({
-      Id: '10',
-      Name: 'Anna Muster',
-      Email: 'anna@example.at',
-      Phone: '+43 664 0000000',
-      Message: 'Guten Tag',
-      Timestamp: '2026-10-01T10:00:00Z',
-      IsSpam: true,
+      id: '10',
+      name: 'Anna Muster',
+      email: 'anna@example.at',
+      phone: '+43 664 0000000',
+      message: 'Guten Tag',
+      timestamp: '2026-10-01T10:00:00Z',
+      isSpam: true,
     });
   });
 
-  test('also reads camelCase payloads and defaults the rest', () => {
+  test('defaults the fields of a truncated payload', () => {
     const message = normalizeMessage({ id: '11', name: 'Berta', isSpam: false });
 
     expect(message).toEqual({
-      Id: '11',
-      Name: 'Berta',
-      Email: '',
-      Phone: '',
-      Message: '',
-      Timestamp: '',
-      IsSpam: false,
+      id: '11',
+      name: 'Berta',
+      email: '',
+      phone: '',
+      message: '',
+      timestamp: '',
+      isSpam: false,
     });
   });
 
   test('normalizeMessages skips anything that is not an array', () => {
     expect(normalizeMessages(null)).toEqual([]);
     expect(normalizeMessages([])).toEqual([]);
-    expect(normalizeMessages({ Id: '1' })).toEqual([]);
+    expect(normalizeMessages({ id: '1' })).toEqual([]);
   });
 });
 
 describe('normalizeMessageStats', () => {
-  test('reads the PascalCase answer incl. the series buckets', () => {
+  test('reads the answer incl. the series buckets', () => {
     const stats = normalizeMessageStats({
-      Total: 12,
-      Spam: 2,
-      Legit: 10,
-      OldCount: 1,
-      Series: [
-        { Period: '2026-W40', Spam: 1, Legit: 4 },
-        { Period: '2026-W41', Spam: 1, Legit: 6 },
+      total: 12,
+      spam: 2,
+      legit: 10,
+      oldCount: 1,
+      series: [
+        { period: '2026-W40', spam: 1, legit: 4 },
+        { period: '2026-W41', spam: 1, legit: 6 },
       ],
     });
 
     expect(stats).toEqual({
-      Total: 12,
-      Spam: 2,
-      Legit: 10,
-      OldCount: 1,
-      Series: [
-        { Period: '2026-W40', Spam: 1, Legit: 4 },
-        { Period: '2026-W41', Spam: 1, Legit: 6 },
+      total: 12,
+      spam: 2,
+      legit: 10,
+      oldCount: 1,
+      series: [
+        { period: '2026-W40', spam: 1, legit: 4 },
+        { period: '2026-W41', spam: 1, legit: 6 },
       ],
     });
   });
 
-  test('defaults a truncated or wrongly cased payload', () => {
+  test('defaults a truncated payload', () => {
     expect(normalizeMessageStats(null)).toEqual({
-      Total: 0,
-      Spam: 0,
-      Legit: 0,
-      OldCount: 0,
-      Series: [],
+      total: 0,
+      spam: 0,
+      legit: 0,
+      oldCount: 0,
+      series: [],
     });
     expect(normalizeMessageStats({ total: 5, series: 'keine liste' })).toEqual({
-      Total: 5,
-      Spam: 0,
-      Legit: 0,
-      OldCount: 0,
-      Series: [],
+      total: 5,
+      spam: 0,
+      legit: 0,
+      oldCount: 0,
+      series: [],
     });
   });
 });
