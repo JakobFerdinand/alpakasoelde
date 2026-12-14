@@ -1,19 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { Menu, RotateCw } from '@lucide/svelte';
   import Logo from '../../images/AS_Symbolik_Backstein.svg?url';
+  import { gruppen, istAktiv } from './nav-links';
 
-  let expanded = $state(false);
   let userName = $state('');
-
-  // Die installierte App hat keine Browserleiste und damit kein Neuladen.
-  const installiert =
-    window.matchMedia('(display-mode: standalone)').matches ||
-    (navigator as Navigator & { standalone?: boolean }).standalone === true;
-
-  const closeMenu = () => {
-    expanded = false;
-  };
 
   async function loadUser(): Promise<void> {
     try {
@@ -29,26 +19,7 @@
   }
 
   onMount(loadUser);
-  const groups = [
-    {
-      label: 'Hof',
-      links: [
-        { href: '/', label: 'Übersicht' },
-        { href: '/alpakas', label: 'Alpakas' },
-        { href: '/gutscheine', label: 'Gutscheine' },
-        { href: '/abrechnung', label: 'Abrechnung' },
-        { href: '/assistent', label: 'Assistent' },
-      ],
-    },
-    {
-      label: 'Website',
-      links: [
-        { href: '/website/messages', label: 'Nachrichten' },
-        { href: '/website/pageviews', label: 'Statistik' },
-        { href: '/website/sitzungen', label: 'Sitzungen' },
-      ],
-    },
-  ];
+  const pfad = window.location.pathname;
 </script>
 
 <nav class="navbar">
@@ -57,23 +28,17 @@
       <img style="width:60px;height:60px" src={Logo} alt="Alpakasölde Logo" />
     </a>
     <a href="https://alpakasoelde.at" class="app-link">Zur App</a>
-    <div id="dashboard-navigation" class="nav-links" class:open={expanded}>
-      {#each groups as group (group.label)}
+    <div class="nav-links">
+      {#each gruppen as group (group.label)}
         <div class="nav-group">
           <span class="group-label">{group.label}</span>
           <ul class="group-links">
             {#each group.links as link (link.href)}
-              <li><a href={link.href} onclick={closeMenu}>{link.label}</a></li>
+              <li><a href={link.href} class:aktiv={istAktiv(link.href, pfad)}>{link.label}</a></li>
             {/each}
           </ul>
         </div>
       {/each}
-      {#if installiert}
-        <button type="button" class="reload" onclick={() => window.location.reload()}>
-          <RotateCw aria-hidden="true" />
-          Neu laden
-        </button>
-      {/if}
       <div class="user-info">
         <span class="user-name">{userName}</span>
         <img
@@ -83,15 +48,6 @@
         />
       </div>
     </div>
-    <button
-      class="nav-toggle"
-      aria-label="Menü öffnen"
-      aria-controls="dashboard-navigation"
-      aria-expanded={expanded}
-      onclick={() => (expanded = !expanded)}
-    >
-      <Menu aria-hidden="true" />
-    </button>
   </div>
 </nav>
 
@@ -141,27 +97,14 @@
     color: var(--taubenblau);
     font-weight: 600;
   }
+  .nav-links a.aktiv {
+    color: var(--backstein);
+  }
   .app-link {
     margin-left: 1rem;
     text-decoration: none;
     color: var(--taubenblau);
     font-weight: 600;
-  }
-  .reload {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0;
-    background: none;
-    border: none;
-    color: var(--taubenblau);
-    font: inherit;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  :global(.reload svg) {
-    width: 1.1rem;
-    height: 1.1rem;
   }
   .user-info {
     display: flex;
@@ -174,48 +117,11 @@
     height: 40px;
     border-radius: 50%;
   }
-  .nav-toggle {
-    display: none;
-    background: none;
-    border: none;
-    color: var(--taubenblau);
-    font-size: 1.5rem;
-    cursor: pointer;
-  }
-  :global(.nav-toggle svg) {
-    width: 1.75rem;
-    height: 1.75rem;
-  }
+
+  /* Auf dem Handy übernimmt der Drawer (MobileDrawerNav.svelte). */
   @media (max-width: 768px) {
-    .nav-links {
+    .navbar {
       display: none;
-      flex-direction: column;
-      align-items: stretch;
-      background-color: var(--schurwolle);
-      position: absolute;
-      top: 100%;
-      left: 0;
-      right: 0;
-      padding: 1rem;
-      margin-left: 0;
-    }
-    .nav-links.open {
-      display: flex;
-    }
-    .group-label {
-      margin-bottom: 0.25rem;
-    }
-    .group-links {
-      flex-direction: column;
-      align-items: stretch;
-      gap: 0.5rem;
-    }
-    .nav-group {
-      padding-bottom: 0.75rem;
-    }
-    .nav-toggle {
-      display: block;
-      margin-left: auto;
     }
   }
 </style>

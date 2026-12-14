@@ -1,6 +1,7 @@
 ---
 import '../styles/global.css';
 import DashboardNavbar from '../components/layout/DashboardNavbar.svelte';
+import MobileDrawerNav from '../components/layout/MobileDrawerNav.svelte';
 import Head from '../components/layout/Head.astro';
 
 interface Props {
@@ -22,6 +23,7 @@ const { title } = Astro.props;
       Zum Inhalt springen
     </a>
     <DashboardNavbar client:only="svelte" />
+    <MobileDrawerNav client:only="svelte" />
     <main id="main-content">
       <slot />
     </main>
