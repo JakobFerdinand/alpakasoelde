@@ -26,7 +26,9 @@
   let photoFile = $state<File | null>(null);
 
   const loading = $derived(currentAlpaka === null && error === '');
-  const alpakaEvents = $derived<Ereignis[] | null>(currentAlpaka?.events ?? null);
+  const alpakaEvents = $derived<Ereignis[] | null>(
+    currentAlpaka === null ? null : (currentAlpaka.events ?? []),
+  );
 
   const searchParams = new URLSearchParams(window.location.search);
   const alpakaId = searchParams.get('id');

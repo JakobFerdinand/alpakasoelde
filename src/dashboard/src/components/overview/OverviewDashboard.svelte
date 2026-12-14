@@ -133,7 +133,8 @@
       eintraege?.filter((eintrag) => eintrag.art === 'ausgabe' && eintrag.alpakaIds.length > 0) ??
       null;
     gutscheine = toData(gutscheineOutcome);
-    stats = normalizeMessageStats(toData(statsOutcome));
+    const statsRaw = toData(statsOutcome);
+    stats = statsRaw === null ? null : normalizeMessageStats(statsRaw);
   }
 
   onMount(load);

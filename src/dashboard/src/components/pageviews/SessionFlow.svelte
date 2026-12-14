@@ -28,7 +28,7 @@
 
   type SessionListResult = {
     windowDays: number;
-    sessionsList: SessionSummary[];
+    sessions: SessionSummary[];
     truncated: boolean;
     ungroupedPageViews: number;
   };
@@ -83,7 +83,7 @@
   let error = $state('');
   let errorDetail = $state('');
 
-  const sessionList = $derived(sessions?.sessionsList ?? []);
+  const sessionList = $derived(sessions?.sessions ?? []);
   const sessionCount = $derived(sessionList.length);
   const avgPages = $derived(
     sessionCount === 0 ? 0 : sessionList.reduce((acc, s) => acc + s.pageViews, 0) / sessionCount,
