@@ -1,9 +1,12 @@
 <!--
   PROTOTYPE Variante B „Drawer": Claude-App-Stil.
   Hamburger oben links, Slide-in-Drawer mit gruppierten Bereichen,
-  Seitentitel mittig, Avatar oben rechts. Wegwerfen mit dem Prototyp.
+  Seitentitel mittig, Avatar oben rechts. In der installierten App öffnet
+  zusätzlich ein Wisch von der linken Kante (OpenCode-Stil) den Drawer.
+  Wegwerfen mit dem Prototyp.
 -->
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { Menu, RotateCw, Globe, ChevronRight, X } from '@lucide/svelte';
   import { groups, istAktiv, varianten } from './nav-data';
   import SettingsSheet from './SettingsSheet.svelte';
@@ -15,6 +18,59 @@
   const titel =
     groups.flatMap((g) => g.links).find((l) => istAktiv(l.href, pfad))?.label ?? 'Alpakasölde';
   const marke = varianten.B.icon;
+
+  // Nur in der installierten App: im Browser gehört die linke Kante der
+  // Safari-Zurück-Geste, dort bleibt es beim Hamburger-Button.
+  const installiert =
+    window.matchMedia('(display-mode: standalone)').matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true;
+
+  // Kantenwisch: Finger am linken Rand nach rechts ziehen, Drawer folgt live.
+  const breite = Math.min(320, window.innerWidth * 0.84);
+  const kante = 28; // Startzone am linken Rand in px
+  let startX = 0;
+  let startY = 0;
+  let zieht = $state(false); // horizontaler Kanten-Drag erkannt
+  let zieh = $state(0); // gezogene Strecke in px
+  let geradeGezogen = false; // Hintergrund-Klick direkt nach dem Wisch schlucken
+
+  function touchStart(e: TouchEvent): void {
+    if (!installiert || offen) return;
+    startX = e.touches[0].clientX;
+    startY = e.touches[0].clientY;
+    zieht = false;
+    zieh = 0;
+  }
+
+  function touchMove(e: TouchEvent): void {
+    if (!installiert || offen) return;
+    const dx = e.touches[0].clientX - startX;
+    const dy = e.touches[0].clientY - startY;
+    if (!zieht && startX <= kante && dx > 18 && Math.abs(dx) > Math.abs(dy) * 1.4) zieht = true;
+    if (zieht) zieh = Math.max(0, Math.min(dx, breite));
+  }
+
+  function touchEnd(): void {
+    if (!installiert) return;
+    if (zieht) {
+      offen = zieh > breite * 0.25;
+      geradeGezogen = true;
+    }
+    zieh = 0;
+    zieht = false;
+  }
+
+  onMount(() => {
+    if (!installiert) return;
+    window.addEventListener('touchstart', touchStart, { passive: true });
+    window.addEventListener('touchmove', touchMove, { passive: true });
+    window.addEventListener('touchend', touchEnd, { passive: true });
+    return () => {
+      window.removeEventListener('touchstart', touchStart);
+      window.removeEventListener('touchmove', touchMove);
+      window.removeEventListener('touchend', touchEnd);
+    };
+  });
 
   async function loadUser(): Promise<void> {
     try {
@@ -48,10 +104,27 @@
   </button>
 </header>
 
-{#if offen}
-  <button type="button" class="backdrop" aria-label="Menü schließen" onclick={() => (offen = false)}
+{#if offen || zieh > 0}
+  <button
+    type="button"
+    class="backdrop"
+    class:zieht={zieht && !offen}
+    style={`opacity:${offen ? 1 : (0.85 * zieh) / breite}`}
+    aria-label="Menü schließen"
+    onclick={() => {
+      if (geradeGezogen) {
+        geradeGezogen = false;
+        return;
+      }
+      offen = false;
+    }}
   ></button>
-  <nav class="drawer" aria-label="Hauptnavigation">
+  <nav
+    class="drawer"
+    class:ohne-uebergang={zieht}
+    style={`transform: translateX(${offen ? 0 : zieh - breite}px)`}
+    aria-label="Hauptnavigation"
+  >
     <div class="kopf">
       <img class="marke" src={marke} alt="" width="34" height="34" />
       <span class="wortmarke">Alpakasölde</span>
@@ -158,6 +231,10 @@
     padding: 0;
     cursor: default;
   }
+  /* Während des Ziehens darf der Hintergrund keine Berührung konsumieren. */
+  .backdrop.zieht {
+    pointer-events: none;
+  }
   .drawer {
     position: fixed;
     top: 0;
@@ -171,15 +248,11 @@
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    animation: rein 180ms ease-out;
+    transition: transform 180ms ease-out;
   }
-  @keyframes rein {
-    from {
-      transform: translateX(-100%);
-    }
-    to {
-      transform: translateX(0);
-    }
+  /* Beim Ziehen folgt der Drawer dem Finger ohne Übergang. */
+  .drawer.ohne-uebergang {
+    transition: none;
   }
   .kopf {
     display: flex;
