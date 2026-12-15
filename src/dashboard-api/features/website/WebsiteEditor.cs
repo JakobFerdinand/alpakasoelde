@@ -9,14 +9,14 @@ using Microsoft.Extensions.Logging;
 
 namespace DashboardApi.Features.Website;
 
-public sealed class Veranstaltungen(Veranstaltungen.Handler handler, ILogger<Veranstaltungen> logger)
+public sealed class WebsiteEditor(WebsiteEditor.Handler<Veranstaltung> veranstaltungen,
+	WebsiteEditor.Handler<Unterseite> seiten, ILogger<WebsiteEditor> logger)
 {
-	public sealed record Command(string Id, int Version, string? Basis, Veranstaltung? Inhalt, byte[]? Bild);
-	public sealed record Eintrag(int Version, Veranstaltung Inhalt, string Von, DateTimeOffset Am, string? Commit, string Aktion);
-	public sealed record Result(string Id, int Version, string? Basis, Veranstaltung Inhalt, string Status,
-		List<Eintrag> Verlauf, Veranstaltung? GitStand);
+	public sealed record Command<T>(string Id, int Version, string? Basis, T? Inhalt, byte[]? Bild);
+	public sealed record Eintrag<T>(int Version, T Inhalt, string Von, DateTimeOffset Am, string? Commit, string Aktion);
+	public sealed record Result<T>(string Id, int Version, string? Basis, T Inhalt, string Status,
+		List<Eintrag<T>> Verlauf, T? GitStand);
 	private sealed record Principal(string IdentityProvider, string UserId, string[] UserRoles);
-	private const string BildMuster = @"\A\.\./\.\./images/veranstaltungen/[a-f0-9]{64}\.jpg\z";
 
 	internal static Autor? Benutzer(string? header, AppConfig app)
 	{
@@ -32,8 +32,16 @@ public sealed class Veranstaltungen(Veranstaltungen.Handler handler, ILogger<Ver
 	}
 
 	[Function("website-veranstaltungen")]
-	public async Task<HttpResponseData> Run(
+	public Task<HttpResponseData> Veranstaltungen(
 		[HttpTrigger(AuthorizationLevel.Function, "get", "put", "post", Route = "website/veranstaltungen")] HttpRequestData req)
+		=> Run(req, veranstaltungen);
+
+	[Function("website-seiten")]
+	public Task<HttpResponseData> Seiten(
+		[HttpTrigger(AuthorizationLevel.Function, "get", "put", "post", Route = "website/seiten")] HttpRequestData req)
+		=> Run(req, seiten);
+
+	private async Task<HttpResponseData> Run<T>(HttpRequestData req, Handler<T> handler) where T : class, IWebInhalt<T>
 	{
 		var ct = req.FunctionContext.CancellationToken;
 		Task<HttpResponseData> Fehler(HttpStatusCode code, string text) =>
@@ -60,9 +68,14 @@ public sealed class Veranstaltungen(Veranstaltungen.Handler handler, ILogger<Ver
 			}
 			else
 			{
-				var (cmd, invalid) = await JsonBodyReader.ReadAsync<Command>(req, "website-veranstaltungen", logger, ct);
+				var (cmd, invalid) = await JsonBodyReader.ReadAsync<Command<T>>(req, $"website-{T.Bereich}", logger, ct);
 				if (invalid is not null) return invalid;
-				if (cmd is null) throw new Eingabefehler("Veranstaltung fehlt.");
+				if (cmd is null) throw new Eingabefehler("Inhalt fehlt.");
+				if (req.Method == "PUT" && req.Query["upload"] == "1" && cmd.Bild is not null)
+				{
+					await response.WriteAsJsonAsync(new { src = await handler.Upload(cmd.Bild, ct) }, ct);
+					return response;
+				}
 				await handler.Schreiben(cmd, req.Method == "POST", app, autor, ct);
 				await response.WriteAsJsonAsync(new { gespeichert = true }, ct);
 			}
@@ -83,14 +96,23 @@ public sealed class Veranstaltungen(Veranstaltungen.Handler handler, ILogger<Ver
 
 	internal sealed class Konflikt : Exception;
 
-	public sealed class Handler(IEntwuerfe store, IWebsiteGit git)
+	public sealed class Handler<T>(IEntwuerfe<T> store, IWebsiteGit<T> git) where T : class, IWebInhalt<T>
 	{
+		private static readonly Regex BildMuster = new(@"\A\.\./\.\./images/" + T.Bereich.ToLowerInvariant() + @"/[a-f0-9]{64}\.jpg\z");
+
+		public Task<string> Upload(byte[] bild, CancellationToken ct)
+		{
+			if (bild is not [0xff, 0xd8, 0xff, .., 0xff, 0xd9] || bild.Length > 2_000_000)
+				throw new Eingabefehler("Bitte ein JPEG bis 2 MB auswählen.");
+			return store.BildSpeichern(bild, ct);
+		}
+
 		public Task<byte[]> Bild(string path, CancellationToken ct) =>
-			Regex.IsMatch(path, BildMuster) ? store.BildLesen(path, ct) : throw new Eingabefehler("Unbekanntes Bild.");
+			BildMuster.IsMatch(path) ? store.BildLesen(path, ct) : throw new Eingabefehler("Unbekanntes Bild.");
 
 		// Record the intended commit before moving main. If the function stopped
 		// between GitHub and Azure, reconcile against the branch on the next read.
-		private async Task<List<Revision>> Verlauf(IEnumerable<Revision> rows, string head, CancellationToken ct)
+		private async Task<List<Revision<T>>> Verlauf(IEnumerable<Revision<T>> rows, string head, CancellationToken ct)
 		{
 			var history = rows.OrderByDescending(r => r.Version).ToList();
 			if (history.FirstOrDefault() is { Commit: not null, Bestaetigt: false } pending &&
@@ -102,11 +124,11 @@ public sealed class Veranstaltungen(Veranstaltungen.Handler handler, ILogger<Ver
 			return history;
 		}
 
-		public async Task<List<Result>> Liste(AppConfig app, CancellationToken ct)
+		public async Task<List<Result<T>>> Liste(AppConfig app, CancellationToken ct)
 		{
 			var stand = await git.Lesen(app, ct);
 			var rows = (await store.Lesen(ct)).ToLookup(r => r.Id);
-			List<Result> list = [];
+			List<Result<T>> list = [];
 			foreach (string id in stand.Dateien.Keys.Union(rows.Select(g => g.Key)))
 			{
 				var history = await Verlauf(rows[id], stand.Head, ct);
@@ -123,23 +145,23 @@ public sealed class Veranstaltungen(Veranstaltungen.Handler handler, ILogger<Ver
 					{ Commit: null } => "Entwurf",
 					_ => "Übertragung offen"
 				};
-				list.Add(new Result(id, last?.Version ?? 0, datei?.Sha,
+				list.Add(new Result<T>(id, last?.Version ?? 0, datei?.Sha,
 					entwurf ? last!.Inhalt : datei!.Inhalt, status,
-					history.Select(r => new Eintrag(r.Version, r.Inhalt, r.Von.Name, r.Am, r.Bestaetigt ? r.Commit : null,
+					history.Select(r => new Eintrag<T>(r.Version, r.Inhalt, r.Von.Name, r.Am, r.Bestaetigt ? r.Commit : null,
 						r.Bestaetigt ? "Veröffentlicht" : r.Commit is null ? "Entwurf gespeichert" : "Übertragung gestartet")).ToList(),
 					konflikt ? datei?.Inhalt : null));
 			}
 			return list;
 		}
 
-		public async Task Schreiben(Command cmd, bool publish, AppConfig app, Autor autor, CancellationToken ct)
+		public async Task Schreiben(Command<T> cmd, bool publish, AppConfig app, Autor autor, CancellationToken ct)
 		{
-			if (!Regex.IsMatch(cmd.Id ?? "", @"\A[a-z0-9]+(?:-[a-z0-9]+)*\z") || cmd.Id!.Length > 80)
-				throw new Eingabefehler("Bitte eine kurze Adresse mit Kleinbuchstaben, Zahlen und Bindestrichen angeben.");
+			if (cmd.Id is null || !T.Erlaubt(cmd.Id)) throw new Eingabefehler("Ungültige Adresse.");
 			var stand = await git.Lesen(app, ct);
 			var history = await Verlauf((await store.Lesen(ct)).Where(r => r.Id == cmd.Id), stand.Head, ct);
 			var last = history.FirstOrDefault();
 			var datei = stand.Dateien.GetValueOrDefault(cmd.Id);
+			var vorhanden = datei?.Inhalt.Bilder().ToHashSet() ?? [];
 			if (cmd.Version != (last?.Version ?? 0) || cmd.Basis != datei?.Sha ||
 				publish && last is { Bestaetigt: false } && last.Basis != cmd.Basis ||
 				last is { Bestaetigt: false, Commit: not null } && last.Am > DateTimeOffset.UtcNow.AddMinutes(-2))
@@ -149,27 +171,26 @@ public sealed class Veranstaltungen(Veranstaltungen.Handler handler, ILogger<Ver
 				var inhalt = cmd.Inhalt ?? throw new Eingabefehler("Inhalt fehlt.");
 				if (cmd.Bild is not null)
 				{
-					if (cmd.Bild is not [0xff, 0xd8, 0xff, .., 0xff, 0xd9] || cmd.Bild.Length > 2_000_000 ||
-						string.IsNullOrWhiteSpace(inhalt.Cover?.Alt))
-						throw new Eingabefehler("Bitte ein JPEG bis 2 MB und eine Bildbeschreibung angeben.");
-					string path = await store.BildSpeichern(cmd.Bild, ct);
-					inhalt = inhalt with { Cover = new Titelbild(path, inhalt.Cover.Alt) };
+					string path = await Upload(cmd.Bild, ct);
+					inhalt = inhalt.MitTitelbild(path);
+					vorhanden.Add(path);
 				}
-				else if (inhalt.Cover is { } cover && cover.Image != datei?.Inhalt.Cover?.Image &&
-					!history.Any(r => r.Inhalt.Cover?.Image == cover.Image))
-					throw new Eingabefehler("Bitte das Bild erneut auswählen.");
-				inhalt.Markdown();
-				await store.Anhaengen(new Revision(cmd.Id, cmd.Version + 1, cmd.Basis, inhalt, autor, DateTimeOffset.UtcNow), ct);
+				inhalt.Schreiben(cmd.Id);
+				vorhanden.UnionWith(history.SelectMany(r => r.Inhalt.Bilder()));
+				foreach (string path in inhalt.Bilder().Except(vorhanden))
+					if (!BildMuster.IsMatch(path) || !await store.BildVorhanden(path, ct))
+						throw new Eingabefehler("Bitte das Bild erneut auswählen.");
+				await store.Anhaengen(new Revision<T>(cmd.Id, cmd.Version + 1, cmd.Basis, inhalt, autor, DateTimeOffset.UtcNow), ct);
 				return;
 			}
 
 			if (last is not { Bestaetigt: false }) throw new Eingabefehler("Bitte zuerst den Entwurf speichern.");
 			var beteiligte = history.TakeWhile(r => !r.Bestaetigt).Where(r => r.Commit is null)
 				.Select(r => r.Von);
-			var bild = last.Inhalt.Cover?.Image;
-			byte[]? jpeg = bild is not null && bild != datei?.Inhalt.Cover?.Image && Regex.IsMatch(bild, BildMuster)
-				? await Bild(bild, ct) : null;
-			string sha = await git.Commit(stand, cmd.Id, last.Inhalt.Markdown(), jpeg, autor, app.Bot, beteiligte, ct);
+			var bilder = new List<byte[]>();
+			foreach (string path in last.Inhalt.Bilder().Except(vorhanden).Where(path => BildMuster.IsMatch(path)))
+				bilder.Add(await Bild(path, ct));
+			string sha = await git.Commit(stand, cmd.Id, last.Inhalt.Schreiben(cmd.Id), bilder, autor, app.Bot, beteiligte, ct);
 			var revision = last with { Version = cmd.Version + 1, Von = autor, Am = DateTimeOffset.UtcNow, Commit = sha };
 			await store.Anhaengen(revision, ct);
 			await git.Push(sha, ct);

@@ -35,7 +35,14 @@ az deployment group what-if --resource-group RG-Alpakasoelde \
   --parameters infrastructure/main.bicepparam
 ```
 
-## Website editor (Dashboard → Website → Veranstaltungen)
+## Website editor (Dashboard → Website → Veranstaltungen / Seiten)
+
+**Seiten** edits the three fixed pages `alpaka-wanderungen`, `produkte` and
+`wollverarbeitung`. Their JSON files in `src/website/src/content/seiten/`
+reference photos relative to the file so Astro can optimize them at build time.
+The page gallery needs at least two images. **Veranstaltungen** continues to use
+one Markdown file per event. Both editors use the same GitHub App and Azure
+storage, with separate `Seiten` and `Veranstaltungen` draft partitions.
 
 The editor uses the dashboard login. Each account needs the `admin` or
 `collaborator` role and a mapping from its dashboard `/.auth/me` →
@@ -82,7 +89,7 @@ address from each account's **Settings → Emails**, not the SWA ID in the email
 
 Saving appends a private revision to `websiteentwuerfe`; JPEGs stay in
 `website-entwuerfe` for restores. Publishing commits the saved version and any
-new photo together. The publisher is the author, the bot is the committer and
+new photos together. The publisher is the author, the bot is the committer and
 other draft editors since the last publication get `Co-authored-by` trailers.
 The history links to the commit. Refresh the overview for the website workflow
 result. If an upload to Git is interrupted, reload before retrying: the API

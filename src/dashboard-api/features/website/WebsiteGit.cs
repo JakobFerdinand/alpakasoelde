@@ -3,7 +3,6 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using DashboardApi.Shared;
 
 namespace DashboardApi.Features.Website;
@@ -11,23 +10,24 @@ namespace DashboardApi.Features.Website;
 public sealed record Autor(string Name, string Email);
 public sealed record AppConfig(string ClientId, long InstallationId, string PrivateKey, Autor Bot,
 	Dictionary<string, Autor> Users);
-public sealed record Datei(string Sha, Veranstaltung Inhalt);
-public sealed record Stand(string Head, string Tree, Dictionary<string, Datei> Dateien);
+public sealed record Datei<T>(string Sha, T Inhalt);
+public sealed record Stand<T>(string Head, string Tree, Dictionary<string, Datei<T>> Dateien);
 
-public interface IWebsiteGit
+public interface IWebsiteGit<T>
 {
-	Task<Stand> Lesen(AppConfig app, CancellationToken ct);
-	Task<string> Commit(Stand stand, string id, string markdown, byte[]? bild, Autor autor, Autor bot,
+	Task<Stand<T>> Lesen(AppConfig app, CancellationToken ct);
+	Task<string> Commit(Stand<T> stand, string id, string text, IEnumerable<byte[]> bilder, Autor autor, Autor bot,
 		IEnumerable<Autor> mitarbeiter, CancellationToken ct);
 	Task Push(string sha, CancellationToken ct);
 	Task<bool> Enthalten(string sha, string head, CancellationToken ct);
 	Task<string> Status(string sha, CancellationToken ct);
 }
 
-public sealed class WebsiteGit(HttpClient http) : IWebsiteGit
+public sealed class WebsiteGit<T>(HttpClient http) : IWebsiteGit<T> where T : IWebInhalt<T>
 {
 	private const string Repo = "repos/JakobFerdinand/alpakasoelde/";
-	private const string Ordner = "src/website/src/content/veranstaltungen";
+	private static readonly string Bereich = T.Bereich.ToLowerInvariant();
+	private static readonly string Ordner = $"src/website/src/content/{Bereich}";
 
 	private async Task<JsonElement> Request(HttpMethod method, string url, object? body, CancellationToken ct)
 	{
@@ -50,7 +50,7 @@ public sealed class WebsiteGit(HttpClient http) : IWebsiteGit
 		return $"{header}.{payload}.{System.Buffers.Text.Base64Url.EncodeToString(signature)}";
 	}
 
-	public async Task<Stand> Lesen(AppConfig app, CancellationToken ct)
+	public async Task<Stand<T>> Lesen(AppConfig app, CancellationToken ct)
 	{
 		http.BaseAddress = new Uri("https://api.github.com/");
 		http.DefaultRequestHeaders.UserAgent.ParseAdd("alpakasoelde-cms/1.0");
@@ -62,17 +62,19 @@ public sealed class WebsiteGit(HttpClient http) : IWebsiteGit
 			(await Request(HttpMethod.Get, Repo + "git/ref/heads/main", null, ct)).GetProperty("object").GetProperty("sha").GetString(), null, ct);
 		string sha = Sha(head);
 		var files = await Request(HttpMethod.Get, $"{Repo}contents/{Ordner}?ref={sha}", null, ct);
-		var events = new Dictionary<string, Datei>();
+		var dateien = new Dictionary<string, Datei<T>>();
 		foreach (var file in files.EnumerateArray())
 		{
 			string name = file.GetProperty("name").GetString()!;
-			if (!Regex.IsMatch(name, @"\A[a-z0-9][a-z0-9-]*\.md\z")) continue;
+			if (!name.EndsWith(T.Endung, StringComparison.Ordinal)) continue;
+			string id = Path.GetFileNameWithoutExtension(name);
+			if (!T.Erlaubt(id)) continue;
 			string blob = Sha(file);
 			var data = await Request(HttpMethod.Get, Repo + "git/blobs/" + blob, null, ct);
-			string markdown = Encoding.UTF8.GetString(Convert.FromBase64String(data.GetProperty("content").GetString()!));
-			events.Add(name[..^3], new Datei(blob, Veranstaltung.Lesen(markdown)));
+			string text = Encoding.UTF8.GetString(Convert.FromBase64String(data.GetProperty("content").GetString()!));
+			dateien.Add(id, new Datei<T>(blob, T.Lesen(text)));
 		}
-		return new Stand(sha, Sha(head.GetProperty("tree")), events);
+		return new Stand<T>(sha, Sha(head.GetProperty("tree")), dateien);
 	}
 
 	private static string Sha(JsonElement obj) => obj.GetProperty("sha").GetString()!;
@@ -82,18 +84,19 @@ public sealed class WebsiteGit(HttpClient http) : IWebsiteGit
 		var trailers = mitarbeiter.Where(a => !a.Email.Equals(autor.Email, StringComparison.OrdinalIgnoreCase))
 			.DistinctBy(a => a.Email, StringComparer.OrdinalIgnoreCase)
 			.Select(a => $"Co-authored-by: {a.Name} <{a.Email}>");
-		return $"content(website): veröffentliche veranstaltung {id}\n\n{string.Join('\n', trailers)}".TrimEnd();
+		return $"content(website): veröffentliche {T.Bezeichnung} {id}\n\n{string.Join('\n', trailers)}".TrimEnd();
 	}
 
-	public async Task<string> Commit(Stand stand, string id, string markdown, byte[]? bild, Autor autor, Autor bot,
+	public async Task<string> Commit(Stand<T> stand, string id, string text, IEnumerable<byte[]> bilder, Autor autor, Autor bot,
 		IEnumerable<Autor> mitarbeiter, CancellationToken ct)
 	{
-		List<object> changes = [new { path = $"{Ordner}/{id}.md", mode = "100644", type = "blob", content = markdown }];
-		if (bild is not null)
+		if (!T.Erlaubt(id)) throw new Eingabefehler("Ungültige Adresse.");
+		List<object> changes = [new { path = $"{Ordner}/{id}{T.Endung}", mode = "100644", type = "blob", content = text }];
+		foreach (byte[] bild in bilder)
 		{
 			var blob = await Request(HttpMethod.Post, Repo + "git/blobs", new { content = Convert.ToBase64String(bild), encoding = "base64" }, ct);
 			string name = Convert.ToHexStringLower(SHA256.HashData(bild));
-			changes.Add(new { path = $"src/website/src/images/veranstaltungen/{name}.jpg", mode = "100644", type = "blob", sha = Sha(blob) });
+			changes.Add(new { path = $"src/website/src/images/{Bereich}/{name}.jpg", mode = "100644", type = "blob", sha = Sha(blob) });
 		}
 		var tree = await Request(HttpMethod.Post, Repo + "git/trees", new { base_tree = stand.Tree, tree = changes }, ct);
 		if (Sha(tree) == stand.Tree) throw new Eingabefehler("Es gibt keine Änderungen zu veröffentlichen.");

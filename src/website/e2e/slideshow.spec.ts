@@ -1,4 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import produkte from '../src/content/seiten/produkte.json' with { type: 'json' };
+
+const { slides } = produkte;
 
 const slideshow = (page: Page) => page.getByRole('region', { name: 'Fotos aus unserem Hofladen' });
 const dot = (page: Page, n: number) =>
@@ -15,7 +18,7 @@ test.describe('the slideshow deck', () => {
 
     // "Vorheriges Bild" from the first slide wraps around to the last slide.
     await slideshow(page).getByRole('button', { name: 'Vorheriges Bild' }).click();
-    await expect(dot(page, 18)).toHaveAttribute('aria-current', 'true');
+    await expect(dot(page, slides.length)).toHaveAttribute('aria-current', 'true');
     await expect(dot(page, 1)).not.toHaveAttribute('aria-current');
 
     await dot(page, 1).click();
@@ -24,8 +27,9 @@ test.describe('the slideshow deck', () => {
     await slideshow(page).getByRole('button', { name: 'Nächstes Bild' }).click();
     await expect(dot(page, 2)).toHaveAttribute('aria-current', 'true');
 
-    await dot(page, 4).click();
-    await expect(dot(page, 4)).toHaveAttribute('aria-current', 'true');
+    const target = slides.length > 3 ? 4 : 1;
+    await dot(page, target).click();
+    await expect(dot(page, target)).toHaveAttribute('aria-current', 'true');
     await expect(dot(page, 2)).not.toHaveAttribute('aria-current');
   });
 });
@@ -41,15 +45,12 @@ test.describe('the slideshow lightbox', () => {
     await expect(lightbox).toBeVisible();
 
     const lightboxImage = lightbox.getByRole('img');
-    await expect(lightboxImage).toHaveAttribute(
-      'alt',
-      'Hölzerne Strickgabel mit einer angestrickten Kordel aus schwarzem Garn mit bunten Fäden, daneben ein Knäuel',
-    );
-    await expect(lightbox.getByText('Strickgabel', { exact: true })).toBeVisible();
+    await expect(lightboxImage).toHaveAttribute('alt', slides[0].alt);
+    await expect(lightbox.getByText(slides[0].title, { exact: true }).first()).toBeVisible();
 
     // The arrow keys page through the slides while the lightbox is open.
     await page.keyboard.press('ArrowRight');
-    await expect(lightbox.getByText('Wolle Amadeus', { exact: true })).toBeVisible();
+    await expect(lightbox.getByText(slides[1].title, { exact: true }).first()).toBeVisible();
 
     await page.keyboard.press('Escape');
     await expect(lightbox).toBeHidden();
@@ -71,7 +72,7 @@ test.describe('the slideshow lightbox', () => {
     // the lightbox open – proven by the dialog still being navigable here.
     await lightbox.getByRole('img').click();
     await page.keyboard.press('ArrowRight');
-    await expect(lightbox.getByText('Wolle Amadeus', { exact: true })).toBeVisible();
+    await expect(lightbox.getByText(slides[1].title, { exact: true }).first()).toBeVisible();
 
     // A click on the empty area of the fullscreen dialog is a backdrop tap.
     await lightbox.click({ position: { x: 5, y: 200 } });
@@ -87,13 +88,13 @@ test.describe('the slideshow lightbox', () => {
     // actual mouse click at the title instead of a locator click whose
     // hit-target check would flag that.
     await slideshow(page).scrollIntoViewIfNeeded();
-    const captionTitle = slideshow(page).getByText('Strickgabel', { exact: true }).first();
+    const captionTitle = slideshow(page).getByText(slides[0].title, { exact: true }).first();
     const box = (await captionTitle.boundingBox())!;
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 
     const lightbox = page.getByRole('dialog', { name: 'Bildansicht' });
     await expect(lightbox).toBeVisible();
-    await expect(lightbox.getByText('Strickgabel', { exact: true })).toBeVisible();
+    await expect(lightbox.getByText(slides[0].title, { exact: true }).first()).toBeVisible();
   });
 });
 
@@ -140,7 +141,7 @@ test('autoplay keeps advancing while the slideshow sits idle on screen', async (
 
   // Two 7 s intervals have passed by now, so the deck cannot still sit on
   // slide 1 or 2 – this guards against autoplay advancing once and stalling.
-  await expect(dot(page, 3)).toHaveAttribute('aria-current', 'true');
+  await expect(dot(page, (2 % slides.length) + 1)).toHaveAttribute('aria-current', 'true');
 });
 
 test.describe('without JavaScript', () => {
@@ -159,11 +160,11 @@ test.describe('without JavaScript', () => {
     ).toBeHidden();
 
     await expect(
-      story.getByRole('group', { name: 'Bild 1 von 18' }).getByRole('img'),
+      story.getByRole('group', { name: `Bild 1 von ${slides.length}` }).getByRole('img'),
     ).toBeVisible();
 
     const mediaButtons = story.getByRole('button', { name: /Bild groß anzeigen/ });
-    await expect(mediaButtons).toHaveCount(18);
+    await expect(mediaButtons).toHaveCount(slides.length);
     for (const button of await mediaButtons.all()) {
       await expect(button).toBeDisabled();
     }
