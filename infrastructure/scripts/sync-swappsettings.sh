@@ -19,6 +19,12 @@ DASHBOARD_SITE="${DASHBOARD_SITE:-alpakasoelde-dashboard}"
 WEBSITE_KEYS=(StorageConnection AZURE_STORAGE_ACCOUNT_KEY AZURE_STORAGE_ACCOUNT_NAME APPLICATIONINSIGHTS_CONNECTION_STRING EmailConnection EmailSenderAddress ReceiverEmailAddresses OpenAiEndpoint OpenAiApiKey OpenAiDeployment)
 DASHBOARD_KEYS=(StorageConnection AZURE_STORAGE_ACCOUNT_KEY AZURE_STORAGE_ACCOUNT_NAME OpenAiEndpoint OpenAiApiKey OpenAiAssistantDeployment)
 
+# The editor can be deployed before the GitHub App has been installed.
+cms_key=$(az keyvault secret list --vault-name "$KEY_VAULT" --query "[?name=='WebsiteGitHubApp'].name" -o tsv)
+if [[ "$cms_key" == WebsiteGitHubApp || "${1:-}" == --dashboard-only ]]; then
+  DASHBOARD_KEYS+=(WebsiteGitHubApp)
+fi
+
 # Key Vault secret names only allow alphanumerics and hyphens, so app setting
 # names are stored with '_' replaced by '-' (see seed-keyvault.sh).
 normalize_name() {
@@ -37,10 +43,11 @@ apply_to_site() {
   local site="$1"
   local -a keys=("${@:2}")
   local -a args=()
-  local key
+  local key value
 
   for key in "${keys[@]}"; do
-    args+=("$key=$(fetch_secret "$key")")
+    value=$(fetch_secret "$key")
+    args+=("$key=$value")
   done
 
   echo "Applying app settings to $site: ${keys[*]}"
@@ -51,7 +58,9 @@ apply_to_site() {
     --only-show-errors >/dev/null
 }
 
-apply_to_site "$WEBSITE_SITE" "${WEBSITE_KEYS[@]}"
+if [[ "${1:-}" != --dashboard-only ]]; then
+  apply_to_site "$WEBSITE_SITE" "${WEBSITE_KEYS[@]}"
+fi
 apply_to_site "$DASHBOARD_SITE" "${DASHBOARD_KEYS[@]}"
 
 echo "Static Web App app settings synced from Key Vault."
