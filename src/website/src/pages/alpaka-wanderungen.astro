@@ -1,4 +1,5 @@
 ---
+import { marked } from 'marked';
 import ImpressionBreak from '../components/ImpressionBreak.astro';
 import Layout from '../layouts/Layout.astro';
 import ServiceHero from '../components/ServiceHero.astro';
@@ -6,6 +7,19 @@ import Slideshow from '../components/Slideshow.astro';
 import { unterseite } from '../data/unterseite';
 
 const { data, slides } = await unterseite('alpaka-wanderungen');
+
+// Beschreibung und Ausflugstipps come as markdown from the dashboard editor;
+// links to other pages keep opening in a new tab.
+marked.use({
+  renderer: {
+    link({ href, title, tokens }) {
+      const titel = title ? ` title="${title}"` : '';
+      return `<a href="${href}"${titel} target="_blank" rel="noopener noreferrer">${this.parser.parseInline(tokens)}</a>`;
+    },
+  },
+});
+const beschreibung = data.beschreibung ? marked.parse(data.beschreibung) : '';
+const ausflugstipps = data.ausflugstipps ? marked.parse(data.ausflugstipps) : '';
 ---
 
 <Layout
@@ -30,9 +44,7 @@ const { data, slides } = await unterseite('alpaka-wanderungen');
   <section class="details section">
     <div class="container">
       <h2>{data.heading}</h2>
-      {data.paragraphs.map((text) => (
-        <p>{text}</p>
-      ))}
+      {beschreibung && <Fragment set:html={beschreibung} />}
       <ul class="details-list">
         {data.details?.map((detail) => (
           <li>
@@ -51,16 +63,7 @@ const { data, slides } = await unterseite('alpaka-wanderungen');
   <section class="info-box section">
     <div class="container">
       <h2>{data.tipHeading}</h2>
-      {data.tips?.map((tip) => (
-        <p>
-          {tip.before}{' '}
-          <a href={tip.url} class="link" target="_blank" rel="noopener noreferrer">
-            {tip.link}
-          </a>
-          {tip.after.startsWith('.') ? '' : ' '}
-          {tip.after}
-        </p>
-      ))}
+      {ausflugstipps && <Fragment set:html={ausflugstipps} />}
     </div>
   </section>
   {data.closing && (
@@ -84,6 +87,12 @@ const { data, slides } = await unterseite('alpaka-wanderungen');
 
   .details-list li {
     margin-bottom: 0.5rem;
+  }
+
+  .details :global(a),
+  .info-box :global(a) {
+    text-decoration: underline;
+    color: inherit;
   }
 
   .info-box {

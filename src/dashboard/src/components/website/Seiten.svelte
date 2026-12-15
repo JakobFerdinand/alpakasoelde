@@ -12,7 +12,15 @@
   import { apiRequest } from '../../utils/api';
   import { formatTimestamp } from '../../utils/formatters';
   import { foto, type Stand } from '../../utils/redaktion';
-  import { bildUrl, endpoint, type Bild, type Seite } from '../../utils/seiten';
+  import {
+    bildUrl,
+    endpoint,
+    markdownUebernehmen,
+    type Bild,
+    type Seite,
+  } from '../../utils/seiten';
+  import MarkdownEditor from './MarkdownEditor.svelte';
+  import { marked } from 'marked';
 
   const namen: Record<string, string> = {
     'alpaka-wanderungen': 'Alpaka-Wanderungen',
@@ -36,7 +44,9 @@
     if (geaendert && !confirm('Ungespeicherte Eingaben verwerfen?')) return;
     stand = eintrag;
     seite = eintrag && $state.snapshot(version ?? eintrag.inhalt);
-    geaendert = !!version;
+    // Alte Entwürfe der Wanderungen tragen die Texte noch strukturiert.
+    geaendert =
+      !!version || (stand?.id === 'alpaka-wanderungen' && !!seite && markdownUebernehmen(seite));
     index = 0;
     vorschau = false;
     fehler = info = '';
@@ -191,7 +201,11 @@
     <h2>{data.title}</h2>
     <p>{data.description}</p>
     <h3>{data.heading}</h3>
-    {#each data.paragraphs as absatz}<p>{absatz}</p>{/each}
+    {#if data.beschreibung}
+      {@html marked.parse(data.beschreibung)}
+    {:else}
+      {#each data.paragraphs ?? [] as absatz}<p>{absatz}</p>{/each}
+    {/if}
     {#each data.details ?? [] as detail}<p><strong>{detail.label}:</strong> {detail.text}</p>{/each}
     {#if data.button}<p><strong>{data.button}</strong></p>{/if}
     <h3>{data.eyebrow}</h3>
@@ -211,9 +225,13 @@
       {/each}
     </div>
     {#if data.tipHeading}<h3>{data.tipHeading}</h3>{/if}
-    {#each data.tips ?? [] as t}<p>
-        {t.before} <strong>{t.link}</strong>{t.after.startsWith('.') ? '' : ' '}{t.after}
-      </p>{/each}
+    {#if data.ausflugstipps}
+      {@html marked.parse(data.ausflugstipps)}
+    {:else}
+      {#each data.tips ?? [] as t}<p>
+          {t.before} <strong>{t.link}</strong>{t.after.startsWith('.') ? '' : ' '}{t.after}
+        </p>{/each}
+    {/if}
     {#if data.closing}<img
         class="breit"
         src={bildUrl(data.closing.src)}
@@ -318,18 +336,33 @@
             <label class="form-field">
               Überschrift<input required bind:value={seite.heading} />
             </label>
-            <label class="form-field">
-              Text · eine Zeile pro Absatz
-              <textarea
-                rows="7"
-                required
-                bind:value={
-                  () => seite?.paragraphs.join('\n') ?? '',
-                  (v) => {
-                    if (seite) seite.paragraphs = v.split('\n');
-                  }
-                }></textarea>
-            </label>
+            {#if stand.id === 'alpaka-wanderungen'}
+              <div class="form-field">
+                <label for="beschreibung-editor">Text</label>
+                <MarkdownEditor
+                  id="beschreibung-editor"
+                  value={seite.beschreibung ?? ''}
+                  disabled={laedt}
+                  onchange={(text) => {
+                    if (seite) seite.beschreibung = text;
+                    geaendert = true;
+                  }}
+                />
+              </div>
+            {:else}
+              <label class="form-field">
+                Text · eine Zeile pro Absatz
+                <textarea
+                  rows="7"
+                  required
+                  bind:value={
+                    () => seite?.paragraphs?.join('\n') ?? '',
+                    (v) => {
+                      if (seite) seite.paragraphs = v.split('\n');
+                    }
+                  }></textarea>
+              </label>
+            {/if}
             {#each seite.details ?? [] as detail}
               <div class="paar">
                 <label class="form-field">
@@ -430,31 +463,24 @@
               </label>
             </div>
           {/if}
-          {#if seite.tips}
+          {#if seite.tipHeading != null}
             <div class="card felder">
               <h2>Ausflugstipps</h2>
               <label class="form-field">
                 Überschrift<input required bind:value={seite.tipHeading} />
               </label>
-              {#each seite.tips as tip}
-                <label class="form-field">
-                  Text vor dem Link<input required bind:value={tip.before} />
-                </label>
-                <div class="paar">
-                  <label class="form-field">Linktext<input required bind:value={tip.link} /></label>
-                  <label class="form-field">
-                    Internetadresse<input
-                      type="url"
-                      required
-                      pattern="https://.+"
-                      bind:value={tip.url}
-                    />
-                  </label>
-                </div>
-                <label class="form-field">
-                  Text nach dem Link<textarea required bind:value={tip.after}></textarea>
-                </label>
-              {/each}
+              <div class="form-field">
+                <label for="ausflugstipps-editor">Text · Tipps mit Links</label>
+                <MarkdownEditor
+                  id="ausflugstipps-editor"
+                  value={seite.ausflugstipps ?? ''}
+                  disabled={laedt}
+                  onchange={(text) => {
+                    if (seite) seite.ausflugstipps = text;
+                    geaendert = true;
+                  }}
+                />
+              </div>
             </div>
           {/if}
           {#if seite.closing}<div class="card felder">

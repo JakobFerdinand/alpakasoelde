@@ -51,15 +51,12 @@ const seiten = defineCollection({
       seo: text,
       hero: foto,
       heading: text,
-      paragraphs: z.array(text).min(1),
+      paragraphs: z.array(text).min(1).optional(),
+      beschreibung: text.optional(),
       button: text.optional(),
       details: z.array(z.object({ label: text, text })).optional(),
       tipHeading: text.optional(),
-      tips: z
-        .array(
-          z.object({ before: text, link: text, url: z.url({ protocol: /^https$/ }), after: text }),
-        )
-        .optional(),
+      ausflugstipps: text.optional(),
       eyebrow: text,
       slides: z
         .array(

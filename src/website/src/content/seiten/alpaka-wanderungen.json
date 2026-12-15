@@ -8,9 +8,7 @@
     "position": 40
   },
   "heading": "Details",
-  "paragraphs": [
-    "Bei einer gemütlichen Runde über unsere Felder lernst du die Tiere kennen und kannst die Landschaft genießen."
-  ],
+  "beschreibung": "Bei einer gemütlichen Runde über unsere Felder lernst du die Tiere kennen und kannst die Landschaft genießen.",
   "button": "Jetzt Alpaka-Tour buchen",
   "details": [
     {
@@ -31,20 +29,7 @@
     }
   ],
   "tipHeading": "Ausflugstipps",
-  "tips": [
-    {
-      "before": "Für eine Stärkung nach der Wanderung empfiehlt sich die",
-      "url": "https://www.burg-frauenstein.com/",
-      "link": "Burgschänke Frauenstein",
-      "after": "mit regionaler Küche und gemütlichem Gastgarten."
-    },
-    {
-      "before": "Ganz in der Nähe liegt das",
-      "url": "https://www.naturium-am-inn.eu/",
-      "link": "Naturium Ering",
-      "after": ". Dort erhältst du spannende Einblicke in die Vogelwelt des Europareservats Unterer Inn und kannst von Aussichtstürmen seltene Arten beobachten."
-    }
-  ],
+  "ausflugstipps": "Für eine Stärkung nach der Wanderung empfiehlt sich die [Burgschänke Frauenstein](https://www.burg-frauenstein.com/) mit regionaler Küche und gemütlichem Gastgarten.\n\nGanz in der Nähe liegt das [Naturium Ering](https://www.naturium-am-inn.eu/). Dort erhältst du spannende Einblicke in die Vogelwelt des Europareservats Unterer Inn und kannst von Aussichtstürmen seltene Arten beobachten.",
   "eyebrow": "Unterwegs am Inn",
   "slides": [
     {
