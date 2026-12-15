@@ -9,6 +9,7 @@ using DashboardApi.Features.Gutscheine;
 using DashboardApi.Features.Messages;
 using DashboardApi.Features.PageViews;
 using DashboardApi.Features.Produkte;
+using DashboardApi.Features.Website;
 using DashboardApi.Shared;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
@@ -112,6 +113,9 @@ var host = new HostBuilder()
         services.AddScoped<AddProdukt.Handler>();
         services.AddScoped<UpdateProdukt.Handler>();
         services.AddScoped<IProduktStore, TableProduktStore>();
+        services.AddScoped<Veranstaltungen.Handler>();
+        services.AddScoped<IEntwuerfe, AzureEntwuerfe>();
+        services.AddHttpClient<IWebsiteGit, WebsiteGit>();
     })
     .Build();
 

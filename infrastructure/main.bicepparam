@@ -8,10 +8,12 @@ param tables = [
   'messages'
   'produkte'
   'abrechnung'
+  'websiteentwuerfe'
 ]
 param containers = [
   'alpakas'
   'event-documents'
+  'website-entwuerfe'
 ]
 
 param keyVaultName = 'kv-alpakasoelde'

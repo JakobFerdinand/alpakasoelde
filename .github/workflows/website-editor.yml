@@ -1,0 +1,62 @@
+name: Configure website editor
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  configure:
+    if: github.ref == 'refs/heads/main'
+    environment: production
+    runs-on: ubuntu-latest
+    steps:
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.WEBSITE_EDITOR_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Sync the production GitHub App to the runtime vault
+        shell: bash
+        env:
+          WEBSITE_GITHUB_APP: ${{ secrets.WEBSITE_GITHUB_APP }}
+          WEBSITE_GITHUB_USERS: ${{ secrets.WEBSITE_GITHUB_USERS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          config=$(mktemp "$RUNNER_TEMP/website-app.XXXXXXXX")
+          trap 'rm -f "$config"' EXIT
+          : "${WEBSITE_GITHUB_APP:?Missing production secret WEBSITE_GITHUB_APP}"
+          : "${WEBSITE_GITHUB_USERS:?Missing production secret WEBSITE_GITHUB_USERS}"
+          jq -cjn '(env.WEBSITE_GITHUB_APP | fromjson) + {users: (env.WEBSITE_GITHUB_USERS | fromjson)}' > "$config"
+          unset WEBSITE_GITHUB_APP WEBSITE_GITHUB_USERS
+          jq -e '(.clientId | type == "string" and length > 0) and
+            (.installationId | type == "number" and . > 0) and
+            (.privateKey | startswith("-----BEGIN ")) and
+            (.bot.name | endswith("[bot]")) and (.bot.email | endswith("@users.noreply.github.com")) and
+            (.users | type == "object" and length > 0 and all(.[]; (.name | length > 0) and
+              (.email | endswith("@users.noreply.github.com"))))' "$config" >/dev/null
+          jq -r .privateKey "$config" | openssl rsa -check -noout >/dev/null
+          az keyvault secret set --vault-name kv-alpakasoelde --name WebsiteGitHubApp \
+            --file "$config" --only-show-errors --output none
+
+  # Use the existing main-branch identity to read settings and apply them.
+  apply:
+    needs: configure
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Apply dashboard settings
+        run: bash infrastructure/scripts/sync-swappsettings.sh --dashboard-only

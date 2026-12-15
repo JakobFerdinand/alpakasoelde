@@ -1,6 +1,32 @@
 @base=https://dashboard.alpakasoelde.at
 @devbase=http://localhost:7071
 
+### Website – lokal mit Base64-kodiertem SWA-Testprincipal
+GET {{devbase}}/api/website/veranstaltungen
+x-ms-client-principal: {{principal}}
+
+### Entwurf (bei Änderungen version und basis aus GET übernehmen)
+PUT {{devbase}}/api/website/veranstaltungen
+x-ms-client-principal: {{principal}}
+Content-Type: application/json
+
+{
+  "id": "hoffest-2027",
+  "version": 0,
+  "basis": null,
+  "inhalt": {
+    "title": "Hoffest", "start": "2027-06-05T14:00",
+    "summary": "Ein Nachmittag am Hof."
+  }
+}
+
+### Veröffentlichen – schreibt mit konfigurierter App auf main!
+POST {{devbase}}/api/website/veranstaltungen
+x-ms-client-principal: {{principal}}
+Content-Type: application/json
+
+{ "id": "hoffest-2027", "version": 1, "basis": null }
+
 ###
 
 GET {{base}}/api/messages

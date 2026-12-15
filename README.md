@@ -34,3 +34,56 @@ az deployment group what-if --resource-group RG-Alpakasoelde \
   --template-file infrastructure/main.bicep \
   --parameters infrastructure/main.bicepparam
 ```
+
+## Website editor (Dashboard → Website → Veranstaltungen)
+
+The editor uses the dashboard login. Each account needs the `admin` or
+`collaborator` role and a mapping from its dashboard `/.auth/me` →
+`clientPrincipal.userId` to a Git identity. Use the actual GitHub noreply
+address from each account's **Settings → Emails**, not the SWA ID in the email.
+
+1. Register a private GitHub App (no webhook required), grant **Contents: read and
+   write** and **Actions: read**, and install only on `JakobFerdinand/alpakasoelde`.
+   The app needs permission to fast-forward `main`. Check branch rules first:
+   this flow does not merge PRs or sign commits.
+2. Generate an app private key. Store the two JSON objects below as secrets
+   `WEBSITE_GITHUB_APP` and `WEBSITE_GITHUB_USERS`, respectively, in **production** (only
+   `main`), replacing the example values. Use
+   the installation ID from the installation URL, the app's client ID, and the
+   bot's numeric **user** ID from `https://api.github.com/users/APP-SLUG%5Bbot%5D`.
+   JSON-encode the PEM with `\n` line breaks. Never commit the filled JSON or PEM.
+3. Use the dedicated Entra application `sp-alpakasoelde-editor` (client ID in
+   the environment variable `WEBSITE_EDITOR_CLIENT_ID`) with an OIDC federated
+   credential for `repo:JakobFerdinand/alpakasoelde:environment:production`
+   (issuer `https://token.actions.githubusercontent.com`, audience
+   `api://AzureADTokenExchange`). Its Key Vault Secrets Officer role is scoped to
+   `WebsiteGitHubApp` only. The existing main-branch identity applies settings.
+4. After setup or rotation run **Actions → Configure website editor → Run workflow**
+   on `main`. This copies the GitHub secret to `kv-alpakasoelde/WebsiteGitHubApp`
+   for subsequent infrastructure syncs and applies the dashboard runtime settings.
+   The workflow is separate from preview builds. Until configured the editor
+   responds with 503.
+
+```json
+{
+  "clientId": "Iv1.example",
+  "installationId": 123,
+  "privateKey": "-----BEGIN RSA PRIVATE KEY-----\n...\n-----END RSA PRIVATE KEY-----",
+  "bot": {"name": "APP-SLUG[bot]", "email": "123+APP-SLUG[bot]@users.noreply.github.com"}
+}
+```
+
+```json
+{
+  "SWA-ID-1": {"name": "Person A", "email": "456+account-a@users.noreply.github.com"},
+  "SWA-ID-2": {"name": "Person B", "email": "789+account-b@users.noreply.github.com"}
+}
+```
+
+Saving appends a private revision to `websiteentwuerfe`; JPEGs stay in
+`website-entwuerfe` for restores. Publishing commits the saved version and any
+new photo together. The publisher is the author, the bot is the committer and
+other draft editors since the last publication get `Co-authored-by` trailers.
+The history links to the commit. Refresh the overview for the website workflow
+result. If an upload to Git is interrupted, reload before retrying: the API
+checks the commit against `main` and reserves the version for two minutes.
