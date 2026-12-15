@@ -39,6 +39,16 @@ public sealed class UnterseiteTests
 	}
 
 	[Fact]
+	public void Wanderungen_erlauben_Spitze_Klammer_als_Text_und_Anfuehrungszeichen_im_Link()
+	{
+		var seite = Wanderungen("Kinder unter < 5 kg wandern kostenlos.",
+			"Erst die [Burgschänke](https://www.burg-frauenstein.com/?tag=\"wanderung\") besuchen.");
+		// Das Ausschöpfen der Anführungszeichen überlässt die Validierung dem
+		// Rendern: marked encodiert sie, der Test dafür liegt in der Website.
+		seite.Schreiben("alpaka-wanderungen");
+	}
+
+	[Fact]
 	public void Produkte_verlangen_weiterhin_Absaetze()
 	{
 		var seite = new Unterseite("Produkte", "Einleitung", "Beschreibung", Foto, "Hofladen", null,

@@ -84,9 +84,7 @@ public sealed record Unterseite(string Title, string Description, string Seo, Se
 
 	// Markdown wie der Veranstaltungstext: keine HTML-Tags, keine Bilder, keine
 	// Referenzlinks und nur https-Links, denn die Seiten rendern ihn ungefiltert.
-	private static void PruefeMarkdown(string text)
-	{
-		if (text.Contains('<') || Regex.IsMatch(text, @"!\[|\]\s*\((?!https://)|^\s*\[.+\]:", RegexOptions.Multiline))
-			throw new Eingabefehler("Bitte nur Text, Listen und einfache Markdown-Formatierung verwenden; Links nur mit https:// angeben.");
-	}
+	private static void PruefeMarkdown(string text) =>
+		WebMarkdown.Pruefe(text, true,
+			"Bitte nur Text, Listen und einfache Markdown-Formatierung verwenden; Links nur mit https:// angeben.");
 }

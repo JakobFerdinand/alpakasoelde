@@ -45,30 +45,41 @@ const seiten = defineCollection({
   schema: ({ image }) => {
     const text = z.string().trim().min(1);
     const foto = z.object({ src: image(), alt: text, position: z.number().int().min(0).max(100) });
-    return z.object({
-      title: text,
-      description: text,
-      seo: text,
-      hero: foto,
-      heading: text,
-      paragraphs: z.array(text).min(1).optional(),
-      beschreibung: text.optional(),
-      button: text.optional(),
-      details: z.array(z.object({ label: text, text })).optional(),
-      tipHeading: text.optional(),
-      ausflugstipps: text.optional(),
-      eyebrow: text,
-      slides: z
-        .array(
-          foto.extend({
-            label: z.string().optional(),
-            title: z.string().optional(),
-            text: z.string().optional(),
-          }),
-        )
-        .min(2),
-      closing: foto.optional(),
-    });
+    return (
+      z
+        .object({
+          title: text,
+          description: text,
+          seo: text,
+          hero: foto,
+          heading: text,
+          paragraphs: z.array(text).min(1).optional(),
+          beschreibung: text.optional(),
+          button: text.optional(),
+          details: z.array(z.object({ label: text, text })).optional(),
+          tipHeading: text.optional(),
+          ausflugstipps: text.optional(),
+          eyebrow: text,
+          slides: z
+            .array(
+              foto.extend({
+                label: z.string().optional(),
+                title: z.string().optional(),
+                text: z.string().optional(),
+              }),
+            )
+            .min(2),
+          closing: foto.optional(),
+        })
+        // Der Editor speichert die Beschreibung als Markdown oder, bei produkte
+        // und wollverarbeitung, als Absätze; eine Seite braucht eines davon.
+        .refine((seite) => !!seite.beschreibung || (seite.paragraphs?.length ?? 0) > 0, {
+          message: 'beschreibung oder paragraphs angeben',
+        })
+        .refine((seite) => !seite.tipHeading || !!seite.ausflugstipps, {
+          message: 'zu tipHeading gehören ausflugstipps',
+        })
+    );
   },
 });
 

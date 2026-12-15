@@ -1,5 +1,5 @@
 ---
-import { marked } from 'marked';
+import { seitenMarkdown } from '../data/markdown';
 import ImpressionBreak from '../components/ImpressionBreak.astro';
 import Layout from '../layouts/Layout.astro';
 import ServiceHero from '../components/ServiceHero.astro';
@@ -7,19 +7,8 @@ import Slideshow from '../components/Slideshow.astro';
 import { unterseite } from '../data/unterseite';
 
 const { data, slides } = await unterseite('alpaka-wanderungen');
-
-// Beschreibung und Ausflugstipps come as markdown from the dashboard editor;
-// links to other pages keep opening in a new tab.
-marked.use({
-  renderer: {
-    link({ href, title, tokens }) {
-      const titel = title ? ` title="${title}"` : '';
-      return `<a href="${href}"${titel} target="_blank" rel="noopener noreferrer">${this.parser.parseInline(tokens)}</a>`;
-    },
-  },
-});
-const beschreibung = data.beschreibung ? marked.parse(data.beschreibung) : '';
-const ausflugstipps = data.ausflugstipps ? marked.parse(data.ausflugstipps) : '';
+const beschreibung = data.beschreibung ? seitenMarkdown(data.beschreibung) : '';
+const ausflugstipps = data.ausflugstipps ? seitenMarkdown(data.ausflugstipps) : '';
 ---
 
 <Layout
