@@ -6,7 +6,7 @@
  * Bei neuen Assets oder Shell-Änderungen die VERSION erhöhen.
  */
 
-const VERSION = 'alpakasoelde-dashboard-v3';
+const VERSION = 'alpakasoelde-dashboard-v4';
 const SEITEN = `${VERSION}-seiten`;
 const ASSETS = `${VERSION}-assets`;
 
