@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import { Editor } from '@tiptap/core';
   import StarterKit from '@tiptap/starter-kit';
   import { Markdown } from '@tiptap/markdown';
   import {
     Bold,
+    Check,
     Italic,
     Link2,
     List,
@@ -12,16 +13,18 @@
     Redo2,
     Strikethrough,
     Undo2,
+    X,
   } from '@lucide/svelte';
 
   interface Props {
     id: string;
+    labelledby: string;
     value?: string;
     disabled?: boolean;
     onchange: (text: string) => void;
   }
 
-  let { id, value = '', disabled = false, onchange }: Props = $props();
+  let { id, labelledby, value = '', disabled = false, onchange }: Props = $props();
 
   let feld: HTMLDivElement;
   let editor: Editor;
@@ -33,6 +36,11 @@
     rueck: false,
     vor: false,
   });
+  let linkOffen = $state(false);
+  let linkUrl = $state('');
+  let linkFeld = $state<HTMLInputElement>();
+  // Der Server verlangt https-Links; Eingaben ohne Scheme bekommen es vorangestellt.
+  let linkGueltig = $derived(/^https?:\/\/[^\s]+$/.test(linkUrl.trim()));
 
   function aktualisieren() {
     aktiv = {
@@ -84,13 +92,27 @@
 
   onDestroy(() => editor?.destroy());
 
-  function linkSetzen() {
+  function linkStarten() {
     if (aktiv.link) {
       editor.chain().focus().unsetLink().run();
       return;
     }
-    const url = prompt('Internetadresse (https://…)');
-    if (url) editor.chain().focus().extendMarkRange('link').setLink({ href: url }).run();
+    const vorhanden = editor.getAttributes('link').href as string | undefined;
+    linkUrl = vorhanden?.startsWith('https://') ? vorhanden : 'https://';
+    linkOffen = true;
+    void tick().then(() => linkFeld?.select());
+  }
+
+  function linkSichern() {
+    let url = linkUrl.trim();
+    if (!url.startsWith('https://')) url = `https://${url.replace(/^\w+:\/\//, '')}`;
+    linkOffen = false;
+    editor.chain().focus().extendMarkRange('link').setLink({ href: url }).run();
+  }
+
+  function linkVerwerfen() {
+    linkOffen = false;
+    editor.commands.focus();
   }
 </script>
 
@@ -122,7 +144,7 @@
   >
     <Strikethrough size={16} />
   </button>
-  <button type="button" class:aktiv={aktiv.link} aria-label="Link" {disabled} onclick={linkSetzen}>
+  <button type="button" class:aktiv={aktiv.link} aria-label="Link" {disabled} onclick={linkStarten}>
     <Link2 size={16} />
   </button>
   <button
@@ -158,7 +180,40 @@
     <Redo2 size={16} />
   </button>
 </div>
-<div class="eingabe" bind:this={feld} {id}></div>
+{#if linkOffen}
+  <!-- without stopPropagation the page marks the draft as changed on every keystroke -->
+  <div class="linkdialog">
+    <input
+      type="url"
+      inputmode="url"
+      placeholder="https://…"
+      aria-label="Internetadresse"
+      bind:this={linkFeld}
+      bind:value={linkUrl}
+      oninput={(e) => e.stopPropagation()}
+      onkeydown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          if (linkGueltig) linkSichern();
+        } else if (e.key === 'Escape') linkVerwerfen();
+      }}
+    />
+    <button type="button" aria-label="Link einfügen" disabled={!linkGueltig} onclick={linkSichern}>
+      <Check size={16} />
+    </button>
+    <button type="button" aria-label="Link abbrechen" onclick={linkVerwerfen}>
+      <X size={16} />
+    </button>
+  </div>
+{/if}
+<div
+  class="eingabe"
+  bind:this={feld}
+  {id}
+  role="textbox"
+  aria-multiline="true"
+  aria-labelledby={labelledby}
+></div>
 
 <style>
   .werkzeug {
@@ -180,6 +235,34 @@
     outline: 2px solid var(--bluetenhonig);
   }
   .werkzeug button:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  .linkdialog {
+    display: flex;
+    align-items: stretch;
+    gap: 0.3rem;
+  }
+  .linkdialog input {
+    flex: 1;
+    min-width: 0;
+    padding: 0.4rem 0.6rem;
+    border: 1px solid rgba(0, 32, 73, 0.15);
+    border-radius: 0.4rem;
+    font: inherit;
+    background: white;
+  }
+  .linkdialog button {
+    display: flex;
+    align-items: center;
+    border: 1px solid rgba(0, 32, 73, 0.15);
+    background: white;
+    border-radius: 0.4rem;
+    padding: 0.4rem 0.55rem;
+    cursor: pointer;
+    color: var(--taubenblau);
+  }
+  .linkdialog button:disabled {
     opacity: 0.55;
     cursor: not-allowed;
   }

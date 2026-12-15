@@ -338,9 +338,10 @@
             </label>
             {#if stand.id === 'alpaka-wanderungen'}
               <div class="form-field">
-                <label for="beschreibung-editor">Text</label>
+                <label for="beschreibung-editor" id="beschreibung-editor-label">Text</label>
                 <MarkdownEditor
                   id="beschreibung-editor"
+                  labelledby="beschreibung-editor-label"
                   value={seite.beschreibung ?? ''}
                   disabled={laedt}
                   onchange={(text) => {
@@ -470,9 +471,12 @@
                 Überschrift<input required bind:value={seite.tipHeading} />
               </label>
               <div class="form-field">
-                <label for="ausflugstipps-editor">Text · Tipps mit Links</label>
+                <label for="ausflugstipps-editor" id="ausflugstipps-editor-label">
+                  Text · Tipps mit Links
+                </label>
                 <MarkdownEditor
                   id="ausflugstipps-editor"
+                  labelledby="ausflugstipps-editor-label"
                   value={seite.ausflugstipps ?? ''}
                   disabled={laedt}
                   onchange={(text) => {
