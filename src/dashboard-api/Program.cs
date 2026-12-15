@@ -113,9 +113,10 @@ var host = new HostBuilder()
         services.AddScoped<AddProdukt.Handler>();
         services.AddScoped<UpdateProdukt.Handler>();
         services.AddScoped<IProduktStore, TableProduktStore>();
-        services.AddScoped<Veranstaltungen.Handler>();
-        services.AddScoped<IEntwuerfe, AzureEntwuerfe>();
-        services.AddHttpClient<IWebsiteGit, WebsiteGit>();
+        services.AddScoped(typeof(WebsiteEditor.Handler<>));
+        services.AddScoped(typeof(IEntwuerfe<>), typeof(AzureEntwuerfe<>));
+        services.AddHttpClient<IWebsiteGit<Veranstaltung>, WebsiteGit<Veranstaltung>>();
+        services.AddHttpClient<IWebsiteGit<Unterseite>, WebsiteGit<Unterseite>>();
     })
     .Build();
 

@@ -1,6 +1,31 @@
 @base=https://dashboard.alpakasoelde.at
 @devbase=http://localhost:7071
 
+### Website – drei Unterseiten
+GET {{devbase}}/api/website/seiten
+x-ms-client-principal: {{principal}}
+
+### JPEG einzeln für den Entwurf hochladen, src aus der Antwort verwenden
+PUT {{devbase}}/api/website/seiten?upload=1
+x-ms-client-principal: {{principal}}
+Content-Type: application/json
+
+{ "bild": "{{jpegBase64}}" }
+
+### Entwurf: Stand aus GET mit angepasstem Inhalt (JSON-Objekt)
+PUT {{devbase}}/api/website/seiten
+x-ms-client-principal: {{principal}}
+Content-Type: application/json
+
+{ "id": "produkte", "version": {{version}}, "basis": "{{basis}}", "inhalt": {{inhalt}} }
+
+### Gespeicherte Version auf main veröffentlichen
+POST {{devbase}}/api/website/seiten
+x-ms-client-principal: {{principal}}
+Content-Type: application/json
+
+{ "id": "produkte", "version": {{version}}, "basis": "{{basis}}" }
+
 ### Website – lokal mit Base64-kodiertem SWA-Testprincipal
 GET {{devbase}}/api/website/veranstaltungen
 x-ms-client-principal: {{principal}}

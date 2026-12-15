@@ -6,11 +6,11 @@
   import {
     adresse,
     endpoint,
-    foto,
     neu,
     type Inhalt,
     type Veranstaltung,
   } from '../../utils/veranstaltungen';
+  import { foto } from '../../utils/redaktion';
 
   let liste = $state<Veranstaltung[]>([]);
   let aktuell = $state<Veranstaltung>();

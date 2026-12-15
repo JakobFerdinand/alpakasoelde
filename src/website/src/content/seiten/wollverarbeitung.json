@@ -1,0 +1,93 @@
+{
+  "title": "Wollverarbeitungs-Workshop",
+  "description": "Lerne in unserem Workshop, wie du Rohwolle in wunderschöne Garne verwandeln kannst.",
+  "seo": "Wollworkshop am Alpakahof: erlebe Kardieren und Spinnen am Spinnrad und verfolge, was mit der Alpakawolle nach dem Scheren passiert.",
+  "hero": {
+    "src": "../../images/impressions/impression_32.jpg",
+    "alt": "Rohwolle wird am Hof zu Garn verarbeitet",
+    "position": 50
+  },
+  "heading": "Der Workshop im Detail",
+  "paragraphs": [
+    "Erfahre, wo unsere Wolle herkommt und wie sie nach dem Scheren vorbereitet wird. Du lernst, die Fasern zu kardieren und am Spinnrad zu spinnen.",
+    "Neben der Wollverarbeitung bieten wir weitere Workshops am Hof an: Filzen für Erwachsene und Kinder sowie Yoga auf der Wiese mit den Alpakas als Nachbarn."
+  ],
+  "eyebrow": "Workshops am Hof",
+  "slides": [
+    {
+      "src": "../../images/workshops/IMG_8407.jpeg",
+      "alt": "Hand zieht beim Spinnen am Spinnrad einen Faden aus, auf der Spule dahinter rosa-graues Garn",
+      "position": 50,
+      "title": "Am Spinnrad",
+      "text": "Mit den Füßen im Takt und den Händen am Faden wird aus lockerer Faser Garn."
+    },
+    {
+      "src": "../../images/workshops/IMG_8406.jpeg",
+      "alt": "Nahaufnahme einer Spule mit buntem, gesponnenem Garn am hölzernen Spinnrad",
+      "position": 50,
+      "title": "Aus Faser wird Garn",
+      "text": "Zug um Zug dreht sich der Faden auf die Spule, und jedes Garn wird ein Unikat."
+    },
+    {
+      "src": "../../images/workshops/IMG_8731.jpeg",
+      "alt": "Hölzerne Haspel mit aufgewickeltem cremeweißem Garn",
+      "position": 50,
+      "title": "Auf der Haspel",
+      "text": "Zum Schluss wird das Garn zum Strang gewickelt, bereit zum Waschen und Verstricken."
+    },
+    {
+      "src": "../../images/workshops/IMG_3203.jpeg",
+      "alt": "Eine Frau filzt an einem Tisch im Garten konzentriert ein kleines Stück Wolle auf einer Filzunterlage",
+      "position": 50,
+      "title": "Filzen",
+      "text": "Mit Nadel und Geduld entstehen aus bunter Wolle kleine Kunstwerke."
+    },
+    {
+      "src": "../../images/workshops/IMG_3214.jpeg",
+      "alt": "Mehrere Frauen sitzen an einem gedeckten Tisch im Garten und filzen",
+      "position": 50,
+      "title": "Gemeinsam am Tisch",
+      "text": "Im Garten am Hof arbeitet es sich in der Gruppe am besten."
+    },
+    {
+      "src": "../../images/workshops/IMG_3160.jpeg",
+      "alt": "Zwei Glaskrüge mit Kräuter- und Holunderblütenlimonade auf einem gedeckten Tisch im Grünen",
+      "position": 50,
+      "title": "Zwischendurch erfrischen",
+      "text": "Eine Pause mit etwas Kühlem gehört bei den Workshops dazu."
+    },
+    {
+      "src": "../../images/workshops/IMG_9521.jpeg",
+      "alt": "Kinder sitzen an einem Tisch und gestalten Filzbilder auf runden Unterlagen",
+      "position": 50,
+      "title": "Workshop für Kinder",
+      "text": "Auch die Kleinen gestalten mit bunter Wolle ihre eigenen Bilder."
+    },
+    {
+      "src": "../../images/workshops/IMG_9523.jpeg",
+      "alt": "Eine Gruppe Kinder steht auf der Wiese vor einem Holzstadel und hält ihre Filzbilder vor die Gesichter",
+      "position": 50,
+      "title": "Die Werke präsentieren",
+      "text": "Zum Abschluss zeigen alle stolz, was sie gemacht haben."
+    },
+    {
+      "src": "../../images/workshops/IMG_6752.jpeg",
+      "alt": "Zwei Personen liegen auf Yogamatten auf einer Wiese unter einem Baum, im Hintergrund grasen Alpakas",
+      "position": 50,
+      "title": "Yoga auf der Wiese",
+      "text": "Entspannen im Gras, während die Alpakas nebenan weiden."
+    },
+    {
+      "src": "../../images/workshops/IMG_6761.jpeg",
+      "alt": "Alpakas gehen über die Wiese an zwei auf Matten liegenden Personen vorbei",
+      "position": 50,
+      "title": "Alpakas zu Besuch",
+      "text": "Manchmal schauen die Tiere neugierig vorbei und leisten Gesellschaft."
+    }
+  ],
+  "closing": {
+    "src": "../../images/impressions/impression_102.jpg",
+    "alt": "Richard im Stall",
+    "position": 40
+  }
+}

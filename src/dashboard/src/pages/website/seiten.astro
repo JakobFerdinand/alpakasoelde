@@ -1,0 +1,8 @@
+---
+import DashboardLayout from '../../layouts/DashboardLayout.astro';
+import Seiten from '../../components/website/Seiten.svelte';
+---
+
+<DashboardLayout title="Seiten">
+  <Seiten client:only="svelte" />
+</DashboardLayout>

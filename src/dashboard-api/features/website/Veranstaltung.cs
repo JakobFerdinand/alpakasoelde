@@ -15,8 +15,16 @@ public sealed record Titelbild(string Image, string Alt)
 	public Titelbild() : this("", "") { }
 }
 
-public sealed record Veranstaltung
+public sealed record Veranstaltung : IWebInhalt<Veranstaltung>
 {
+	public static string Bereich => "Veranstaltungen";
+	public static string Endung => ".md";
+	public static string Bezeichnung => "veranstaltung";
+	public static bool Erlaubt(string id) => id.Length <= 80 && Regex.IsMatch(id, @"\A[a-z0-9]+(?:-[a-z0-9]+)*\z");
+	public string Schreiben(string id) => Markdown();
+	public IEnumerable<string> Bilder() => Cover is null ? [] : [Cover.Image];
+	public Veranstaltung MitTitelbild(string path) => this with { Cover = new Titelbild(path, Cover?.Alt ?? "") };
+
 	public string Title { get; init; } = "";
 	public string Summary { get; init; } = "";
 	public string Start { get; init; } = "";

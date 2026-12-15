@@ -1,0 +1,96 @@
+{
+  "title": "Alpaka-Wanderungen",
+  "description": "Entdecke bei einer Wanderung durch die Inn Auen die Natur an der Seite unserer freundlichen Alpakas. Ein Hofbesuch mit Kennenlernen der Tiere ist inklusive.",
+  "seo": "Geführte Alpakawanderung im Innviertel: gemütliche Touren mit unseren Alpakas, inklusive Hofbesuch. Dauer, Preise und Ausflugstipps im Überblick.",
+  "hero": {
+    "src": "../../images/impressions/impression_64.jpg",
+    "alt": "Alpakas auf einer Wanderung durch die Inn-Auen",
+    "position": 40
+  },
+  "heading": "Details",
+  "paragraphs": [
+    "Bei einer gemütlichen Runde über unsere Felder lernst du die Tiere kennen und kannst die Landschaft genießen."
+  ],
+  "button": "Jetzt Alpaka-Tour buchen",
+  "details": [
+    {
+      "label": "Preis",
+      "text": "30 € pro Person mit Tier, gerne erstellen wir bei Anfrage ein individuelles Angebot für Familien und Gruppen"
+    },
+    {
+      "label": "Dauer",
+      "text": "ca. 2 Stunden"
+    },
+    {
+      "label": "Hinweis",
+      "text": "Hunde können leider nicht mitwandern"
+    },
+    {
+      "label": "Begleitung",
+      "text": "Bei Kindern unter 14 Jahren ist pro Alpaka eine Begleitperson notwendig"
+    }
+  ],
+  "tipHeading": "Ausflugstipps",
+  "tips": [
+    {
+      "before": "Für eine Stärkung nach der Wanderung empfiehlt sich die",
+      "url": "https://www.burg-frauenstein.com/",
+      "link": "Burgschänke Frauenstein",
+      "after": "mit regionaler Küche und gemütlichem Gastgarten."
+    },
+    {
+      "before": "Ganz in der Nähe liegt das",
+      "url": "https://www.naturium-am-inn.eu/",
+      "link": "Naturium Ering",
+      "after": ". Dort erhältst du spannende Einblicke in die Vogelwelt des Europareservats Unterer Inn und kannst von Aussichtstürmen seltene Arten beobachten."
+    }
+  ],
+  "eyebrow": "Unterwegs am Inn",
+  "slides": [
+    {
+      "src": "../../images/wanderungen/wanderung1.jpg",
+      "alt": "Eine Frau führt zwei cremeweiße Alpakas über eine Wiese, dahinter Häuser und Bäume im Abendlicht",
+      "position": 60
+    },
+    {
+      "src": "../../images/wanderungen/wanderung2.jpg",
+      "alt": "Ein Mann geht in kurzer Hose mit einem hellbraunen Alpaka an roter Leine über einen asphaltierten Weg neben einer grünen Wiese",
+      "position": 70
+    },
+    {
+      "src": "../../images/wanderungen/wanderung3.jpg",
+      "alt": "Zwei Personen führen ein schwarzes und ein braunes Alpaka von hinten gesehen über eine Wiese mit trockenem Gras",
+      "position": 50
+    },
+    {
+      "src": "../../images/wanderungen/wanderung4.jpg",
+      "alt": "Blick über die Schulter auf drei Alpakas und zwei Personen, die sie an Leinen über einen asphaltierten Weg am Feld führen",
+      "position": 32
+    },
+    {
+      "src": "../../images/wanderungen/IMG_3106.jpeg",
+      "alt": "Eine Gruppe führt mehrere Alpakas an Leinen über einen Kiesplatz, dahinter ein altes Gebäude und große Bäume unter blauem Himmel",
+      "position": 50
+    },
+    {
+      "src": "../../images/wanderungen/IMG_3114.jpeg",
+      "alt": "Nahaufnahme eines hellbraunen Alpakas an blauer Leine, im Vordergrund hohes Gras und Wiesenblumen",
+      "position": 50
+    },
+    {
+      "src": "../../images/wanderungen/IMG_8701.jpeg",
+      "alt": "Eine Gruppe wandert mit einem braunen Alpaka über einen verschneiten Weg auf ein Burgtor mit spitzem Turm zu",
+      "position": 50
+    },
+    {
+      "src": "../../images/wanderungen/IMG_9119.jpeg",
+      "alt": "Eine Frau mit Rucksack und roter Haube führt ein schwarzes Alpaka an der Leine über einen Waldweg",
+      "position": 40
+    }
+  ],
+  "closing": {
+    "src": "../../images/impressions/impression_72.jpg",
+    "alt": "Alpakas auf der Weide",
+    "position": 40
+  }
+}

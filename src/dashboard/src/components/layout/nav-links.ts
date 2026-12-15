@@ -29,6 +29,7 @@ export const gruppen: NavGruppe[] = [
     links: [
       { href: '/website/messages', label: 'Nachrichten' },
       { href: '/website/veranstaltungen', label: 'Veranstaltungen' },
+      { href: '/website/seiten', label: 'Seiten' },
       { href: '/website/pageviews', label: 'Statistik' },
       { href: '/website/sitzungen', label: 'Sitzungen' },
     ],

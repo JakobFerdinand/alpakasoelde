@@ -17,10 +17,10 @@ public sealed class VeranstaltungenTests
 	{
 		static string Header(string id, string rolle) => Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(
 			new { identityProvider = "github", userId = id, userDetails = "Max", userRoles = new[] { rolle } }));
-		Assert.Equal(Anna, Veranstaltungen.Benutzer(Header("id-1", "collaborator"), App));
-		Assert.Null(Veranstaltungen.Benutzer(Header("id-1", "authenticated"), App));
-		Assert.Null(Veranstaltungen.Benutzer(Header("unknown", "admin"), App));
-		Assert.Null(Veranstaltungen.Benutzer(null, App));
+		Assert.Equal(Anna, WebsiteEditor.Benutzer(Header("id-1", "collaborator"), App));
+		Assert.Null(WebsiteEditor.Benutzer(Header("id-1", "authenticated"), App));
+		Assert.Null(WebsiteEditor.Benutzer(Header("unknown", "admin"), App));
+		Assert.Null(WebsiteEditor.Benutzer(null, App));
 	}
 
 	[Fact]
@@ -63,9 +63,9 @@ public sealed class VeranstaltungenTests
 		var ct = TestContext.Current.CancellationToken;
 		var transport = new GitHubTransport();
 		using var http = new HttpClient(transport) { BaseAddress = new Uri("https://api.github.com/") };
-		var git = new WebsiteGit(http);
-		var stand = new Stand("parent", "base", []);
-		string sha = await git.Commit(stand, "hoffest", "Text", [1, 2], Max, App.Bot, [Max, Anna, Anna], ct);
+		var git = new WebsiteGit<Veranstaltung>(http);
+		var stand = new Stand<Veranstaltung>("parent", "base", []);
+		string sha = await git.Commit(stand, "hoffest", "Text", [[1, 2]], Max, App.Bot, [Max, Anna, Anna], ct);
 		await git.Push(sha, ct);
 
 		Assert.Equal(2, transport.Requests["trees"].GetProperty("tree").GetArrayLength());
@@ -93,13 +93,13 @@ public sealed class VeranstaltungenTests
 	public async Task Gemeinsamer_Entwurf_publiziert_einmal_mit_eindeutigen_Coautoren()
 	{
 		var ct = TestContext.Current.CancellationToken;
-		var store = new Speicher();
-		var git = new Git();
-		var handler = new Veranstaltungen.Handler(store, git);
+		var store = new Speicher<Veranstaltung>();
+		var git = new Git<Veranstaltung>();
+		var handler = new WebsiteEditor.Handler<Veranstaltung>(store, git);
 		var data = new Veranstaltung { Title = "Hoffest", Start = "2027-05-01T12:00", Summary = "Einladung" };
-		var cmd = new Veranstaltungen.Command("hoffest", 0, null, data, null);
+		var cmd = new WebsiteEditor.Command<Veranstaltung>("hoffest", 0, null, data, null);
 		await handler.Schreiben(cmd, false, App, Anna, ct);
-		await Assert.ThrowsAsync<Veranstaltungen.Konflikt>(() => handler.Schreiben(cmd, false, App, Max, ct));
+		await Assert.ThrowsAsync<WebsiteEditor.Konflikt>(() => handler.Schreiben(cmd, false, App, Max, ct));
 		await handler.Schreiben(cmd with { Version = 1, Inhalt = data with { Price = "frei" } }, false, App, Anna, ct);
 		Assert.Empty(git.Pushes);
 		var publish = cmd with { Version = 2, Inhalt = null };
@@ -107,42 +107,77 @@ public sealed class VeranstaltungenTests
 		Assert.Equal(Max, git.Author);
 		Assert.Equal(App.Bot, git.Bot);
 		Assert.Equal("content(website): veröffentliche veranstaltung hoffest\n\nCo-authored-by: Anna <123+anna@users.noreply.github.com>", git.Message);
-		await Assert.ThrowsAsync<Veranstaltungen.Konflikt>(() => handler.Schreiben(publish, true, App, Max, ct));
+		await Assert.ThrowsAsync<WebsiteEditor.Konflikt>(() => handler.Schreiben(publish, true, App, Max, ct));
 		Assert.Equal("commit", Assert.Single(git.Pushes));
 		Assert.True(store.Rows.Last().Bestaetigt);
 	}
 
-	private sealed class Speicher : IEntwuerfe
+	[Fact]
+	public async Task Seiten_sind_fest_vorgegeben_und_veroeffentlichen_neue_Fotos_einmal()
 	{
-		public List<Revision> Rows { get; } = [];
-		public Task<List<Revision>> Lesen(CancellationToken ct) => Task.FromResult(Rows);
-		public Task Anhaengen(Revision revision, CancellationToken ct)
+		var ct = TestContext.Current.CancellationToken;
+		var store = new Speicher<Unterseite>();
+		var git = new Git<Unterseite>();
+		var handler = new WebsiteEditor.Handler<Unterseite>(store, git);
+		var foto = new Seitenfoto("../../images/produkte/Polster.jpg", "Polster", 50, "Hofladen", "Polster");
+		var seite = new Unterseite("Produkte", "Einleitung", "Beschreibung", foto, "Hofladen",
+			["Text"], "Galerie", [foto, foto with { Src = "../../images/produkte/Strickgabel.jpeg" }]);
+		git.Dateien.Add("produkte", new Datei<Unterseite>("v1", seite));
+		var neu = foto with { Src = $"../../images/seiten/{new string('a',64)}.jpg" };
+		var cmd = new WebsiteEditor.Command<Unterseite>("produkte", 0, "v1",
+			seite with { Hero = neu, Slides = [neu, foto] }, null);
+		await Assert.ThrowsAsync<Eingabefehler>(() => handler.Schreiben(cmd with { Id = "andere" }, false, App, Anna, ct));
+		await Assert.ThrowsAsync<WebsiteEditor.Konflikt>(() => handler.Schreiben(cmd with { Basis = "alt" }, false, App, Anna, ct));
+		await Assert.ThrowsAsync<Eingabefehler>(() => handler.Schreiben(cmd with
+		{
+			Inhalt = seite with { Hero = foto with { Src = "../../images/produkte/fremd.jpg" } }
+		}, false, App, Anna, ct));
+		await handler.Schreiben(cmd, false, App, Anna, ct);
+		var gespeichert = Assert.Single(await handler.Liste(App, ct));
+		Assert.Equal("Entwurf", gespeichert.Status);
+		Assert.Equal(neu, Unterseite.Lesen(gespeichert.Inhalt.Schreiben("produkte")).Slides[0]);
+		await handler.Schreiben(cmd with { Version = 1, Inhalt = null }, true, App, Max, ct);
+		Assert.Equal(1, git.Bilder);
+		Assert.Single(git.Pushes);
+		Assert.Contains("seite produkte", git.Message);
+		Assert.Contains("Co-authored-by: Anna", git.Message);
+	}
+
+	private sealed class Speicher<T> : IEntwuerfe<T>
+	{
+		public List<Revision<T>> Rows { get; } = [];
+		public Task<List<Revision<T>>> Lesen(CancellationToken ct) => Task.FromResult(Rows);
+		public Task Anhaengen(Revision<T> revision, CancellationToken ct)
 		{
 			Rows.Add(revision);
 			return Task.CompletedTask;
 		}
-		public Task Bestaetigen(Revision revision, CancellationToken ct)
+		public Task Bestaetigen(Revision<T> revision, CancellationToken ct)
 		{
 			Rows[^1] = revision with { Bestaetigt = true };
 			return Task.CompletedTask;
 		}
 		public Task<string> BildSpeichern(byte[] jpeg, CancellationToken ct) => throw new NotSupportedException();
-		public Task<byte[]> BildLesen(string path, CancellationToken ct) => throw new NotSupportedException();
+		public Task<bool> BildVorhanden(string path, CancellationToken ct) => Task.FromResult(true);
+		public Task<byte[]> BildLesen(string path, CancellationToken ct) => Task.FromResult(new byte[] { 1, 2 });
 	}
 
-	private sealed class Git : IWebsiteGit
+	private sealed class Git<T> : IWebsiteGit<T> where T : IWebInhalt<T>
 	{
 		public Autor? Author;
 		public Autor? Bot;
 		public string? Message;
 		public List<string> Pushes { get; } = [];
-		public Task<Stand> Lesen(AppConfig app, CancellationToken ct) => Task.FromResult(new Stand("head", "tree", []));
-		public Task<string> Commit(Stand stand, string id, string markdown, byte[]? bild, Autor autor, Autor bot,
+		public Dictionary<string, Datei<T>> Dateien { get; } = [];
+		public int Bilder;
+		public Task<Stand<T>> Lesen(AppConfig app, CancellationToken ct) => Task.FromResult(new Stand<T>("head", "tree", Dateien));
+		public Task<string> Commit(Stand<T> stand, string id, string text, IEnumerable<byte[]> bilder, Autor autor, Autor bot,
 			IEnumerable<Autor> mitarbeiter, CancellationToken ct)
 		{
 			Author = autor;
 			Bot = bot;
-			Message = WebsiteGit.Nachricht(id, autor, mitarbeiter);
+			Bilder = bilder.Count();
+			Message = WebsiteGit<T>.Nachricht(id, autor, mitarbeiter);
 			return Task.FromResult("commit");
 		}
 		public Task Push(string sha, CancellationToken ct)
