@@ -1,8 +1,8 @@
 # Beschreibung und Ausflugstipps der Alpaka-Wanderungen sind Markdown
 
-Beschreibung und Ausflugstipps der Seite `alpaka-wanderungen` sind keine strukturierten Felder mehr, sondern je ein Markdown-Text (`beschreibung`, `ausflugstipps`), der im Seiteneditor mit einem WYSIWYG-Editor (Tiptap 3 mit dem offiziellen `@tiptap/markdown`) geschrieben wird und auf der Website über `marked` gerendert wird. Überschriften (`heading`, `tipHeading`), die Wanderungsdetails-Liste und der Buchungsbutton (`button`) bleiben eigene Felder. `produkte` und `wollverarbeitung` behalten ihre `paragraphs` und das Absatz-Textfeld; sie setzen keine der Markdown-Felder.
+Beschreibung und Ausflugstipps der Seite `alpaka-wanderungen` sind keine strukturierten Felder mehr, sondern je ein Markdown-Text (`beschreibung`, `ausflugstipps`), der im Seiteneditor mit einem WYSIWYG-Editor (Tiptap 3 mit dem offiziellen `@tiptap/markdown`) geschrieben wird und auf der Website über `marked` gerendert wird. In der Beschreibung stehen auch die Wanderungsdetails als Liste (`- **Preis:** …`); der ganze Block ist ein einziger Editor, in dem sich neue Absätze frei einfügen lassen. Überschriften (`heading`, `tipHeading`) und der Buchungsbutton (`button`) bleiben eigene Felder. `produkte` und `wollverarbeitung` behalten ihre `paragraphs` und das Absatz-Textfeld; sie setzen keine der Markdown-Felder.
 
-Bisher trug die Wanderungsseite `paragraphs` (eine Zeile pro Absatz) und strukturierte `tips` mit getrennten Feldern für Text vor und nach dem Link; Links mussten so einzeln über drei Felder geführt werden, und fette Teile oder Listen waren gar nicht möglich.
+Bisher trug die Wanderungsseite `paragraphs` (eine Zeile pro Absatz), strukturierte `tips` mit getrennten Feldern für Text vor und nach dem Link und eine strukturierte `details`-Liste mit Label- und Textfeldern; Links mussten so einzeln über drei Felder geführt werden, und fette Teile, Listen oder neue Absätze waren zwischen den Feldern gar nicht möglich.
 
 ## Considered options
 
@@ -12,7 +12,7 @@ Bisher trug die Wanderungsseite `paragraphs` (eine Zeile pro Absatz) und struktu
 
 ## Consequences
 
-- Die Markdown-Validierung steht in `Unterseite.Schreiben` neben der des Veranstaltungstexts: kein HTML (`<`), keine Bilder (`![`), keine Referenzlinks und nur `https://`-Links, denn die Website rendert den Text ungefiltert über `marked` (`set:html`).
-- Alte Entwürfe und Verlauf-Einträge mit `paragraphs`/`tips` bleiben über die C#-Felder deserialisierbar; der Seiteneditor wandelt sie beim Öffnen der Wanderungsseite in die Markdown-Felder (`markdownUebernehmen` in `src/utils/seiten.ts`) und markiert sie als geändert. Die veröffentlichte JSON-Datei wurde im gleichen Zuge migriert.
+- Die Markdown-Validierung liegt einmal in `WebMarkdown.Pruefe` und dient dem Veranstaltungstext wie den Unterseiten: kein HTML (`<`), keine Bilder (`![`), keine Referenzlinks und nur `https://`-Links, denn die Website rendert den Text ungefiltert über `marked` (`set:html`). Die Wanderungsdetails sind Teil des Beschreibungs-Markdowns; das C#-Feld `Details` bleibt nur für alte Entwürfe deserialisierbar.
+- Alte Entwürfe und Verlauf-Einträge mit `paragraphs`, `details`/`tips` bleiben über die C#-Felder deserialisierbar; der Seiteneditor wandelt sie beim Öffnen der Wanderungsseite in die Markdown-Felder (`markdownUebernehmen` in `src/utils/seiten.ts`) und markiert sie als geändert. Die veröffentlichte JSON-Datei wurde im gleichen Zuge migriert.
 - Markdown-Links öffnen auf der Website in einem neuen Tab (`target="_blank" rel="noopener noreferrer"`, markierte Renderer-Anpassung).
 - Die Inhaltsvorschau des Seiteneditors rendert die Markdown-Felder ebenfalls über `marked`.

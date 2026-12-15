@@ -206,7 +206,6 @@
     {:else}
       {#each data.paragraphs ?? [] as absatz}<p>{absatz}</p>{/each}
     {/if}
-    {#each data.details ?? [] as detail}<p><strong>{detail.label}:</strong> {detail.text}</p>{/each}
     {#if data.button}<p><strong>{data.button}</strong></p>{/if}
     <h3>{data.eyebrow}</h3>
     <div class="streifen">

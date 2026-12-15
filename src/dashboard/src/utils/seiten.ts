@@ -28,13 +28,22 @@ export type Seite = {
 };
 
 // Drafts and revisions saved before the markdown fields existed store the
-// Beschreibung as paragraphs and the Ausflugstipps as structured tip links.
-// Only call this for alpaka-wanderungen; produkte keeps its paragraphs.
+// Beschreibung as paragraphs plus a structured Wanderungsdetails list and the
+// Ausflugstipps as structured tip links. Only call this for alpaka-wanderungen;
+// produkte keeps its paragraphs.
 export function markdownUebernehmen(seite: Seite): boolean {
   let geaendert = false;
   if (seite.paragraphs?.length) {
     seite.beschreibung ??= seite.paragraphs.join('\n\n');
     delete seite.paragraphs;
+    geaendert = true;
+  }
+  if (seite.details?.length) {
+    const liste = seite.details
+      .map((d) => `- **${d.label}:** ${d.text.replace(/\n+/g, ' ')}`)
+      .join('\n');
+    seite.beschreibung = seite.beschreibung ? `${seite.beschreibung}\n\n${liste}` : liste;
+    delete seite.details;
     geaendert = true;
   }
   if (seite.tips?.length) {

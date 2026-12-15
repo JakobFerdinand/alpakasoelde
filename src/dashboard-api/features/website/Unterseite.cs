@@ -69,9 +69,8 @@ public sealed record Unterseite(string Title, string Description, string Seo, Se
 			throw new Eingabefehler("Bitte für jedes Produkt Titel und Kategorie angeben.");
 		if (id == "alpaka-wanderungen")
 		{
-			if (Fehlt(Button, TipHeading) ||
-				Details is not { Length: > 0 } || Details.Any(d => d is null || Fehlt(d.Label, d.Text)))
-				throw new Eingabefehler("Bitte die Wanderungsdetails ausfüllen.");
+			if (Fehlt(Button, TipHeading))
+				throw new Eingabefehler("Bitte den Buchungsbutton und die Überschrift der Ausflugstipps angeben.");
 			if (Fehlt(Beschreibung, Ausflugstipps))
 				throw new Eingabefehler("Bitte Beschreibung und Ausflugstipps eingeben.");
 			PruefeMarkdown(Beschreibung!);

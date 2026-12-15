@@ -9,17 +9,18 @@ public sealed class UnterseiteTests
 	private static Unterseite Wanderungen(string beschreibung, string ausflugstipps) => new(
 		"Alpaka-Wanderungen", "Einleitung", "Beschreibung", Foto, "Details", null, "Galerie",
 		[Foto, Foto with { Src = "../../images/wanderungen/Wanderung2.jpg" }], Closing: Foto,
-		Button: "Jetzt Alpaka-Tour buchen", Details: [new Detail("Dauer", "ca. 2 Stunden")],
-		TipHeading: "Ausflugstipps", Beschreibung: beschreibung, Ausflugstipps: ausflugstipps);
+		Button: "Jetzt Alpaka-Tour buchen", TipHeading: "Ausflugstipps",
+		Beschreibung: beschreibung, Ausflugstipps: ausflugstipps);
 
 	[Fact]
 	public void Wanderungen_speichern_Markdown_mit_Https_Link_und_Liste()
 	{
 		var seite = Wanderungen(
-			"Ein **schöner** Ausflug.\n\n- Preis\n- Dauer",
+			"Ein **schöner** Ausflug.\n\n- **Dauer:** ca. 2 Stunden\n- Preis",
 			"Erst die [Burgschänke](https://www.burg-frauenstein.com/), dann nach Hause.");
 		var json = seite.Schreiben("alpaka-wanderungen");
 		Assert.DoesNotContain("paragraphs", json);
+		Assert.DoesNotContain("\"details\"", json);
 		Assert.DoesNotContain("tips\"", json);
 		var gelesen = Unterseite.Lesen(json);
 		Assert.Equal(seite.Beschreibung, gelesen.Beschreibung);

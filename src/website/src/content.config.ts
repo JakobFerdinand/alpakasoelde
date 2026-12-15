@@ -56,7 +56,6 @@ const seiten = defineCollection({
           paragraphs: z.array(text).min(1).optional(),
           beschreibung: text.optional(),
           button: text.optional(),
-          details: z.array(z.object({ label: text, text })).optional(),
           tipHeading: text.optional(),
           ausflugstipps: text.optional(),
           eyebrow: text,

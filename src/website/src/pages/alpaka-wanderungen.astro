@@ -34,13 +34,6 @@ const ausflugstipps = data.ausflugstipps ? seitenMarkdown(data.ausflugstipps) : 
     <div class="container">
       <h2>{data.heading}</h2>
       {beschreibung && <Fragment set:html={beschreibung} />}
-      <ul class="details-list">
-        {data.details?.map((detail) => (
-          <li>
-            <strong>{detail.label}:</strong> {detail.text}
-          </li>
-        ))}
-      </ul>
       <div style="text-align: center; margin-top: 3rem;">
         <a href="/#kontakt" class="btn">
           {data.button}
@@ -69,12 +62,13 @@ const ausflugstipps = data.ausflugstipps ? seitenMarkdown(data.ausflugstipps) : 
     margin-top: 0.5rem;
   }
 
-  .details-list {
+  /* Die Wanderungsdetails stehen als Liste im Markdown-Text, ohne Aufzählungszeichen. */
+  .details :global(ul) {
     list-style: none;
     padding: 0;
   }
 
-  .details-list li {
+  .details :global(li) {
     margin-bottom: 0.5rem;
   }
 
