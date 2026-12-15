@@ -14,6 +14,7 @@
   import type { AbrechnungEintrag } from '../../utils/abrechnung';
   import { formatCurrency, formatDate, toNumber } from '../../utils/formatters';
   import { apiRequest, type ApiResult } from '../../utils/api';
+  import { beiRueckkehr } from '../../utils/pwa';
   import { normalizeMessageStats, type MessageStats } from '../../utils/messages';
 
   type Tile = {
@@ -137,7 +138,10 @@
     stats = statsRaw === null ? null : normalizeMessageStats(statsRaw);
   }
 
-  onMount(load);
+  onMount(() => {
+    load();
+    return beiRueckkehr(load);
+  });
 </script>
 
 <section class="overview section">

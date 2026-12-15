@@ -4,6 +4,7 @@
   import FormField from '../ui/FormField.svelte';
   import GutscheinListe from './GutscheinListe.svelte';
   import { apiRequest, RequestGate } from '../../utils/api';
+  import { beiRueckkehr } from '../../utils/pwa';
   import type { Gutschein } from '../../utils/gutschein';
 
   const listGate = new RequestGate();
@@ -56,10 +57,12 @@
     gutscheine = liste;
   };
 
-  async function gutscheineLaden() {
+  async function gutscheineLaden(leise = false) {
     const signal = listGate.start();
-    gutscheine = null;
-    listFehler = '';
+    if (!leise) {
+      gutscheine = null;
+      listFehler = '';
+    }
     const outcome = await apiRequest<Gutschein[]>('/api/gutscheine', {
       signal,
       fallback: 'Gutscheine konnten nicht geladen werden.',
@@ -69,7 +72,7 @@
       listeRendern(Array.isArray(outcome.data) ? outcome.data : []);
     } else if (outcome.kind !== 'aborted') {
       console.error(outcome.message);
-      listFehler = 'Gutscheine konnten nicht geladen werden.';
+      if (!leise) listFehler = 'Gutscheine konnten nicht geladen werden.';
     }
   }
 
@@ -176,7 +179,11 @@
 
   onMount(() => {
     gutscheineLaden();
-    return () => listGate.dispose();
+    const abmelden = beiRueckkehr(() => gutscheineLaden(true));
+    return () => {
+      abmelden();
+      listGate.dispose();
+    };
   });
 </script>
 
@@ -251,7 +258,7 @@
         {gutscheine}
         fehler={listFehler}
         onRedeem={openRedeem}
-        onRefresh={gutscheineLaden}
+        onRefresh={() => gutscheineLaden()}
       />
     </div>
 
