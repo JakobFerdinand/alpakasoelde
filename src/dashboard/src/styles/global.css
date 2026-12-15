@@ -622,3 +622,47 @@ dialog.modal::backdrop {
   font-weight: 600;
   text-transform: uppercase;
 }
+
+/* ===========================================
+   Touch (Homescreen-App, iPad)
+   =========================================== */
+html {
+  /* Kein Doppeltipp-Zoom und keine graue Tipp-Markierung auf Bedienelementen. */
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  /* Seitwärts-Wischen am Rand soll keine Seitenübergänge auslösen. */
+  overscroll-behavior-x: none;
+}
+
+@media (pointer: coarse) {
+  /* iOS zoomt beim Fokussieren in Felder unter 16 px hinein, und in der
+     Homescreen-App fehlt die Browserleiste, um wieder herauszuzoomen.
+     `!important`, weil Komponenten ihre Feldgrößen selbst setzen. */
+  input:not([type='checkbox']):not([type='radio']):not([type='file']),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  /* Mindestens 44 × 44 pt Tippfläche (Apple Human Interface Guidelines). */
+  .icon-button,
+  .chip-knopf,
+  .back-link {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .icon-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .chip-knopf {
+    justify-content: center;
+  }
+
+  .back-link {
+    align-items: center;
+  }
+}

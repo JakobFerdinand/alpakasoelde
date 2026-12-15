@@ -4,6 +4,7 @@
   import MessageCell from './MessageCell.svelte';
   import { formatTimestamp } from '../../utils/formatters';
   import { apiRequest, RequestGate } from '../../utils/api';
+  import { beiRueckkehr } from '../../utils/pwa';
   import { normalizeMessages, type Message } from '../../utils/messages';
 
   type FilterKey = 'all' | 'legit' | 'spam';
@@ -100,10 +101,12 @@
     messages = messages.filter((m) => m.id !== id);
   }
 
-  async function loadMessages() {
+  async function loadMessages(leise = false) {
     const signal = listGate.start();
-    loading = true;
-    error = '';
+    if (!leise) {
+      loading = true;
+      error = '';
+    }
     const outcome = await apiRequest<unknown>('/api/messages', {
       signal,
       fallback: 'Nachrichten konnten nicht geladen werden.',
@@ -113,14 +116,18 @@
       messages = normalizeMessages(outcome.data);
     } else if (outcome.kind !== 'aborted') {
       console.error(outcome.message);
-      error = outcome.message;
+      if (!leise) error = outcome.message;
     }
     loading = false;
   }
 
   onMount(() => {
     loadMessages();
-    return () => listGate.dispose();
+    const abmelden = beiRueckkehr(() => loadMessages(true));
+    return () => {
+      abmelden();
+      listGate.dispose();
+    };
   });
 </script>
 

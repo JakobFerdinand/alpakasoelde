@@ -4,6 +4,7 @@
   import Modal from '../ui/Modal.svelte';
   import { calculateAge } from '../../utils/formatters';
   import { apiRequest, RequestGate } from '../../utils/api';
+  import { beiRueckkehr } from '../../utils/pwa';
 
   type Alpaka = {
     id: string;
@@ -128,9 +129,9 @@
     eventSubmitting = false;
   }
 
-  async function loadAlpakas() {
+  async function loadAlpakas(leise = false) {
     const signal = alpakaGate.start();
-    loading = true;
+    if (!leise) loading = true;
     const outcome = await apiRequest<Alpaka[]>('/api/alpakas', { signal });
     if (!alpakaGate.isCurrent(signal)) return;
     if (outcome.ok) {
@@ -143,7 +144,11 @@
 
   onMount(() => {
     loadAlpakas();
-    return () => alpakaGate.dispose();
+    const abmelden = beiRueckkehr(() => loadAlpakas(true));
+    return () => {
+      abmelden();
+      alpakaGate.dispose();
+    };
   });
 </script>
 
