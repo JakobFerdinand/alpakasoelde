@@ -38,7 +38,7 @@
     if (geaendert && !confirm('Ungespeicherte Eingaben verwerfen?')) return;
     stand = eintrag;
     seite = eintrag && $state.snapshot(version ?? eintrag.inhalt);
-    geaendert = !!stand && !!seite && entwurfVorbereiten(stand.id, seite, !!version);
+    geaendert = !!seite && entwurfVorbereiten(seite, !!version);
     index = 0;
     vorschau = false;
     fehler = info = '';
@@ -182,7 +182,7 @@
   </div>
 {/snippet}
 
-{#snippet markdownFeld(feld: 'beschreibung' | 'ausflugstipps', label: string)}
+{#snippet markdownFeld(feld: 'description' | 'beschreibung' | 'ausflugstipps', label: string)}
   <div class="form-field">
     <label for="{feld}-editor" id="{feld}-editor-label">{label}</label>
     <MarkdownEditor
@@ -207,7 +207,7 @@
       style:object-position={`center ${data.hero.position}%`}
     />
     <h2>{data.title}</h2>
-    <p>{data.description}</p>
+    {@html seitenMarkdown(data.description)}
     <h3>{data.heading}</h3>
     {#if data.beschreibung}
       {@html seitenMarkdown(data.beschreibung)}
@@ -329,9 +329,7 @@
           <div class="card felder">
             <h2>Titelbereich</h2>
             <label class="form-field">Seitentitel<input required bind:value={seite.title} /></label>
-            <label class="form-field">
-              Einleitung<textarea rows="3" required bind:value={seite.description}></textarea>
-            </label>
+            {@render markdownFeld('description', 'Einleitung')}
             {@render fotoFelder(seite.hero)}
             <label class="form-field">
               Beschreibung für Suchmaschinen<textarea rows="2" required bind:value={seite.seo}
@@ -343,22 +341,7 @@
             <label class="form-field">
               Überschrift<input required bind:value={seite.heading} />
             </label>
-            {#if stand.id === 'alpaka-wanderungen'}
-              {@render markdownFeld('beschreibung', 'Text')}
-            {:else}
-              <label class="form-field">
-                Text · eine Zeile pro Absatz
-                <textarea
-                  rows="7"
-                  required
-                  bind:value={
-                    () => seite?.paragraphs?.join('\n') ?? '',
-                    (v) => {
-                      if (seite) seite.paragraphs = v.split('\n');
-                    }
-                  }></textarea>
-              </label>
-            {/if}
+            {@render markdownFeld('beschreibung', 'Text')}
             {#if stand.id === 'alpaka-wanderungen'}<label class="form-field">
                 Buchungsbutton<input required bind:value={seite.button} />
               </label>{/if}

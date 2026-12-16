@@ -22,10 +22,18 @@
     labelledby: string;
     value?: string;
     disabled?: boolean;
+    linksErlaubt?: boolean;
     onchange: (text: string) => void;
   }
 
-  let { id, labelledby, value = '', disabled = false, onchange }: Props = $props();
+  let {
+    id,
+    labelledby,
+    value = '',
+    disabled = false,
+    linksErlaubt = true,
+    onchange,
+  }: Props = $props();
 
   let feld: HTMLDivElement;
   let editor: Editor;
@@ -73,7 +81,7 @@
           codeBlock: false,
           horizontalRule: false,
           underline: false,
-          link: { openOnClick: false, defaultProtocol: 'https' },
+          link: linksErlaubt ? { openOnClick: false, defaultProtocol: 'https' } : false,
         }),
         Markdown,
       ],
@@ -150,9 +158,17 @@
   >
     <Strikethrough size={16} />
   </button>
-  <button type="button" class:aktiv={aktiv.link} aria-label="Link" {disabled} onclick={linkStarten}>
-    <Link2 size={16} />
-  </button>
+  {#if linksErlaubt}
+    <button
+      type="button"
+      class:aktiv={aktiv.link}
+      aria-label="Link"
+      {disabled}
+      onclick={linkStarten}
+    >
+      <Link2 size={16} />
+    </button>
+  {/if}
   <button
     type="button"
     aria-label="Aufzählung"

@@ -34,15 +34,14 @@ export type Seite = {
   closing?: Bild;
 };
 
-export function entwurfVorbereiten(id: string, seite: Seite, ausVerlauf: boolean) {
-  const migriert = id === 'alpaka-wanderungen' && markdownUebernehmen(seite);
+export function entwurfVorbereiten(seite: Seite, ausVerlauf: boolean) {
+  const migriert = markdownUebernehmen(seite);
   return migriert || ausVerlauf;
 }
 
 // Drafts and revisions saved before the markdown fields existed store the
 // Beschreibung as paragraphs plus a structured Wanderungsdetails list and the
-// Ausflugstipps as structured tip links. Only call this for alpaka-wanderungen;
-// produkte keeps its paragraphs.
+// Ausflugstipps as structured tip links.
 export function markdownUebernehmen(seite: Seite): boolean {
   let geaendert = false;
   if (seite.paragraphs) {

@@ -32,11 +32,22 @@ const seite: Seite = {
 
 it('migriert auch einen bereits als geändert geltenden Stand aus dem Verlauf', () => {
   const version = structuredClone(seite);
-  expect(entwurfVorbereiten('alpaka-wanderungen', version, true)).toBe(true);
+  expect(entwurfVorbereiten(version, true)).toBe(true);
   expect(version.beschreibung).toContain('- **Dauer:**');
   expect(version.ausflugstipps).toContain('[Burgschänke]');
-  expect(entwurfVorbereiten('alpaka-wanderungen', version, false)).toBe(false);
-  expect(entwurfVorbereiten('alpaka-wanderungen', version, true)).toBe(true);
+  expect(entwurfVorbereiten(version, false)).toBe(false);
+  expect(entwurfVorbereiten(version, true)).toBe(true);
+});
+
+it('übernimmt reine Absatzseiten einmalig und erhält die Absatzgrenzen', () => {
+  const alt = structuredClone(seite);
+  delete alt.tips;
+  delete alt.details;
+  delete alt.tipHeading;
+  expect(entwurfVorbereiten(alt, false)).toBe(true);
+  expect(alt.beschreibung).toBe('Erster Absatz.\n\nZweiter Absatz.');
+  expect(alt.paragraphs).toBeUndefined();
+  expect(entwurfVorbereiten(alt, false)).toBe(false);
 });
 
 it('ergänzt HTTPS vor der Validierung des Linkziels', () => {

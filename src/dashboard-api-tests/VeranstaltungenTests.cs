@@ -130,7 +130,7 @@ public sealed class VeranstaltungenTests
 		var handler = new WebsiteEditor.Handler<Unterseite>(store, git);
 		var foto = new Seitenfoto("../../images/produkte/Polster.jpg", "Polster", 50, "Hofladen", "Polster");
 		var seite = new Unterseite("Produkte", "Einleitung", "Beschreibung", foto, "Hofladen",
-			["Text"], "Galerie", [foto, foto with { Src = "../../images/produkte/Strickgabel.jpeg" }]);
+			null, "Galerie", [foto, foto with { Src = "../../images/produkte/Strickgabel.jpeg" }], Beschreibung: "**Text**");
 		git.Dateien.Add("produkte", new Datei<Unterseite>("v1", seite));
 		var neu = foto with { Src = $"../../images/seiten/{new string('a',64)}.jpg" };
 		var cmd = new WebsiteEditor.Command<Unterseite>("produkte", 0, "v1",

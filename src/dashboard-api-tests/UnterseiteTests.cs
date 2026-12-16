@@ -73,15 +73,19 @@ public sealed class UnterseiteTests
 	[Theory]
 	[InlineData("produkte")]
 	[InlineData("wollverarbeitung")]
-	public void Absatzseiten_verlangen_Absaetze_und_verbieten_Wanderungsfelder(string id)
+	public void Produkte_und_Workshops_verlangen_Markdown_und_verbieten_Wanderungsfelder(string id)
 	{
 		var bild = Foto with { Title = "Wolle", Label = "Garn" };
 		var seite = new Unterseite("Produkte", "Einleitung", "Beschreibung", Foto, "Hofladen", null,
 			"Galerie", [bild, bild with { Src = "../../images/produkte/Strickgabel.jpeg" }], Closing: Foto);
 		Assert.Throws<Eingabefehler>(() => seite.Schreiben(id));
-		seite = seite with { Paragraphs = ["Text"] };
-		seite.Schreiben(id);
-		foreach (var falsch in new[] { seite with { Beschreibung = "Text" }, seite with { Ausflugstipps = "Tipp" },
+		seite = seite with { Description = "**Willkommen**", Beschreibung = "Text\n\n- [Infos](https://example.org)" };
+		var gelesen = Unterseite.Lesen(seite.Schreiben(id));
+		Assert.Equal(seite.Description, gelesen.Description);
+		Assert.Equal(seite.Beschreibung, gelesen.Beschreibung);
+		Assert.Null(gelesen.Paragraphs);
+		foreach (var falsch in new[] { seite with { Paragraphs = ["Text"] }, seite with { Ausflugstipps = "Tipp" },
+			seite with { Description = "<b>Text</b>" }, seite with { Beschreibung = "[Infos](http://example.org)" },
 			seite with { TipHeading = "Tipps" }, seite with { Button = "Buchen" } })
 			Assert.Throws<Eingabefehler>(() => falsch.Schreiben(id));
 	}

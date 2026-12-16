@@ -56,6 +56,7 @@ function unterseite<T extends z.ZodType>(src: T) {
     seo: text,
     hero: foto,
     heading: text,
+    beschreibung: text,
     eyebrow: text,
     slides: z.array(slide).min(2),
     closing: foto.optional(),
@@ -64,14 +65,13 @@ function unterseite<T extends z.ZodType>(src: T) {
 
 const seiten = defineCollection({
   loader: glob({ pattern: ['produkte.json', 'wollverarbeitung.json'], base }),
-  schema: ({ image }) => unterseite(image()).extend({ paragraphs: z.array(text).min(1) }),
+  schema: ({ image }) => unterseite(image()),
 });
 
 const wanderungen = defineCollection({
   loader: glob({ pattern: 'alpaka-wanderungen.json', base }),
   schema: ({ image }) =>
     unterseite(image()).extend({
-      beschreibung: text,
       ausflugstipps: text,
       tipHeading: text,
       button: text,
