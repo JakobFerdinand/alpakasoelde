@@ -12,7 +12,9 @@
   import { apiRequest } from '../../utils/api';
   import { formatTimestamp } from '../../utils/formatters';
   import { foto, type Stand } from '../../utils/redaktion';
-  import { bildUrl, endpoint, type Bild, type Seite } from '../../utils/seiten';
+  import { bildUrl, endpoint, entwurfVorbereiten, type Bild, type Seite } from '../../utils/seiten';
+  import MarkdownEditor from './MarkdownEditor.svelte';
+  import { seitenMarkdown } from '../../utils/markdown';
 
   const namen: Record<string, string> = {
     'alpaka-wanderungen': 'Alpaka-Wanderungen',
@@ -36,7 +38,7 @@
     if (geaendert && !confirm('Ungespeicherte Eingaben verwerfen?')) return;
     stand = eintrag;
     seite = eintrag && $state.snapshot(version ?? eintrag.inhalt);
-    geaendert = !!version;
+    geaendert = !!seite && entwurfVorbereiten(seite, !!version);
     index = 0;
     vorschau = false;
     fehler = info = '';
@@ -180,6 +182,22 @@
   </div>
 {/snippet}
 
+{#snippet markdownFeld(feld: 'description' | 'beschreibung' | 'ausflugstipps', label: string)}
+  <div class="form-field">
+    <label for="{feld}-editor" id="{feld}-editor-label">{label}</label>
+    <MarkdownEditor
+      id="{feld}-editor"
+      labelledby="{feld}-editor-label"
+      value={seite?.[feld] ?? ''}
+      disabled={laedt}
+      onchange={(text) => {
+        if (seite) seite[feld] = text;
+        geaendert = true;
+      }}
+    />
+  </div>
+{/snippet}
+
 {#snippet inhaltsvorschau(data: Seite)}
   <article class="card">
     <img
@@ -189,10 +207,13 @@
       style:object-position={`center ${data.hero.position}%`}
     />
     <h2>{data.title}</h2>
-    <p>{data.description}</p>
+    {@html seitenMarkdown(data.description)}
     <h3>{data.heading}</h3>
-    {#each data.paragraphs as absatz}<p>{absatz}</p>{/each}
-    {#each data.details ?? [] as detail}<p><strong>{detail.label}:</strong> {detail.text}</p>{/each}
+    {#if data.beschreibung}
+      {@html seitenMarkdown(data.beschreibung)}
+    {:else}
+      {#each data.paragraphs ?? [] as absatz}<p>{absatz}</p>{/each}
+    {/if}
     {#if data.button}<p><strong>{data.button}</strong></p>{/if}
     <h3>{data.eyebrow}</h3>
     <div class="streifen">
@@ -211,9 +232,13 @@
       {/each}
     </div>
     {#if data.tipHeading}<h3>{data.tipHeading}</h3>{/if}
-    {#each data.tips ?? [] as t}<p>
-        {t.before} <strong>{t.link}</strong>{t.after.startsWith('.') ? '' : ' '}{t.after}
-      </p>{/each}
+    {#if data.ausflugstipps}
+      {@html seitenMarkdown(data.ausflugstipps)}
+    {:else}
+      {#each data.tips ?? [] as t}<p>
+          {t.before} <strong>{t.link}</strong>{t.after.startsWith('.') ? '' : ' '}{t.after}
+        </p>{/each}
+    {/if}
     {#if data.closing}<img
         class="breit"
         src={bildUrl(data.closing.src)}
@@ -304,9 +329,7 @@
           <div class="card felder">
             <h2>Titelbereich</h2>
             <label class="form-field">Seitentitel<input required bind:value={seite.title} /></label>
-            <label class="form-field">
-              Einleitung<textarea rows="3" required bind:value={seite.description}></textarea>
-            </label>
+            {@render markdownFeld('description', 'Einleitung')}
             {@render fotoFelder(seite.hero)}
             <label class="form-field">
               Beschreibung für Suchmaschinen<textarea rows="2" required bind:value={seite.seo}
@@ -318,29 +341,8 @@
             <label class="form-field">
               Überschrift<input required bind:value={seite.heading} />
             </label>
-            <label class="form-field">
-              Text · eine Zeile pro Absatz
-              <textarea
-                rows="7"
-                required
-                bind:value={
-                  () => seite?.paragraphs.join('\n') ?? '',
-                  (v) => {
-                    if (seite) seite.paragraphs = v.split('\n');
-                  }
-                }></textarea>
-            </label>
-            {#each seite.details ?? [] as detail}
-              <div class="paar">
-                <label class="form-field">
-                  Bezeichnung<input required bind:value={detail.label} />
-                </label>
-                <label class="form-field">
-                  Angabe<textarea rows="2" required bind:value={detail.text}></textarea>
-                </label>
-              </div>
-            {/each}
-            {#if seite.button != null}<label class="form-field">
+            {@render markdownFeld('beschreibung', 'Text')}
+            {#if stand.id === 'alpaka-wanderungen'}<label class="form-field">
                 Buchungsbutton<input required bind:value={seite.button} />
               </label>{/if}
           </div>
@@ -430,31 +432,13 @@
               </label>
             </div>
           {/if}
-          {#if seite.tips}
+          {#if stand.id === 'alpaka-wanderungen'}
             <div class="card felder">
               <h2>Ausflugstipps</h2>
               <label class="form-field">
                 Überschrift<input required bind:value={seite.tipHeading} />
               </label>
-              {#each seite.tips as tip}
-                <label class="form-field">
-                  Text vor dem Link<input required bind:value={tip.before} />
-                </label>
-                <div class="paar">
-                  <label class="form-field">Linktext<input required bind:value={tip.link} /></label>
-                  <label class="form-field">
-                    Internetadresse<input
-                      type="url"
-                      required
-                      pattern="https://.+"
-                      bind:value={tip.url}
-                    />
-                  </label>
-                </div>
-                <label class="form-field">
-                  Text nach dem Link<textarea required bind:value={tip.after}></textarea>
-                </label>
-              {/each}
+              {@render markdownFeld('ausflugstipps', 'Text · Tipps mit Links')}
             </div>
           {/if}
           {#if seite.closing}<div class="card felder">
@@ -551,7 +535,6 @@
   .auswahl,
   .felder,
   fieldset,
-  .paar,
   .foto {
     display: grid;
     gap: 1rem;
@@ -594,12 +577,8 @@
   .felder .zeile {
     margin: 0;
   }
-  .foto,
-  .paar {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
-    align-items: start;
-  }
   .foto {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
     align-items: center;
   }
   .upload {

@@ -8,43 +8,10 @@
     "position": 40
   },
   "heading": "Details",
-  "paragraphs": [
-    "Bei einer gemütlichen Runde über unsere Felder lernst du die Tiere kennen und kannst die Landschaft genießen."
-  ],
+  "beschreibung": "Bei einer gemütlichen Runde über unsere Felder lernst du die Tiere kennen und kannst die Landschaft genießen.\n\n- **Preis:** 30 € pro Person mit Tier, gerne erstellen wir bei Anfrage ein individuelles Angebot für Familien und Gruppen\n- **Dauer:** ca. 2 Stunden\n- **Hinweis:** Hunde können leider nicht mitwandern\n- **Begleitung:** Bei Kindern unter 14 Jahren ist pro Alpaka eine Begleitperson notwendig",
   "button": "Jetzt Alpaka-Tour buchen",
-  "details": [
-    {
-      "label": "Preis",
-      "text": "30 € pro Person mit Tier, gerne erstellen wir bei Anfrage ein individuelles Angebot für Familien und Gruppen"
-    },
-    {
-      "label": "Dauer",
-      "text": "ca. 2 Stunden"
-    },
-    {
-      "label": "Hinweis",
-      "text": "Hunde können leider nicht mitwandern"
-    },
-    {
-      "label": "Begleitung",
-      "text": "Bei Kindern unter 14 Jahren ist pro Alpaka eine Begleitperson notwendig"
-    }
-  ],
   "tipHeading": "Ausflugstipps",
-  "tips": [
-    {
-      "before": "Für eine Stärkung nach der Wanderung empfiehlt sich die",
-      "url": "https://www.burg-frauenstein.com/",
-      "link": "Burgschänke Frauenstein",
-      "after": "mit regionaler Küche und gemütlichem Gastgarten."
-    },
-    {
-      "before": "Ganz in der Nähe liegt das",
-      "url": "https://www.naturium-am-inn.eu/",
-      "link": "Naturium Ering",
-      "after": ". Dort erhältst du spannende Einblicke in die Vogelwelt des Europareservats Unterer Inn und kannst von Aussichtstürmen seltene Arten beobachten."
-    }
-  ],
+  "ausflugstipps": "Für eine Stärkung nach der Wanderung empfiehlt sich die [Burgschänke Frauenstein](https://www.burg-frauenstein.com/) mit regionaler Küche und gemütlichem Gastgarten.\n\nGanz in der Nähe liegt das [Naturium Ering](https://www.naturium-am-inn.eu/). Dort erhältst du spannende Einblicke in die Vogelwelt des Europareservats Unterer Inn und kannst von Aussichtstürmen seltene Arten beobachten.",
   "eyebrow": "Unterwegs am Inn",
   "slides": [
     {

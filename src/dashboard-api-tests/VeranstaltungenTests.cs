@@ -24,6 +24,15 @@ public sealed class VeranstaltungenTests
 	}
 
 	[Fact]
+	public void Veranstaltung_erlaubt_Vergleiche_aber_keine_Autolinks()
+	{
+		var termin = new Veranstaltung { Title = "Hof", Summary = "Besuch", Start = "2027-07-01T10:00", Body = "Gewicht < 5 kg" };
+		Assert.Contains("Gewicht < 5 kg", termin.Markdown());
+		foreach (var body in new[] { "www.foo.de", "https://foo.de", "http://foo.de", "<b>Text</b>" })
+			Assert.Throws<Eingabefehler>(() => (termin with { Body = body }).Markdown());
+	}
+
+	[Fact]
 	public void Markdown_erhaelt_Listen_Kontakt_Bild_und_Wiener_Zeit()
 	{
 		var eventData = Veranstaltung.Lesen("""
@@ -121,7 +130,7 @@ public sealed class VeranstaltungenTests
 		var handler = new WebsiteEditor.Handler<Unterseite>(store, git);
 		var foto = new Seitenfoto("../../images/produkte/Polster.jpg", "Polster", 50, "Hofladen", "Polster");
 		var seite = new Unterseite("Produkte", "Einleitung", "Beschreibung", foto, "Hofladen",
-			["Text"], "Galerie", [foto, foto with { Src = "../../images/produkte/Strickgabel.jpeg" }]);
+			null, "Galerie", [foto, foto with { Src = "../../images/produkte/Strickgabel.jpeg" }], Beschreibung: "**Text**");
 		git.Dateien.Add("produkte", new Datei<Unterseite>("v1", seite));
 		var neu = foto with { Src = $"../../images/seiten/{new string('a',64)}.jpg" };
 		var cmd = new WebsiteEditor.Command<Unterseite>("produkte", 0, "v1",

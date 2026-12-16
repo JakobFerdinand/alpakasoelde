@@ -11,6 +11,8 @@
     type Veranstaltung,
   } from '../../utils/veranstaltungen';
   import { foto } from '../../utils/redaktion';
+  import MarkdownEditor from './MarkdownEditor.svelte';
+  import { seitenMarkdown } from '../../utils/markdown';
 
   let liste = $state<Veranstaltung[]>([]);
   let aktuell = $state<Veranstaltung>();
@@ -190,7 +192,7 @@
               {#if aktuell.gitStand}
                 <p>{aktuell.gitStand.title} · {formatDateLong(aktuell.gitStand.start)}</p>
                 <p>{aktuell.gitStand.summary}</p>
-                <p class="beschreibung">{aktuell.gitStand.body}</p>
+                {@html seitenMarkdown(aktuell.gitStand.body)}
                 <button
                   type="button"
                   class="ghost-button"
@@ -227,12 +229,20 @@
           <label class="form-field">
             Kurzbeschreibung<textarea required rows="3" bind:value={text.summary}></textarea>
           </label>
-          <label class="form-field">
-            Beschreibung<textarea
-              rows="6"
-              placeholder="Absätze und einfache Markdown-Formatierung"
-              bind:value={text.body}></textarea>
-          </label>
+          <div class="form-field">
+            <label for="body-editor" id="body-editor-label">Beschreibung</label>
+            <MarkdownEditor
+              id="body-editor"
+              labelledby="body-editor-label"
+              value={text.body}
+              disabled={beschaeftigt}
+              linksErlaubt={false}
+              onchange={(body) => {
+                text.body = body;
+                geaendert = true;
+              }}
+            />
+          </div>
           <div class="paar">
             <label class="form-field">
               Ort<input placeholder="Am Hof" bind:value={text.location} />
@@ -290,7 +300,7 @@
             <h2>{text.title || 'Neue Veranstaltung'}</h2>
             <p>{text.location || 'Am Hof'} {text.price ? `· ${text.price}` : ''}</p>
             <p>{text.summary}</p>
-            <p class="beschreibung">{text.body}</p>
+            {@html seitenMarkdown(text.body)}
             {#if punkte}<strong>Das erwartet dich</strong>
               <ul>
                 {#each zeilen(punkte) as p}<li>{p}</li>{/each}
@@ -318,7 +328,7 @@
                     </a>{/if}
                   <p>{eintrag.inhalt.title} · {formatDateLong(eintrag.inhalt.start)}</p>
                   <p>{eintrag.inhalt.summary}</p>
-                  <p class="beschreibung">{eintrag.inhalt.body}</p>
+                  {@html seitenMarkdown(eintrag.inhalt.body)}
                   <button
                     type="button"
                     class="ghost-button"
@@ -443,9 +453,6 @@
     width: 100%;
     margin-top: 1rem;
     border-radius: 0.5rem;
-  }
-  .beschreibung {
-    white-space: pre-wrap;
   }
   details {
     margin-top: 1rem;

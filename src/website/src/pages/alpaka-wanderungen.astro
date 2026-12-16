@@ -1,11 +1,12 @@
 ---
+import { seitenMarkdown } from '../data/markdown';
 import ImpressionBreak from '../components/ImpressionBreak.astro';
 import Layout from '../layouts/Layout.astro';
 import ServiceHero from '../components/ServiceHero.astro';
 import Slideshow from '../components/Slideshow.astro';
-import { unterseite } from '../data/unterseite';
+import { wanderungen } from '../data/unterseite';
 
-const { data, slides } = await unterseite('alpaka-wanderungen');
+const { data, slides } = await wanderungen();
 ---
 
 <Layout
@@ -30,16 +31,7 @@ const { data, slides } = await unterseite('alpaka-wanderungen');
   <section class="details section">
     <div class="container">
       <h2>{data.heading}</h2>
-      {data.paragraphs.map((text) => (
-        <p>{text}</p>
-      ))}
-      <ul class="details-list">
-        {data.details?.map((detail) => (
-          <li>
-            <strong>{detail.label}:</strong> {detail.text}
-          </li>
-        ))}
-      </ul>
+      <Fragment set:html={seitenMarkdown(data.beschreibung)} />
       <div style="text-align: center; margin-top: 3rem;">
         <a href="/#kontakt" class="btn">
           {data.button}
@@ -51,16 +43,7 @@ const { data, slides } = await unterseite('alpaka-wanderungen');
   <section class="info-box section">
     <div class="container">
       <h2>{data.tipHeading}</h2>
-      {data.tips?.map((tip) => (
-        <p>
-          {tip.before}{' '}
-          <a href={tip.url} class="link" target="_blank" rel="noopener noreferrer">
-            {tip.link}
-          </a>
-          {tip.after.startsWith('.') ? '' : ' '}
-          {tip.after}
-        </p>
-      ))}
+      <Fragment set:html={seitenMarkdown(data.ausflugstipps)} />
     </div>
   </section>
   {data.closing && (
@@ -77,13 +60,20 @@ const { data, slides } = await unterseite('alpaka-wanderungen');
     margin-top: 0.5rem;
   }
 
-  .details-list {
+  /* Die Wanderungsdetails stehen als Liste im Markdown-Text, ohne Aufzählungszeichen. */
+  .details :global(ul) {
     list-style: none;
     padding: 0;
   }
 
-  .details-list li {
+  .details :global(li) {
     margin-bottom: 0.5rem;
+  }
+
+  .details :global(a),
+  .info-box :global(a) {
+    text-decoration: underline;
+    color: inherit;
   }
 
   .info-box {

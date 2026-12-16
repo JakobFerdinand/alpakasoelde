@@ -3,6 +3,7 @@ import Layout from '../layouts/Layout.astro';
 import ServiceHero from '../components/ServiceHero.astro';
 import Slideshow from '../components/Slideshow.astro';
 import { unterseite } from '../data/unterseite';
+import { seitenMarkdown } from '../data/markdown';
 
 const { data, slides } = await unterseite('produkte');
 ---
@@ -25,9 +26,7 @@ const { data, slides } = await unterseite('produkte');
   <section class="service-page section">
     <div class="container">
       <h2>{data.heading}</h2>
-      {data.paragraphs.map((text) => (
-        <p>{text}</p>
-      ))}
+      <Fragment set:html={seitenMarkdown(data.beschreibung)} />
     </div>
   </section>
   <section class="section">
@@ -36,6 +35,11 @@ const { data, slides } = await unterseite('produkte');
 </Layout>
 
 <style>
+  .service-page :global(a) {
+    color: inherit;
+    text-decoration: underline;
+  }
+
   .service-page {
     background-color: var(--auwasser);
     color: var(--taubenblau);

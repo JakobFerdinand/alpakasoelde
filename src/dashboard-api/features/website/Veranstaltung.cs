@@ -75,9 +75,10 @@ public sealed record Veranstaltung : IWebInhalt<Veranstaltung>
 			Body is null || Highlights is null || Bring is null ||
 			Highlights.Concat(Bring).Any(string.IsNullOrWhiteSpace))
 			throw new Eingabefehler("Titel, Kurzbeschreibung und ausgefüllte Listenpunkte sind erforderlich.");
-		if (Title.Contains('<') || Summary.Contains('<') || Location?.Contains('<') == true ||
-			Body.Contains('<') || Regex.IsMatch(Body, @"!\[|\]\s*\(|^\s*\[.+\]:", RegexOptions.Multiline))
-			throw new Eingabefehler("Bitte nur Text und einfache Markdown-Formatierung ohne HTML, Links oder Bilder verwenden.");
+		const string formatFehler = "Bitte nur Text und einfache Markdown-Formatierung ohne HTML, Links oder Bilder verwenden.";
+		if (Title.Contains('<') || Summary.Contains('<') || Location?.Contains('<') == true)
+			throw new Eingabefehler(formatFehler);
+		WebMarkdown.Pruefe(Body, false, formatFehler);
 		if (Cover is not null && (string.IsNullOrWhiteSpace(Cover.Alt) ||
 			!Regex.IsMatch(Cover.Image ?? "", @"\A\.\./\.\./images/(?:[\w-]+/)*[\w-]+\.(?:jpe?g|png|webp)\z", RegexOptions.IgnoreCase)))
 			throw new Eingabefehler("Bitte ein gültiges Titelbild mit Bildbeschreibung angeben.");

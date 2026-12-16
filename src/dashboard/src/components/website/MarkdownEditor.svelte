@@ -1,0 +1,301 @@
+<script lang="ts">
+  import { onDestroy, onMount, tick } from 'svelte';
+  import { Editor } from '@tiptap/core';
+  import StarterKit from '@tiptap/starter-kit';
+  import { Markdown } from '@tiptap/markdown';
+  import { httpsLink } from '../../utils/seiten';
+  import {
+    Bold,
+    Check,
+    Italic,
+    Link2,
+    List,
+    ListOrdered,
+    Redo2,
+    Strikethrough,
+    Undo2,
+    X,
+  } from '@lucide/svelte';
+
+  interface Props {
+    id: string;
+    labelledby: string;
+    value?: string;
+    disabled?: boolean;
+    linksErlaubt?: boolean;
+    onchange: (text: string) => void;
+  }
+
+  let {
+    id,
+    labelledby,
+    value = '',
+    disabled = false,
+    linksErlaubt = true,
+    onchange,
+  }: Props = $props();
+
+  let feld: HTMLDivElement;
+  let editor: Editor;
+  let aktiv = $state({
+    fett: false,
+    kursiv: false,
+    durchgestrichen: false,
+    link: false,
+    rueck: false,
+    vor: false,
+  });
+  let linkOffen = $state(false);
+  let linkUrl = $state('');
+  let linkFeld = $state<HTMLInputElement>();
+  let linkZiel = $derived(httpsLink(linkUrl));
+
+  function aktualisieren() {
+    aktiv = {
+      fett: editor.isActive('bold'),
+      kursiv: editor.isActive('italic'),
+      durchgestrichen: editor.isActive('strike'),
+      link: editor.isActive('link'),
+      rueck: editor.can().undo(),
+      vor: editor.can().redo(),
+    };
+  }
+
+  onMount(() => {
+    editor = new Editor({
+      element: feld,
+      editable: !disabled,
+      editorProps: {
+        attributes: {
+          id,
+          role: 'textbox',
+          'aria-multiline': 'true',
+          'aria-labelledby': labelledby,
+        },
+      },
+      extensions: [
+        StarterKit.configure({
+          heading: false,
+          blockquote: false,
+          code: false,
+          codeBlock: false,
+          horizontalRule: false,
+          underline: false,
+          link: linksErlaubt ? { openOnClick: false, defaultProtocol: 'https' } : false,
+        }),
+        Markdown,
+      ],
+      content: value,
+      contentType: 'markdown',
+    });
+    editor.on('update', () => {
+      aktualisieren();
+      onchange(editor.getMarkdown());
+    });
+    editor.on('selectionUpdate', aktualisieren);
+  });
+
+  // Externe Änderungen (Seite wechseln, Verlauf übernehmen) landen im Editor;
+  // eigene Rückgaben erzeugen denselben Markdown-Text, also keine Schleife.
+  $effect(() => {
+    if (editor && value !== editor.getMarkdown())
+      editor.commands.setContent(value, { contentType: 'markdown', emitUpdate: false });
+  });
+
+  $effect(() => {
+    editor?.setEditable(!disabled, false);
+  });
+
+  onDestroy(() => editor?.destroy());
+
+  function linkStarten() {
+    if (aktiv.link) {
+      editor.chain().focus().unsetLink().run();
+      return;
+    }
+    linkUrl = 'https://';
+    linkOffen = true;
+    void tick().then(() => linkFeld?.select());
+  }
+
+  function linkSichern() {
+    if (!linkZiel) return;
+    linkOffen = false;
+    editor.chain().focus().extendMarkRange('link').setLink({ href: linkZiel }).run();
+  }
+
+  function linkVerwerfen() {
+    linkOffen = false;
+    editor.commands.focus();
+  }
+</script>
+
+<div class="werkzeug">
+  <button
+    type="button"
+    class:aktiv={aktiv.fett}
+    aria-label="Fett"
+    {disabled}
+    onclick={() => editor.chain().focus().toggleBold().run()}
+  >
+    <Bold size={16} />
+  </button>
+  <button
+    type="button"
+    class:aktiv={aktiv.kursiv}
+    aria-label="Kursiv"
+    {disabled}
+    onclick={() => editor.chain().focus().toggleItalic().run()}
+  >
+    <Italic size={16} />
+  </button>
+  <button
+    type="button"
+    class:aktiv={aktiv.durchgestrichen}
+    aria-label="Durchgestrichen"
+    {disabled}
+    onclick={() => editor.chain().focus().toggleStrike().run()}
+  >
+    <Strikethrough size={16} />
+  </button>
+  {#if linksErlaubt}
+    <button
+      type="button"
+      class:aktiv={aktiv.link}
+      aria-label="Link"
+      {disabled}
+      onclick={linkStarten}
+    >
+      <Link2 size={16} />
+    </button>
+  {/if}
+  <button
+    type="button"
+    aria-label="Aufzählung"
+    {disabled}
+    onclick={() => editor.chain().focus().toggleBulletList().run()}
+  >
+    <List size={16} />
+  </button>
+  <button
+    type="button"
+    aria-label="Nummerierung"
+    {disabled}
+    onclick={() => editor.chain().focus().toggleOrderedList().run()}
+  >
+    <ListOrdered size={16} />
+  </button>
+  <button
+    type="button"
+    aria-label="Zurück"
+    disabled={disabled || !aktiv.rueck}
+    onclick={() => editor.chain().focus().undo().run()}
+  >
+    <Undo2 size={16} />
+  </button>
+  <button
+    type="button"
+    aria-label="Wiederholen"
+    disabled={disabled || !aktiv.vor}
+    onclick={() => editor.chain().focus().redo().run()}
+  >
+    <Redo2 size={16} />
+  </button>
+</div>
+{#if linkOffen}
+  <!-- without stopPropagation the page marks the draft as changed on every keystroke -->
+  <div class="linkdialog">
+    <input
+      type="text"
+      inputmode="url"
+      placeholder="https://…"
+      aria-label="Internetadresse"
+      bind:this={linkFeld}
+      bind:value={linkUrl}
+      oninput={(e) => e.stopPropagation()}
+      onkeydown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          linkSichern();
+        } else if (e.key === 'Escape') linkVerwerfen();
+      }}
+    />
+    <button type="button" aria-label="Link einfügen" disabled={!linkZiel} onclick={linkSichern}>
+      <Check size={16} />
+    </button>
+    <button type="button" aria-label="Link abbrechen" onclick={linkVerwerfen}>
+      <X size={16} />
+    </button>
+  </div>
+{/if}
+<div class="eingabe" bind:this={feld}></div>
+
+<style>
+  .werkzeug {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+  }
+  .werkzeug button,
+  .linkdialog button {
+    display: flex;
+    align-items: center;
+    border: 1px solid rgba(0, 32, 73, 0.15);
+    background: white;
+    border-radius: 0.4rem;
+    padding: 0.4rem 0.55rem;
+    cursor: pointer;
+    color: var(--taubenblau);
+  }
+  .werkzeug button.aktiv {
+    outline: 2px solid var(--bluetenhonig);
+  }
+  .werkzeug button:disabled,
+  .linkdialog button:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  .linkdialog {
+    display: flex;
+    align-items: stretch;
+    gap: 0.3rem;
+  }
+  .linkdialog input {
+    flex: 1;
+    min-width: 0;
+    padding: 0.4rem 0.6rem;
+    border: 1px solid rgba(0, 32, 73, 0.15);
+    border-radius: 0.4rem;
+    font: inherit;
+    background: white;
+  }
+  .eingabe {
+    border: 1px solid rgba(0, 32, 73, 0.15);
+    border-radius: 0.5rem;
+    padding: 0.75rem 0.85rem;
+    font-family: inherit;
+    font-size: 1rem;
+    background-color: var(--schurwolle);
+    min-height: 9rem;
+    cursor: text;
+    overflow-wrap: anywhere;
+  }
+  .eingabe:focus-within {
+    outline: 2px solid var(--taubenblau);
+    outline-offset: 1px;
+  }
+  .eingabe :global(p) {
+    margin: 0 0 0.6rem;
+  }
+  .eingabe :global(p:last-child) {
+    margin-bottom: 0;
+  }
+  .eingabe :global(ul),
+  .eingabe :global(ol) {
+    margin: 0 0 0.6rem;
+    padding-left: 1.4rem;
+  }
+  .eingabe :global(a) {
+    color: var(--taubenblau);
+  }
+</style>
