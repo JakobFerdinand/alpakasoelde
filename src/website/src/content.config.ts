@@ -40,46 +40,42 @@ const veranstaltungen = defineCollection({
   },
 });
 
+const base = './src/content/seiten';
+const text = z.string().trim().min(1);
+
+function unterseite<T extends z.ZodType>(src: T) {
+  const foto = z.object({ src, alt: text, position: z.number().int().min(0).max(100) });
+  const slide = foto.extend({
+    label: z.string().optional(),
+    title: z.string().optional(),
+    text: z.string().optional(),
+  });
+  return z.strictObject({
+    title: text,
+    description: text,
+    seo: text,
+    hero: foto,
+    heading: text,
+    eyebrow: text,
+    slides: z.array(slide).min(2),
+    closing: foto.optional(),
+  });
+}
+
 const seiten = defineCollection({
-  loader: glob({ pattern: '*.json', base: './src/content/seiten' }),
-  schema: ({ image }) => {
-    const text = z.string().trim().min(1);
-    const foto = z.object({ src: image(), alt: text, position: z.number().int().min(0).max(100) });
-    return (
-      z
-        .object({
-          title: text,
-          description: text,
-          seo: text,
-          hero: foto,
-          heading: text,
-          paragraphs: z.array(text).min(1).optional(),
-          beschreibung: text.optional(),
-          button: text.optional(),
-          tipHeading: text.optional(),
-          ausflugstipps: text.optional(),
-          eyebrow: text,
-          slides: z
-            .array(
-              foto.extend({
-                label: z.string().optional(),
-                title: z.string().optional(),
-                text: z.string().optional(),
-              }),
-            )
-            .min(2),
-          closing: foto.optional(),
-        })
-        // Der Editor speichert die Beschreibung als Markdown oder, bei produkte
-        // und wollverarbeitung, als Absätze; eine Seite braucht eines davon.
-        .refine((seite) => !!seite.beschreibung || (seite.paragraphs?.length ?? 0) > 0, {
-          message: 'beschreibung oder paragraphs angeben',
-        })
-        .refine((seite) => !seite.tipHeading || !!seite.ausflugstipps, {
-          message: 'zu tipHeading gehören ausflugstipps',
-        })
-    );
-  },
+  loader: glob({ pattern: ['produkte.json', 'wollverarbeitung.json'], base }),
+  schema: ({ image }) => unterseite(image()).extend({ paragraphs: z.array(text).min(1) }),
 });
 
-export const collections = { veranstaltungen, seiten };
+const wanderungen = defineCollection({
+  loader: glob({ pattern: 'alpaka-wanderungen.json', base }),
+  schema: ({ image }) =>
+    unterseite(image()).extend({
+      beschreibung: text,
+      ausflugstipps: text,
+      tipHeading: text,
+      button: text,
+    }),
+});
+
+export const collections = { veranstaltungen, seiten, wanderungen };

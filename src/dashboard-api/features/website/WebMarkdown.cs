@@ -2,16 +2,21 @@ using System.Text.RegularExpressions;
 
 namespace DashboardApi.Features.Website;
 
-// Both the Veranstaltung body and the Unterseite markdown fields are rendered
-// by the website without sanitization, so neither may carry HTML (only real
-// tag openings like "<b" or "</"), images or reference links; links, where
-// allowed, must use https.
+// Validate both Markdown formats before saving a draft or publishing it.
 internal static class WebMarkdown
 {
 	public static void Pruefe(string text, bool linksErlaubt, string nachricht)
 	{
-		var unsicher = Regex.IsMatch(text, @"<[a-zA-Z/!?]|!\[|^\s*\[.+\]:", RegexOptions.Multiline) ||
-			Regex.IsMatch(text, linksErlaubt ? @"\]\s*\((?!https://)" : @"\]\s*\(");
-		if (unsicher) throw new Eingabefehler(nachricht);
+		if (Regex.IsMatch(text, @"<[a-zA-Z/!?]|!\[|^\s*\[.+\]:", RegexOptions.Multiline) ||
+			Regex.IsMatch(text, linksErlaubt ? @"\]\s*\((?!https://)" : @"\]\s*\("))
+			throw new Eingabefehler(nachricht);
+
+		// GFM turns bare URLs into links. A URL used as an explicit HTTPS
+		// link's label (e.g. Tiptap's [www.foo.de](https://www.foo.de)) isn't bare.
+		const RegexOptions optionen = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+		if (linksErlaubt)
+			text = Regex.Replace(text, @"\[(?:www\.|http://)[^\s\[\]]+\]\(https://[^\s()]+\)", "", optionen);
+		var autolink = linksErlaubt ? @"\b(?:http://|ftp://|(?<!https://)www\.)" : @"\b(?:https?://|ftp://|www\.)";
+		if (Regex.IsMatch(text, autolink, optionen)) throw new Eingabefehler(nachricht);
 	}
 }

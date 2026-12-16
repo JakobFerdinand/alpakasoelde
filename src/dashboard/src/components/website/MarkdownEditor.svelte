@@ -3,6 +3,7 @@
   import { Editor } from '@tiptap/core';
   import StarterKit from '@tiptap/starter-kit';
   import { Markdown } from '@tiptap/markdown';
+  import { httpsLink } from '../../utils/seiten';
   import {
     Bold,
     Check,
@@ -39,8 +40,7 @@
   let linkOffen = $state(false);
   let linkUrl = $state('');
   let linkFeld = $state<HTMLInputElement>();
-  // Der Server verlangt https-Links; Eingaben ohne Scheme bekommen es vorangestellt.
-  let linkGueltig = $derived(/^https?:\/\/[^\s]+$/.test(linkUrl.trim()));
+  let linkZiel = $derived(httpsLink(linkUrl));
 
   function aktualisieren() {
     aktiv = {
@@ -57,6 +57,14 @@
     editor = new Editor({
       element: feld,
       editable: !disabled,
+      editorProps: {
+        attributes: {
+          id,
+          role: 'textbox',
+          'aria-multiline': 'true',
+          'aria-labelledby': labelledby,
+        },
+      },
       extensions: [
         StarterKit.configure({
           heading: false,
@@ -65,7 +73,7 @@
           codeBlock: false,
           horizontalRule: false,
           underline: false,
-          link: { openOnClick: false },
+          link: { openOnClick: false, defaultProtocol: 'https' },
         }),
         Markdown,
       ],
@@ -83,11 +91,11 @@
   // eigene Rückgaben erzeugen denselben Markdown-Text, also keine Schleife.
   $effect(() => {
     if (editor && value !== editor.getMarkdown())
-      editor.commands.setContent(value, { contentType: 'markdown' });
+      editor.commands.setContent(value, { contentType: 'markdown', emitUpdate: false });
   });
 
   $effect(() => {
-    editor?.setEditable(!disabled);
+    editor?.setEditable(!disabled, false);
   });
 
   onDestroy(() => editor?.destroy());
@@ -97,17 +105,15 @@
       editor.chain().focus().unsetLink().run();
       return;
     }
-    const vorhanden = editor.getAttributes('link').href as string | undefined;
-    linkUrl = vorhanden?.startsWith('https://') ? vorhanden : 'https://';
+    linkUrl = 'https://';
     linkOffen = true;
     void tick().then(() => linkFeld?.select());
   }
 
   function linkSichern() {
-    let url = linkUrl.trim();
-    if (!url.startsWith('https://')) url = `https://${url.replace(/^\w+:\/\//, '')}`;
+    if (!linkZiel) return;
     linkOffen = false;
-    editor.chain().focus().extendMarkRange('link').setLink({ href: url }).run();
+    editor.chain().focus().extendMarkRange('link').setLink({ href: linkZiel }).run();
   }
 
   function linkVerwerfen() {
@@ -184,7 +190,7 @@
   <!-- without stopPropagation the page marks the draft as changed on every keystroke -->
   <div class="linkdialog">
     <input
-      type="url"
+      type="text"
       inputmode="url"
       placeholder="https://…"
       aria-label="Internetadresse"
@@ -194,11 +200,11 @@
       onkeydown={(e) => {
         if (e.key === 'Enter') {
           e.preventDefault();
-          if (linkGueltig) linkSichern();
+          linkSichern();
         } else if (e.key === 'Escape') linkVerwerfen();
       }}
     />
-    <button type="button" aria-label="Link einfügen" disabled={!linkGueltig} onclick={linkSichern}>
+    <button type="button" aria-label="Link einfügen" disabled={!linkZiel} onclick={linkSichern}>
       <Check size={16} />
     </button>
     <button type="button" aria-label="Link abbrechen" onclick={linkVerwerfen}>
@@ -206,14 +212,7 @@
     </button>
   </div>
 {/if}
-<div
-  class="eingabe"
-  bind:this={feld}
-  {id}
-  role="textbox"
-  aria-multiline="true"
-  aria-labelledby={labelledby}
-></div>
+<div class="eingabe" bind:this={feld}></div>
 
 <style>
   .werkzeug {
@@ -221,7 +220,8 @@
     flex-wrap: wrap;
     gap: 0.3rem;
   }
-  .werkzeug button {
+  .werkzeug button,
+  .linkdialog button {
     display: flex;
     align-items: center;
     border: 1px solid rgba(0, 32, 73, 0.15);
@@ -234,7 +234,8 @@
   .werkzeug button.aktiv {
     outline: 2px solid var(--bluetenhonig);
   }
-  .werkzeug button:disabled {
+  .werkzeug button:disabled,
+  .linkdialog button:disabled {
     opacity: 0.55;
     cursor: not-allowed;
   }
@@ -251,20 +252,6 @@
     border-radius: 0.4rem;
     font: inherit;
     background: white;
-  }
-  .linkdialog button {
-    display: flex;
-    align-items: center;
-    border: 1px solid rgba(0, 32, 73, 0.15);
-    background: white;
-    border-radius: 0.4rem;
-    padding: 0.4rem 0.55rem;
-    cursor: pointer;
-    color: var(--taubenblau);
-  }
-  .linkdialog button:disabled {
-    opacity: 0.55;
-    cursor: not-allowed;
   }
   .eingabe {
     border: 1px solid rgba(0, 32, 73, 0.15);

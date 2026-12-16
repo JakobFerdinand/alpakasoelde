@@ -2,6 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { seitenMarkdown } from '../src/data/markdown';
 
 describe('seitenMarkdown', () => {
+  it('macht nur HTTPS-Links anklickbar, auch bei GFM-Autolinks', () => {
+    const html = seitenMarkdown(
+      'http://foo.de www.foo.de [Tipp](http://foo.de) https://www.foo.de',
+    );
+    expect(html.match(/<a /g)).toHaveLength(1);
+    expect(html).toContain('href="https://www.foo.de"');
+    expect(html).toContain('http://foo.de www.foo.de Tipp');
+  });
+
+  it('behält Vergleiche bei und rendert kein HTML', () => {
+    const html = seitenMarkdown('Gewicht < 5 kg <b>Text</b>');
+    expect(html).toContain('&lt; 5 kg');
+    expect(html).not.toContain('<b>');
+  });
+
   it('öffnet Links in einem neuen Tab', () => {
     const html = seitenMarkdown('[Burgschänke](https://www.burg-frauenstein.com/)');
     expect(html).toContain(

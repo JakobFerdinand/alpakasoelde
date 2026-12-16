@@ -49,12 +49,41 @@ public sealed class UnterseiteTests
 		seite.Schreiben("alpaka-wanderungen");
 	}
 
-	[Fact]
-	public void Produkte_verlangen_weiterhin_Absaetze()
+	[Theory]
+	[InlineData("http://example.org")]
+	[InlineData("HTTP://www.example.org")]
+	[InlineData("www.example.org")]
+	[InlineData("FTP://example.org")]
+	public void Unsichere_Autolinks_sind_verboten(string url)
 	{
+		Assert.Throws<Eingabefehler>(() => Wanderungen($"Siehe {url}.", "Tipp").Schreiben("alpaka-wanderungen"));
+	}
+
+	[Fact]
+	public void Wanderungen_schreiben_keine_Altformate()
+	{
+		var seite = Wanderungen("[www.foo.de](https://www.foo.de)", "https://www.example.org");
+		seite.Schreiben("alpaka-wanderungen");
+		foreach (var falsch in new[] { seite with { Paragraphs = ["Alt"] }, seite with { Details = [] },
+			seite with { Tips = [] }, seite with { Button = null }, seite with { TipHeading = null },
+			seite with { Ausflugstipps = " " } })
+			Assert.Throws<Eingabefehler>(() => falsch.Schreiben("alpaka-wanderungen"));
+	}
+
+	[Theory]
+	[InlineData("produkte")]
+	[InlineData("wollverarbeitung")]
+	public void Absatzseiten_verlangen_Absaetze_und_verbieten_Wanderungsfelder(string id)
+	{
+		var bild = Foto with { Title = "Wolle", Label = "Garn" };
 		var seite = new Unterseite("Produkte", "Einleitung", "Beschreibung", Foto, "Hofladen", null,
-			"Galerie", [Foto, Foto with { Src = "../../images/produkte/Strickgabel.jpeg" }]);
-		Assert.Throws<Eingabefehler>(() => seite.Schreiben("produkte"));
+			"Galerie", [bild, bild with { Src = "../../images/produkte/Strickgabel.jpeg" }], Closing: Foto);
+		Assert.Throws<Eingabefehler>(() => seite.Schreiben(id));
+		seite = seite with { Paragraphs = ["Text"] };
+		seite.Schreiben(id);
+		foreach (var falsch in new[] { seite with { Beschreibung = "Text" }, seite with { Ausflugstipps = "Tipp" },
+			seite with { TipHeading = "Tipps" }, seite with { Button = "Buchen" } })
+			Assert.Throws<Eingabefehler>(() => falsch.Schreiben(id));
 	}
 
 	[Fact]

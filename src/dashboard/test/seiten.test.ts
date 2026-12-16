@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { markdownUebernehmen, type Seite } from '../src/utils/seiten';
+import {
+  entwurfVorbereiten,
+  httpsLink,
+  markdownUebernehmen,
+  type Seite,
+} from '../src/utils/seiten';
 
 const seite: Seite = {
   title: 'Alpaka-Wanderungen',
@@ -24,6 +29,22 @@ const seite: Seite = {
   eyebrow: 'Galerie',
   slides: [],
 };
+
+it('migriert auch einen bereits als geändert geltenden Stand aus dem Verlauf', () => {
+  const version = structuredClone(seite);
+  expect(entwurfVorbereiten('alpaka-wanderungen', version, true)).toBe(true);
+  expect(version.beschreibung).toContain('- **Dauer:**');
+  expect(version.ausflugstipps).toContain('[Burgschänke]');
+  expect(entwurfVorbereiten('alpaka-wanderungen', version, false)).toBe(false);
+  expect(entwurfVorbereiten('alpaka-wanderungen', version, true)).toBe(true);
+});
+
+it('ergänzt HTTPS vor der Validierung des Linkziels', () => {
+  for (const url of [' www.foo.de ', 'http://www.foo.de', 'https://www.foo.de'])
+    expect(httpsLink(url)).toBe('https://www.foo.de');
+  for (const url of ['', 'https://', 'foo bar', 'ftp://foo.de', 'javascript:alert(1)'])
+    expect(httpsLink(url)).toBeUndefined();
+});
 
 describe('markdownUebernehmen', () => {
   it('wandelt Absätze, Wanderungsdetails und Tipps in einen Markdown-Block um', () => {

@@ -23,8 +23,7 @@ public sealed record Seitenfoto(string Src, string Alt, int Position, string? La
 public sealed record Detail(string Label, string Text);
 public sealed record Ausflugstipp(string Before, string Link, string Url, string After);
 
-// Paragraphs and Tips stay optional so saved drafts and published revisions
-// from before the markdown fields keep deserializing; they are no longer set.
+// Details and Tips are only read for old drafts and revisions.
 public sealed record Unterseite(string Title, string Description, string Seo, Seitenfoto Hero,
 	string Heading, string[]? Paragraphs, string Eyebrow, Seitenfoto[] Slides,
 	Seitenfoto? Closing = null, string? Button = null, Detail[]? Details = null,
@@ -65,10 +64,12 @@ public sealed record Unterseite(string Title, string Description, string Seo, Se
 			Fotos().Any(f => f is null || Fehlt(f.Src, f.Alt) || f.Position is < 0 or > 100 ||
 				!Regex.IsMatch(f.Src, @"\A\.\./\.\./images/(?:impressions|produkte|wanderungen|workshops|seiten)/[\w-]+\.jpe?g\z")))
 			throw new Eingabefehler("Bitte mindestens zwei Galeriebilder und für jedes Foto einen gültigen Ausschnitt und eine Bildbeschreibung angeben.");
-		if (id == "produkte" && Slides.Any(s => Fehlt(s.Title, s.Label)))
-			throw new Eingabefehler("Bitte für jedes Produkt Titel und Kategorie angeben.");
+		if (Details is not null || Tips is not null)
+			throw new Eingabefehler("Bitte die alten Details und Ausflugstipps im Seiteneditor übernehmen.");
 		if (id == "alpaka-wanderungen")
 		{
+			if (Paragraphs is not null)
+				throw new Eingabefehler("Bitte die Absätze in die Beschreibung übernehmen.");
 			if (Fehlt(Button, TipHeading))
 				throw new Eingabefehler("Bitte den Buchungsbutton und die Überschrift der Ausflugstipps angeben.");
 			if (Fehlt(Beschreibung, Ausflugstipps))
@@ -76,8 +77,15 @@ public sealed record Unterseite(string Title, string Description, string Seo, Se
 			PruefeMarkdown(Beschreibung!);
 			PruefeMarkdown(Ausflugstipps!);
 		}
-		else if (Paragraphs is not { Length: > 0 } || Paragraphs.Any(string.IsNullOrWhiteSpace))
-			throw new Eingabefehler("Bitte alle Überschriften, Beschreibungen und mindestens einen Absatz angeben.");
+		else
+		{
+			if (Beschreibung is not null || Ausflugstipps is not null || TipHeading is not null || Button is not null)
+				throw new Eingabefehler("Markdown, Ausflugstipps und Buchungsbutton sind nur für Wanderungen vorgesehen.");
+			if (Paragraphs is not { Length: > 0 } || Paragraphs.Any(string.IsNullOrWhiteSpace))
+				throw new Eingabefehler("Bitte mindestens einen Absatz angeben und leere Absätze entfernen.");
+			if (id == "produkte" && Slides.Any(s => Fehlt(s.Title, s.Label)))
+				throw new Eingabefehler("Bitte für jedes Produkt Titel und Kategorie angeben.");
+		}
 		return JsonSerializer.Serialize(this, Json) + "\n";
 	}
 

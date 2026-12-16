@@ -12,7 +12,7 @@ Bisher trug die Wanderungsseite `paragraphs` (eine Zeile pro Absatz), strukturie
 
 ## Consequences
 
-- Die Markdown-Validierung liegt einmal in `WebMarkdown.Pruefe` und dient dem Veranstaltungstext wie den Unterseiten: kein HTML (`<`), keine Bilder (`![`), keine Referenzlinks und nur `https://`-Links, denn die Website rendert den Text ungefiltert über `marked` (`set:html`). Die Wanderungsdetails sind Teil des Beschreibungs-Markdowns; das C#-Feld `Details` bleibt nur für alte Entwürfe deserialisierbar.
+- `WebMarkdown.Pruefe` verbietet HTML (Tag-Anfänge wie `<b`, `</`, `<!` oder `<?`), Bilder und Referenzlinks. Ein einzelnes `<` im Text (`< 5 kg`) ist erlaubt. Veranstaltungstexte erlauben keine Links, Unterseiten nur `https://`-Links. Das gilt auch für automatische GFM-Links: `http://…` und `www.…` ohne HTTPS sind unzulässig. Website und Vorschau rendern mit `marked` nur HTTPS-Ziele als Links und geben HTML als Text aus. Die Wanderungsdetails sind Teil des Beschreibungs-Markdowns; das C#-Feld `Details` bleibt nur für alte Entwürfe deserialisierbar.
 - Alte Entwürfe und Verlauf-Einträge mit `paragraphs`, `details`/`tips` bleiben über die C#-Felder deserialisierbar; der Seiteneditor wandelt sie beim Öffnen der Wanderungsseite in die Markdown-Felder (`markdownUebernehmen` in `src/utils/seiten.ts`) und markiert sie als geändert. Die veröffentlichte JSON-Datei wurde im gleichen Zuge migriert.
 - Markdown-Links öffnen auf der Website in einem neuen Tab (`target="_blank" rel="noopener noreferrer"`, markierte Renderer-Anpassung).
 - Die Inhaltsvorschau des Seiteneditors rendert die Markdown-Felder ebenfalls über `marked`.

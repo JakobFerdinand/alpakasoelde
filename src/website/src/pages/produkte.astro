@@ -25,7 +25,7 @@ const { data, slides } = await unterseite('produkte');
   <section class="service-page section">
     <div class="container">
       <h2>{data.heading}</h2>
-      {data.paragraphs?.map((text) => (
+      {data.paragraphs.map((text) => (
         <p>{text}</p>
       ))}
     </div>
