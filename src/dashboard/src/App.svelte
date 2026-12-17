@@ -14,68 +14,91 @@
   import Veranstaltungen from './components/website/Veranstaltungen.svelte';
   import DashboardNavbar from './components/layout/DashboardNavbar.svelte';
   import MobileDrawerNav from './components/layout/MobileDrawerNav.svelte';
+  import { sollSpaNavigationÜbernehmen, titelFürPfad } from './router';
 
   let pfad = $state(window.location.pathname);
   let routeKey = $state(window.location.pathname + window.location.search);
+
   function aktualisiereRoute() {
     pfad = window.location.pathname;
     routeKey = window.location.pathname + window.location.search;
     document.title = titelFürPfad(pfad);
   }
-  function titelFürPfad(path: string): string {
-    const titel: Record<string, string> = {
-      '/': 'Dashboard', '/abrechnung': 'Abrechnung', '/alpakas': 'Alpakas',
-      '/alpakas/detail': 'Alpaka Detail', '/assistent': 'Assistent',
-      '/gutscheine': 'Gutscheine', '/website/messages': 'Nachrichten',
-      '/website/pageviews': 'Seitenaufrufe', '/website/seiten': 'Seiten',
-      '/website/sitzungen': 'Sitzungen', '/website/veranstaltungen': 'Veranstaltungen',
-      '/403.html': '403 Kein Zutritt'
-    };
-    return titel[path] ?? 'Alpakasölde Dashboard';
-  }
+
   onMount(() => {
+    aktualisiereRoute();
+
     const routeClick = (event: MouseEvent) => {
-      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      ) {
+        return;
+      }
+
       if (!(event.target instanceof Element)) return;
       const anchor = event.target.closest('a[href]');
-      if (!(anchor instanceof HTMLAnchorElement) || anchor.target || anchor.hasAttribute('download')) return;
-      const url = new URL(anchor.href, window.location.href);
-      if (url.origin !== window.location.origin || url.pathname.startsWith('/api/') || url.pathname.startsWith('/.auth/')) return;
-      event.preventDefault();
-      if (url.pathname !== window.location.pathname || url.search !== window.location.search) {
-        window.history.pushState({}, '', url);
-        aktualisiereRoute();
-        window.dispatchEvent(new PopStateEvent('popstate'));
+      if (
+        !(anchor instanceof HTMLAnchorElement) ||
+        anchor.target ||
+        anchor.hasAttribute('download') ||
+        anchor.relList.contains('external')
+      ) {
+        return;
       }
+
+      const url = new URL(anchor.href, window.location.href);
+      if (!sollSpaNavigationÜbernehmen(new URL(window.location.href), url)) return;
+
+      event.preventDefault();
+      window.history.pushState({}, '', url);
+      aktualisiereRoute();
+      // Navbar und Mobile-Drawer verwenden popstate für ihren aktiven Zustand.
+      window.dispatchEvent(new PopStateEvent('popstate'));
     };
+
     window.addEventListener('click', routeClick);
     window.addEventListener('popstate', aktualisiereRoute);
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
-    return () => { window.removeEventListener('click', routeClick); window.removeEventListener('popstate', aktualisiereRoute); };
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch((error: unknown) => {
+        console.warn('Service Worker konnte nicht registriert werden.', error);
+      });
+    }
+
+    return () => {
+      window.removeEventListener('click', routeClick);
+      window.removeEventListener('popstate', aktualisiereRoute);
+    };
   });
 </script>
+
 <a href="#main-content" class="skip-link">Zum Inhalt springen</a>
 <DashboardNavbar />
 <MobileDrawerNav />
-<main id="main-content">
+<main id="main-content" tabindex="-1">
   {#key routeKey}
-  {#if pfad === '/'}<OverviewDashboard />
-  {:else if pfad === '/abrechnung'}<AbrechnungPage />
-  {:else if pfad === '/alpakas'}<Alpakas />
-  {:else if pfad === '/alpakas/detail'}<AlpakaDetail />
-  {:else if pfad === '/assistent'}<AssistantChat />
-  {:else if pfad === '/gutscheine'}<GutscheinePage />
-  {:else if pfad === '/website/messages'}<MessageStatsChart /><MessagesPage />
-  {:else if pfad === '/website/pageviews'}<PageViewStats />
-  {:else if pfad === '/website/seiten'}<Seiten />
-  {:else if pfad === '/website/sitzungen'}<SessionFlow />
-  {:else if pfad === '/website/veranstaltungen'}<Veranstaltungen />
-  {:else if pfad === '/403.html'}
-    <section class="dashboard-page section"><div class="container">
-      <h2>403 Kein Zutritt</h2><p class="hint">Hier kommen nur Dashboard-Alpakas vorbei. Du scheinst keines zu sein!</p>
-      <p style="text-align:center;margin-top:2rem;"><a href="https://alpakasoelde.at" class="btn">Zurück zur App</a></p>
-    </div></section>
-  {:else}<section class="section"><div class="container"><h2>Seite nicht gefunden</h2><a href="/">Zur Übersicht</a></div></section>{/if}
+    {#if pfad === '/'}<OverviewDashboard />
+    {:else if pfad === '/abrechnung'}<AbrechnungPage />
+    {:else if pfad === '/alpakas'}<Alpakas />
+    {:else if pfad === '/alpakas/detail'}<AlpakaDetail />
+    {:else if pfad === '/assistent'}<AssistantChat />
+    {:else if pfad === '/gutscheine'}<GutscheinePage />
+    {:else if pfad === '/website/messages'}<MessageStatsChart /><MessagesPage />
+    {:else if pfad === '/website/pageviews'}<PageViewStats />
+    {:else if pfad === '/website/seiten'}<Seiten />
+    {:else if pfad === '/website/sitzungen'}<SessionFlow />
+    {:else if pfad === '/website/veranstaltungen'}<Veranstaltungen />
+    {:else if pfad === '/403.html'}
+      <section class="dashboard-page section"><div class="container">
+        <h2>403 Kein Zutritt</h2><p class="hint">Hier kommen nur Dashboard-Alpakas vorbei. Du scheinst keines zu sein!</p>
+        <p style="text-align:center;margin-top:2rem;"><a href="https://alpakasoelde.at" class="btn">Zurück zur App</a></p>
+      </div></section>
+    {:else}<section class="section"><div class="container"><h2>Seite nicht gefunden</h2><a href="/">Zur Übersicht</a></div></section>{/if}
   {/key}
 </main>
 <style>
