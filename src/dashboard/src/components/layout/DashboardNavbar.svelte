@@ -19,7 +19,12 @@
   }
 
   onMount(loadUser);
-  const pfad = window.location.pathname;
+  let pfad = $state(window.location.pathname);
+  onMount(() => {
+    const aktualisierePfad = () => (pfad = window.location.pathname);
+    window.addEventListener('popstate', aktualisierePfad);
+    return () => window.removeEventListener('popstate', aktualisierePfad);
+  });
 </script>
 
 <nav class="navbar">

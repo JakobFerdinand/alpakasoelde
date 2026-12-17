@@ -1,6 +1,6 @@
 # Dashboard
 
-- Use `@lucide/svelte` in Svelte and `lucide-astro` in `.astro` for icons; add no other icon source.
+- Use Svelte 5 and `@lucide/svelte`; the dashboard is a Vite-powered client-side SPA with no Astro or server-side rendering.
 - Data comes from same-origin `/api/...` fetches resolved by the SWA's linked API, so a dashboard running on `pnpm dev` alone has no API.
 - The `/*` route to `/index.html` in `staticwebapp.config.json` makes path-shaped dynamic routes impossible, so ids travel as query parameters, like `?id=` on `/alpakas/detail`.
 - The dashboard-api answers every endpoint in camelCase (its `WorkerOptions.Serializer` in Program.cs), so consumers use the payload shapes in `src/utils` directly and add no dual-casing normalizers.

@@ -54,7 +54,7 @@ jobs:
         run: pnpm install
         working-directory: ./src/dashboard
 
-      - name: Astro Check
+      - name: Dashboard Check
         run: pnpm run check
         working-directory: ./src/dashboard
 
