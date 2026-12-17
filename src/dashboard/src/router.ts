@@ -34,7 +34,7 @@ export function sollSpaNavigationÜbernehmen(current: URL, target: URL): boolean
   if (target.pathname === '/.auth' || target.pathname.startsWith('/.auth/')) return false;
 
   // Statische Dateien wie PDFs, Bilder oder Downloads nicht als SPA-Routen behandeln.
-  if (target.pathname !== '/403.html' && /\\.[a-z0-9]{1,8}$/i.test(target.pathname)) {
+  if (target.pathname !== '/403.html' && /\.[a-z0-9]{1,8}$/i.test(target.pathname)) {
     return false;
   }
 
