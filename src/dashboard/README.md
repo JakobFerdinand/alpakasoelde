@@ -1,46 +1,13 @@
-# Astro Starter Kit: Basics
+# Dashboard
 
-```sh
-npm create astro@latest -- --template basics
-```
+Das Dashboard ist eine clientseitige Single-Page-App auf Basis von Svelte 5 und Vite.
 
-> 🧑‍🚀 **Seasoned astronaut?** Delete this file. Have fun!
+## Entwicklung
 
-## 🚀 Project Structure
+Im Verzeichnis `src/dashboard`: `pnpm install`, `pnpm dev`, `pnpm check`, `pnpm test`, `pnpm build` und `pnpm preview`.
 
-Inside of your Astro project, you'll see the following folders and files:
+## Routing und Deployment
 
-```text
-/
-├── public/
-│   └── favicon.svg
-├── src
-│   ├── assets
-│   │   └── astro.svg
-│   ├── components
-│   │   └── Welcome.astro
-│   ├── layouts
-│   │   └── Layout.astro
-│   └── pages
-│       └── index.astro
-└── package.json
-```
+`src/App.svelte` enthält das History-API-Routing. Bestehende Pfade bleiben erhalten; die Alpaka-ID wird weiterhin als Query-Parameter auf `/alpakas/detail?id=` übergeben. Azure Static Web Apps liefert für geschützte Dashboard-Pfade die `index.html` aus. Separate Build-Einstiegspunkte `403.html` und `404.html` bedienen die vorhandenen Response-Overrides.
 
-To learn more about the folder structure of an Astro project, refer to [our guide on project structure](https://docs.astro.build/en/basics/project-structure/).
-
-## 🧞 Commands
-
-All commands are run from the root of the project, from a terminal:
-
-| Command                   | Action                                           |
-| :------------------------ | :----------------------------------------------- |
-| `npm install`             | Installs dependencies                            |
-| `npm run dev`             | Starts local dev server at `localhost:4321`      |
-| `npm run build`           | Build your production site to `./dist/`          |
-| `npm run preview`         | Preview your build locally, before deploying     |
-| `npm run astro ...`       | Run CLI commands like `astro add`, `astro check` |
-| `npm run astro -- --help` | Get help using the Astro CLI                     |
-
-## 👀 Want to learn more?
-
-Feel free to check [our documentation](https://docs.astro.build) or jump into our [Discord server](https://astro.build/chat).
+Das Dashboard rendert vollständig im Browser. API-Aufrufe bleiben same-origin unter `/api`; Authentifizierung erfolgt weiterhin über Azure Static Web Apps. Der Service Worker cached die App-Shell für die installierte Homescreen-App.

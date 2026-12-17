@@ -17,7 +17,7 @@
   let settings = $state(false);
   let userName = $state('');
 
-  const pfad = window.location.pathname;
+  let pfad = $state(window.location.pathname);
 
   $effect(() => {
     document.body.style.overflow = offen ? 'hidden' : '';
@@ -64,7 +64,9 @@
   }
 
   onMount(() => {
-    if (!istInstalliert) return;
+    const aktualisierePfad = () => (pfad = window.location.pathname);
+    window.addEventListener('popstate', aktualisierePfad);
+    if (!istInstalliert) return () => window.removeEventListener('popstate', aktualisierePfad);
     window.addEventListener('touchstart', touchStart, { passive: true });
     window.addEventListener('touchmove', touchMove, { passive: true });
     window.addEventListener('touchend', touchEnd, { passive: true });
@@ -72,6 +74,7 @@
       window.removeEventListener('touchstart', touchStart);
       window.removeEventListener('touchmove', touchMove);
       window.removeEventListener('touchend', touchEnd);
+      window.removeEventListener('popstate', aktualisierePfad);
     };
   });
 
