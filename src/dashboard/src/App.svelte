@@ -16,8 +16,10 @@
   import MobileDrawerNav from './components/layout/MobileDrawerNav.svelte';
 
   let pfad = $state(window.location.pathname);
+  let routeKey = $state(window.location.pathname + window.location.search);
   function aktualisiereRoute() {
     pfad = window.location.pathname;
+    routeKey = window.location.pathname + window.location.search;
     document.title = titelFürPfad(pfad);
   }
   function titelFürPfad(path: string): string {
@@ -56,6 +58,7 @@
 <DashboardNavbar />
 <MobileDrawerNav />
 <main id="main-content">
+  {#key routeKey}
   {#if pfad === '/'}<OverviewDashboard />
   {:else if pfad === '/abrechnung'}<AbrechnungPage />
   {:else if pfad === '/alpakas'}<Alpakas />
@@ -73,6 +76,7 @@
       <p style="text-align:center;margin-top:2rem;"><a href="https://alpakasoelde.at" class="btn">Zurück zur App</a></p>
     </div></section>
   {:else}<section class="section"><div class="container"><h2>Seite nicht gefunden</h2><a href="/">Zur Übersicht</a></div></section>{/if}
+  {/key}
 </main>
 <style>
   :global(html), :global(body) { margin: 0; width: 100%; }
