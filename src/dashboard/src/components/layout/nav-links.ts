@@ -41,7 +41,7 @@ export const gruppen: NavGruppe[] = [
  * Link-Ziel beginnt (die Übersicht nur bei exakt `/`).
  */
 export function istAktiv(href: string, pfad: string): boolean {
-  return href === '/' ? pfad === '/' : pfad.startsWith(href);
+  return href === '/' ? pfad === '/' : pfad === href || pfad.startsWith(`${href}/`);
 }
 
 /** Titel der aktuellen Seite, für die kompakte Leiste auf dem Handy. */
