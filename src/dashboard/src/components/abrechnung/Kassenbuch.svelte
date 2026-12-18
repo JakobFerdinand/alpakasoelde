@@ -54,8 +54,8 @@
   import KassenbuchVorschau from './KassenbuchVorschau.svelte';
   import { kassenbuchZeilen } from '../../utils/verknuepfungen';
   import { onEditorRowKeydown } from '../../utils/tableEditor';
-  import type { Snippet } from 'svelte';
-  import { Check, Pencil, Plus, Trash2, X } from '@lucide/svelte';
+  import { tick, type Snippet } from 'svelte';
+  import { ArrowDown, Check, Pencil, Plus, Trash2, X } from '@lucide/svelte';
 
   let {
     jahr,
@@ -124,7 +124,35 @@
   const zeilen = $derived(kassenbuchZeilen(eintraege, alleEintraege));
   const hatKontext = $derived(zeilen.some((zeile) => zeile.nurKontext));
 
-  /** Neue Gutschein-Zeile: fixe Bezeichnung, speichert in die Gutscheine-Tabelle. */
+  /**
+   * Sprunghilfe fürs Handy: Erfassungszeile, Gutschein-Knopf und Summen stehen
+   * ganz unten, die Liste davor wird schnell lang. Der Knopf erscheint nur,
+   * solange die Erfassungszeile nicht im Bild ist.
+   */
+  let tabelle = $state<HTMLDivElement | null>(null);
+  let erfassungsZeile = $state<HTMLTableRowElement | null>(null);
+  let gutscheinZeile = $state<HTMLTableRowElement | null>(null);
+  let erfassungSichtbar = $state(true);
+
+  $effect(() => {
+    if (!erfassungsZeile) return;
+    const beobachter = new IntersectionObserver(([beobachtet]) => {
+      erfassungSichtbar = beobachtet.isIntersecting;
+    });
+    beobachter.observe(erfassungsZeile);
+    return () => beobachter.disconnect();
+  });
+
+  const scrollVerhalten = (): ScrollBehavior =>
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+
+  const nachUnten = () => tabelle?.scrollIntoView({ block: 'end', behavior: scrollVerhalten() });
+
+  /**
+   * Neue Gutschein-Zeile: fixe Bezeichnung, speichert in die Gutscheine-Tabelle.
+   * Der Knopf steht unten bei der Erfassungszeile, der Editor öffnet direkt
+   * darunter und wird ins Bild gescrollt.
+   */
   const startNeuGutschein = () => {
     const entwurf = leererEntwurf('einnahme');
     entwurf.bezeichnung = 'Gutschein';
@@ -133,6 +161,9 @@
     bearbeiteId = null;
     formFehler = '';
     neuOffen = true;
+    void tick().then(() =>
+      gutscheinZeile?.scrollIntoView({ block: 'start', behavior: scrollVerhalten() }),
+    );
   };
 
   const startBearbeiten = (eintrag: AbrechnungEintrag) => {
@@ -813,7 +844,7 @@
   oder Ausgabe.
   {#if hatKontext}Buchungen aus anderen Jahren sind markiert und zählen nicht zur Jahressumme.{/if}
 </p>
-<div class="table-wrapper">
+<div class="table-wrapper" bind:this={tabelle}>
   <table class="data-table karten-tabelle buchungen">
     <thead>
       <tr>
@@ -836,33 +867,9 @@
               Neue Buchung: unten in die Leerzeile tippen · +/− oder Taste + und − wählt
               Einnahme/Ausgabe · Bareinlage/Barentnahme unter Bezeichnung auswählen
             </span>
-            <button type="button" class="chip-knopf" onclick={startNeuGutschein}>
-              <Plus /> Gutschein
-            </button>
           </div>
         </td>
       </tr>
-
-      {#if neuOffen}
-        {@render editorZeile(neuerEntwurf, neuerModus)}
-        {#if formFehler}
-          <tr class="fehler-zeile">
-            <td colspan="7">{formFehler}</td>
-          </tr>
-        {/if}
-      {/if}
-
-      {#if produktFrage}
-        <tr class="produkt-frage">
-          <td colspan="7">
-            <span class="frage-text">„{produktFrage.name}“ als Produkt anlegen?</span>
-            <button type="button" class="chip-knopf" onclick={produktAnlegen}>Anlegen</button>
-            <button type="button" class="chip-knopf" onclick={() => (produktFrage = null)}>
-              Nein
-            </button>
-          </td>
-        </tr>
-      {/if}
 
       {#each zeilen as zeile (zeile.eintrag.id)}
         {@const eintrag = zeile.eintrag}
@@ -1106,9 +1113,43 @@
         </tr>
       {/each}
 
+      <!-- Gutschein-Erfassung unten bei der Erfassungszeile: Knopf, Editor und
+           die Frage „als Produkt anlegen?“ stehen dort, wo gerade gearbeitet wird. -->
+      <tr class="neu-zeile gutschein-zeile" bind:this={gutscheinZeile}>
+        <td colspan="7">
+          <div class="neu-leiste">
+            <button type="button" class="chip-knopf" onclick={startNeuGutschein}>
+              <Plus /> Gutschein
+            </button>
+          </div>
+        </td>
+      </tr>
+
+      {#if neuOffen}
+        {@render editorZeile(neuerEntwurf, neuerModus)}
+        {#if formFehler}
+          <tr class="fehler-zeile">
+            <td colspan="7">{formFehler}</td>
+          </tr>
+        {/if}
+      {/if}
+
+      {#if produktFrage}
+        <tr class="produkt-frage">
+          <td colspan="7">
+            <span class="frage-text">„{produktFrage.name}“ als Produkt anlegen?</span>
+            <button type="button" class="chip-knopf" onclick={produktAnlegen}>Anlegen</button>
+            <button type="button" class="chip-knopf" onclick={() => (produktFrage = null)}>
+              Nein
+            </button>
+          </td>
+        </tr>
+      {/if}
+
       <!-- Permanente Erfassungszeile: Enter legt an, die Zeile bleibt offen. -->
       <tr
         class="erfassungs-zeile"
+        bind:this={erfassungsZeile}
         onkeydown={(event) => {
           artWahlKeydown(event);
           if (event.key === 'Enter' && !senden) {
@@ -1296,6 +1337,12 @@
   </table>
 </div>
 
+{#if !erfassungSichtbar}
+  <button type="button" class="nach-unten" onclick={nachUnten}>
+    <ArrowDown /> Nach unten
+  </button>
+{/if}
+
 <style>
   .sortier-hinweis {
     margin: 0 0 0.75rem;
@@ -1358,6 +1405,11 @@
   .hinweis {
     color: rgba(0, 32, 73, 0.6);
     font-size: 0.9rem;
+  }
+
+  /* Schwebender Sprungknopf: nur auf dem Handy, solange die Erfassungszeile fehlt. */
+  .nach-unten {
+    display: none;
   }
 
   .badge {
@@ -1799,6 +1851,32 @@
     .edit-zeile td,
     .fehler-zeile td {
       padding: 0.35rem 0.5rem;
+    }
+
+    .nach-unten {
+      position: fixed;
+      right: 1rem;
+      bottom: calc(1rem + env(safe-area-inset-bottom));
+      z-index: 20;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      min-height: 2.75rem;
+      padding: 0.5rem 1rem;
+      border: 0;
+      border-radius: 999px;
+      background: var(--taubenblau);
+      color: var(--schurwolle);
+      font: inherit;
+      font-size: 0.95rem;
+      font-weight: 700;
+      box-shadow: 0 4px 14px rgba(0, 32, 73, 0.3);
+      cursor: pointer;
+    }
+
+    .nach-unten :global(svg) {
+      width: 1.1rem;
+      height: 1.1rem;
     }
 
     .buchungen tbody tr.buchungs-zeile {

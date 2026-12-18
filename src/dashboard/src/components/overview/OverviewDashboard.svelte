@@ -3,6 +3,7 @@
   import type { Component } from 'svelte';
   import {
     BarChart3,
+    BookOpen,
     CalendarDays,
     Clock,
     Inbox,
@@ -11,7 +12,7 @@
     Ticket,
   } from '@lucide/svelte';
   import type { Gutschein } from '../../utils/gutschein';
-  import type { AbrechnungEintrag } from '../../utils/abrechnung';
+  import { ausgabenSumme, einnahmenSumme, type AbrechnungEintrag } from '../../utils/abrechnung';
   import { formatCurrency, formatDate, toNumber } from '../../utils/formatters';
   import { apiRequest, type ApiResult } from '../../utils/api';
   import { beiRueckkehr } from '../../utils/pwa';
@@ -27,6 +28,7 @@
 
   let alpakaCount = $state<number | null>(null);
   let ereignisse = $state<AbrechnungEintrag[] | null>(null);
+  let kassenSaldo = $state<number | null>(null);
   let gutscheine = $state<Gutschein[] | null>(null);
   let stats = $state<MessageStats | null>(null);
 
@@ -46,6 +48,13 @@
   );
 
   const hofTiles = $derived<Tile[]>([
+    {
+      icon: BookOpen,
+      href: '/abrechnung?tab=kassenbuch',
+      title: 'Kassenbuch',
+      value: kassenSaldo === null ? null : formatCurrency(kassenSaldo),
+      detail: `Saldo ${new Date().getFullYear()} · Buchung erfassen`,
+    },
     {
       icon: PawPrint,
       href: '/alpakas',
@@ -129,6 +138,10 @@
 
     alpakaCount = toData(alpakasOutcome)?.length ?? null;
     const eintraege = toData(abrechnungOutcome);
+    const diesesJahr = eintraege?.filter((eintrag) =>
+      eintrag.datum.startsWith(`${new Date().getFullYear()}-`),
+    );
+    kassenSaldo = diesesJahr ? einnahmenSumme(diesesJahr) - ausgabenSumme(diesesJahr) : null;
     // Ereignisse sind die Abrechnungs-Buchungen mit Tierbezug (ADR 0003).
     ereignisse =
       eintraege?.filter((eintrag) => eintrag.art === 'ausgabe' && eintrag.alpakaIds.length > 0) ??
