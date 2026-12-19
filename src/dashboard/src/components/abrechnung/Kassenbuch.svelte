@@ -439,7 +439,26 @@
     if (element instanceof HTMLInputElement) element.select();
   };
 
+  /**
+   * Pfeil hoch/runter ändert die Anzahl um 1 (Minimum 1). Liefert den neuen
+   * Wert und fängt die Taste ab, bei jeder anderen Taste null.
+   */
+  const anzahlPfeil = (event: KeyboardEvent, aktuell: string): string | null => {
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return null;
+    if (event.ctrlKey || event.metaKey || event.altKey) return null;
+    event.preventDefault();
+    const schritt = event.key === 'ArrowUp' ? 1 : -1;
+    return String(Math.max(1, toZahl(aktuell) + schritt));
+  };
+
   const zelleKeydown = (event: KeyboardEvent) => {
+    if (zelle?.feld === 'anzahl') {
+      const neu = anzahlPfeil(event, zelle.wert);
+      if (neu !== null) {
+        zelle.wert = neu;
+        return;
+      }
+    }
     if (event.key === 'Enter' && !zelleSenden) {
       event.preventDefault();
       void zelleSpeichern();
@@ -775,7 +794,11 @@
             class="eingabe-stueck"
             bind:value={entwurf.anzahl}
             aria-label="Anzahl"
-            onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
+            onkeydown={(event) => {
+              const neu = anzahlPfeil(event, entwurf.anzahl);
+              if (neu !== null) entwurf.anzahl = neu;
+              else onZeileKeydown(event, entwurf, id);
+            }}
           />
           <button
             type="button"
@@ -1254,13 +1277,36 @@
         >
           {#if erfassung.art === 'einnahme'}
             <div class="betrag-editor">
-              <input
-                type="text"
-                inputmode="decimal"
-                class="eingabe-stueck"
-                bind:value={erfassung.anzahl}
-                aria-label="Anzahl"
-              />
+              <div class="stepper">
+                <button
+                  type="button"
+                  class="stepper-knopf"
+                  aria-label="Anzahl verringern (Minimum 1)"
+                  onclick={() =>
+                    (erfassung.anzahl = String(Math.max(1, toZahl(erfassung.anzahl) - 1)))}
+                >
+                  −
+                </button>
+                <input
+                  type="text"
+                  inputmode="decimal"
+                  class="eingabe-stueck"
+                  bind:value={erfassung.anzahl}
+                  aria-label="Anzahl"
+                  onkeydown={(event) => {
+                    const neu = anzahlPfeil(event, erfassung.anzahl);
+                    if (neu !== null) erfassung.anzahl = neu;
+                  }}
+                />
+                <button
+                  type="button"
+                  class="stepper-knopf"
+                  aria-label="Anzahl erhöhen"
+                  onclick={() => (erfassung.anzahl = String(toZahl(erfassung.anzahl) + 1))}
+                >
+                  +
+                </button>
+              </div>
               <span aria-hidden="true">×</span>
               <input
                 type="text"
@@ -1745,7 +1791,8 @@
     background: rgba(0, 32, 73, 0.08);
   }
 
-  .edit-zeile .eingabe-stueck {
+  .edit-zeile .eingabe-stueck,
+  .erfassungs-zeile .stepper .eingabe-stueck {
     width: 2rem;
     text-align: center;
     border: none !important;
@@ -2019,8 +2066,16 @@
       width: 6rem !important;
     }
 
-    .edit-zeile .eingabe-stueck {
+    .edit-zeile .eingabe-stueck,
+    .erfassungs-zeile .stepper .eingabe-stueck {
       width: 2.5rem;
+    }
+
+    /* Große Treffer für den Daumen: − und + der Anzahl. */
+    .stepper-knopf {
+      width: 2.5rem;
+      min-height: 2.5rem;
+      font-size: 1.25rem;
     }
 
     .betrag-vorschau {
