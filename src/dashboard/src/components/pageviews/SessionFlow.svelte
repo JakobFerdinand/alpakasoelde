@@ -562,7 +562,7 @@
     display: inline-flex;
     border-radius: 0.5rem;
     overflow: hidden;
-    border: 1px solid rgba(0, 32, 73, 0.15);
+    border: 1px solid rgb(var(--tinte) / 0.15);
     align-self: flex-start;
   }
 
@@ -578,7 +578,7 @@
   }
 
   .segment-button + .segment-button {
-    border-left: 1px solid rgba(0, 32, 73, 0.15);
+    border-left: 1px solid rgb(var(--tinte) / 0.15);
   }
 
   .segment-button:hover {
@@ -631,7 +631,7 @@
 
   .chip-clear:hover,
   .chip-clear:focus-visible {
-    background-color: rgba(251, 247, 237, 0.25);
+    background-color: color-mix(in srgb, var(--schurwolle) 25%, transparent);
   }
 
   .chip-clear:focus-visible {
@@ -658,9 +658,9 @@
     gap: 0.15rem;
     padding: 0.85rem 1rem;
     border-radius: 0.5rem;
-    background-color: rgba(255, 255, 255, 0.55);
+    background-color: color-mix(in srgb, var(--weiss) 55%, transparent);
     color: var(--taubenblau);
-    border: 1px solid rgba(0, 32, 73, 0.12);
+    border: 1px solid rgb(var(--tinte) / 0.12);
   }
 
   .kpi-value {
@@ -692,7 +692,7 @@
   .ungrouped-note {
     margin: 0.25rem 0 0;
     font-size: 0.85rem;
-    color: rgba(0, 32, 73, 0.65);
+    color: rgb(var(--tinte) / 0.65);
   }
 
   .nowrap {
@@ -746,7 +746,7 @@
     padding: 0.45rem 0.7rem;
     border-radius: 0.5rem;
     background-color: rgba(141, 165, 211, 0.18);
-    border: 1px solid rgba(0, 32, 73, 0.1);
+    border: 1px solid rgb(var(--tinte) / 0.1);
     min-width: 4.5rem;
   }
 
@@ -755,7 +755,7 @@
     font-weight: 600;
     letter-spacing: 0.04em;
     text-transform: uppercase;
-    color: rgba(0, 32, 73, 0.65);
+    color: rgb(var(--tinte) / 0.65);
   }
 
   .chip dd {
@@ -773,9 +773,9 @@
     flex-direction: column;
     gap: 0.75rem;
     padding: 1rem;
-    border: 1px solid rgba(0, 32, 73, 0.12);
+    border: 1px solid rgb(var(--tinte) / 0.12);
     border-radius: 0.5rem;
-    background-color: rgba(255, 255, 255, 0.55);
+    background-color: color-mix(in srgb, var(--weiss) 55%, transparent);
     margin-bottom: 1rem;
   }
 
@@ -864,7 +864,7 @@
     position: relative;
     height: 1.5rem;
     border-radius: 0.375rem;
-    background-color: rgba(0, 32, 73, 0.06);
+    background-color: rgb(var(--tinte) / 0.06);
     overflow: hidden;
   }
 
@@ -898,8 +898,8 @@
     gap: 0.4rem;
     margin-left: calc(13rem + 0.75rem);
     padding-top: 0.3rem;
-    border-top: 1px dashed rgba(0, 32, 73, 0.4);
-    color: rgba(0, 32, 73, 0.65);
+    border-top: 1px dashed rgb(var(--tinte) / 0.4);
+    color: rgb(var(--tinte) / 0.65);
     font-size: 0.8rem;
     font-style: italic;
   }

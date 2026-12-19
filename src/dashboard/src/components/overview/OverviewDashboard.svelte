@@ -216,11 +216,11 @@
     display: flex;
     align-items: flex-start;
     gap: 0.85rem;
-    background: #fff;
+    background: var(--weiss);
     border-radius: 0.75rem;
     padding: 1.25rem;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
-    border: 1px solid rgba(0, 32, 73, 0.1);
+    border: 1px solid rgb(var(--tinte) / 0.1);
     text-decoration: none;
     color: var(--taubenblau);
     transition: transform 0.15s ease;
@@ -273,7 +273,7 @@
 
   .tile-detail {
     font-size: 0.85rem;
-    color: rgba(0, 32, 73, 0.7);
+    color: rgb(var(--tinte) / 0.7);
     line-height: 1.4;
   }
 </style>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Logo from '../../images/AS_Symbolik_Backstein.svg?url';
+  import DesignUmschalter from './DesignUmschalter.svelte';
   import { gruppen, istAktiv } from './nav-links';
 
   let userName = $state('');
@@ -44,6 +45,7 @@
           </ul>
         </div>
       {/each}
+      <DesignUmschalter />
       <div class="user-info">
         <span class="user-name">{userName}</span>
         <img

@@ -446,7 +446,7 @@
 
   .jahr-select {
     padding: 0.5rem 0.75rem;
-    border: 1px solid rgba(0, 32, 73, 0.2);
+    border: 1px solid rgb(var(--tinte) / 0.2);
     border-radius: 0.5rem;
     font-family: inherit;
     font-size: 1rem;
@@ -457,7 +457,7 @@
   .tabs {
     display: inline-flex;
     max-width: 100%;
-    border: 1px solid rgba(0, 32, 73, 0.2);
+    border: 1px solid rgb(var(--tinte) / 0.2);
     border-radius: 0.5rem;
     overflow-x: auto;
   }
@@ -474,7 +474,7 @@
   }
 
   .tabs button + button {
-    border-left: 1px solid rgba(0, 32, 73, 0.2);
+    border-left: 1px solid rgb(var(--tinte) / 0.2);
   }
 
   .tabs .aktiv {

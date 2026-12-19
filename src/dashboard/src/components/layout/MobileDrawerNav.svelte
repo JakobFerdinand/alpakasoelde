@@ -10,6 +10,7 @@
   import { ChevronRight, Globe, Menu, RotateCw, X } from '@lucide/svelte';
   import Logo from '../../images/AS_Symbolik_Backstein.svg?url';
   import { istAktiv, titelFür, gruppen } from './nav-links';
+  import DesignUmschalter from './DesignUmschalter.svelte';
   import SettingsSheet from './SettingsSheet.svelte';
   import { istInstalliert } from '../../utils/pwa';
 
@@ -111,6 +112,7 @@
     <Menu aria-hidden="true" />
   </button>
   <span class="titel">{titelFür(pfad)}</span>
+  <DesignUmschalter />
   <button
     type="button"
     class="icon-btn"
@@ -224,6 +226,7 @@
     text-align: center;
     font-weight: 600;
     color: var(--schwarz);
+    padding-left: 2.75rem; /* gleicht den Design-Knopf rechts aus, Titel bleibt mittig */
   }
   .icon-btn {
     display: grid;

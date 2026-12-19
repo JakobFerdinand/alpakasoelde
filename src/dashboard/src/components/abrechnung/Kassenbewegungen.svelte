@@ -155,7 +155,7 @@
   }
   .hinweis {
     margin: 0 0 1rem;
-    color: rgba(0, 32, 73, 0.7);
+    color: rgb(var(--tinte) / 0.7);
   }
   .rueckzahlung {
     margin-bottom: 1rem;
@@ -177,7 +177,7 @@
     font-weight: 700;
   }
   .ergebnis {
-    border-top: 1px solid rgba(0, 32, 73, 0.2);
+    border-top: 1px solid rgb(var(--tinte) / 0.2);
     font-weight: 700;
   }
   .ergebnis-hinweis {
@@ -210,7 +210,7 @@
   .notiz {
     display: block;
     font-size: 0.85rem;
-    color: rgba(0, 32, 73, 0.7);
+    color: rgb(var(--tinte) / 0.7);
   }
   .zahl {
     text-align: right;

@@ -248,7 +248,7 @@
     display: inline-flex;
     border-radius: 0.5rem;
     overflow: hidden;
-    border: 1px solid rgba(0, 32, 73, 0.15);
+    border: 1px solid rgb(var(--tinte) / 0.15);
     align-self: flex-start;
   }
 
@@ -264,7 +264,7 @@
   }
 
   .period-button + .period-button {
-    border-left: 1px solid rgba(0, 32, 73, 0.15);
+    border-left: 1px solid rgb(var(--tinte) / 0.15);
   }
 
   .period-button:hover {
@@ -297,7 +297,7 @@
     background-color: var(--schurwolle);
     color: var(--taubenblau);
     text-decoration: none;
-    border: 1px solid rgba(0, 32, 73, 0.1);
+    border: 1px solid rgb(var(--tinte) / 0.1);
     transition: transform 0.15s ease;
   }
 
@@ -346,8 +346,8 @@
     display: inline-flex;
     align-items: center;
     font-weight: 600;
-    background-color: rgba(176, 0, 32, 0.1);
-    border: 1px solid rgba(176, 0, 32, 0.35);
+    background-color: color-mix(in srgb, var(--fehler) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--fehler) 35%, transparent);
     border-radius: 0.5rem;
     padding: 0.5rem 0.9rem;
     text-decoration: none;
@@ -388,9 +388,9 @@
 
   .chart-wrap :global(.lc-root-container) {
     --color-primary: var(--weidegruen);
-    --color-surface-100: #ffffff;
+    --color-surface-100: var(--weiss);
     --color-surface-200: var(--schurwolle);
-    --color-surface-300: rgba(0, 32, 73, 0.15);
+    --color-surface-300: rgb(var(--tinte) / 0.15);
     --color-surface-content: var(--taubenblau);
   }
 

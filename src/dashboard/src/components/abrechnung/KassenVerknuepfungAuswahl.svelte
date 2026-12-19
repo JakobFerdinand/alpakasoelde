@@ -123,9 +123,9 @@
     min-width: 0;
     font: inherit;
     padding: 0.4rem;
-    border: 1px solid rgba(0, 32, 73, 0.2);
+    border: 1px solid rgb(var(--tinte) / 0.2);
     border-radius: 0.4rem;
-    background: white;
+    background: var(--weiss);
     color: var(--taubenblau);
   }
   .loesen {
@@ -135,6 +135,6 @@
     margin-bottom: 0.5rem;
   }
   .hinweis {
-    color: rgba(0, 32, 73, 0.75);
+    color: rgb(var(--tinte) / 0.75);
   }
 </style>

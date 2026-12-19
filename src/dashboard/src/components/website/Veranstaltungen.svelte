@@ -468,7 +468,7 @@
   [role='alert'] {
     border-left: 4px solid var(--backstein);
     padding: 1rem;
-    background: white;
+    background: var(--weiss);
   }
   @media (max-width: 800px) {
     fieldset {

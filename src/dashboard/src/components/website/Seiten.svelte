@@ -646,7 +646,7 @@
     left: 0;
     padding: 0.1rem 0.35rem;
     background: var(--taubenblau);
-    color: white;
+    color: var(--auf-akzent);
     border-top-right-radius: 0.35rem;
   }
   figure {
@@ -676,7 +676,7 @@
   }
   [role='alert'] {
     border-left: 4px solid var(--backstein);
-    background: white;
+    background: var(--weiss);
     padding: 1rem;
     position: sticky;
     bottom: 1rem;

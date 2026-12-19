@@ -323,7 +323,7 @@
   }
 
   .message-table tbody tr.is-old td {
-    background-color: rgba(176, 0, 32, 0.1);
+    background-color: color-mix(in srgb, var(--fehler) 10%, transparent);
   }
 
   .message-table tbody tr.is-spam td {
@@ -360,7 +360,7 @@
   }
 
   .marker-old {
-    color: #b00020;
+    color: var(--fehler);
   }
 
   .message-cell {
@@ -433,7 +433,7 @@
     display: inline-flex;
     border-radius: 0.5rem;
     overflow: hidden;
-    border: 1px solid rgba(0, 32, 73, 0.15);
+    border: 1px solid rgb(var(--tinte) / 0.15);
   }
 
   .filter-button {
@@ -448,7 +448,7 @@
   }
 
   .filter-button + .filter-button {
-    border-left: 1px solid rgba(0, 32, 73, 0.15);
+    border-left: 1px solid rgb(var(--tinte) / 0.15);
   }
 
   .filter-button:hover {

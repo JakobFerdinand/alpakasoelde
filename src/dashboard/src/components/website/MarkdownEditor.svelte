@@ -240,8 +240,8 @@
   .linkdialog button {
     display: flex;
     align-items: center;
-    border: 1px solid rgba(0, 32, 73, 0.15);
-    background: white;
+    border: 1px solid rgb(var(--tinte) / 0.15);
+    background: var(--weiss);
     border-radius: 0.4rem;
     padding: 0.4rem 0.55rem;
     cursor: pointer;
@@ -264,13 +264,13 @@
     flex: 1;
     min-width: 0;
     padding: 0.4rem 0.6rem;
-    border: 1px solid rgba(0, 32, 73, 0.15);
+    border: 1px solid rgb(var(--tinte) / 0.15);
     border-radius: 0.4rem;
     font: inherit;
-    background: white;
+    background: var(--weiss);
   }
   .eingabe {
-    border: 1px solid rgba(0, 32, 73, 0.15);
+    border: 1px solid rgb(var(--tinte) / 0.15);
     border-radius: 0.5rem;
     padding: 0.75rem 0.85rem;
     font-family: inherit;

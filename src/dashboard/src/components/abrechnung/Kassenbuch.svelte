@@ -1393,7 +1393,7 @@
   .sortier-hinweis {
     margin: 0 0 0.75rem;
     font-size: 0.85rem;
-    color: rgba(0, 32, 73, 0.7);
+    color: rgb(var(--tinte) / 0.7);
   }
   .buchungen tr.verknuepft {
     background: rgba(141, 165, 211, 0.08);
@@ -1409,10 +1409,10 @@
     display: block;
     font-size: 0.8rem;
     font-weight: 400;
-    color: rgba(0, 32, 73, 0.7);
+    color: rgb(var(--tinte) / 0.7);
   }
   .buchungen tr.jahresfremd {
-    background: rgba(0, 32, 73, 0.04);
+    background: rgb(var(--tinte) / 0.04);
   }
   .mobil-uebersicht {
     display: none;
@@ -1449,7 +1449,7 @@
   }
 
   .hinweis {
-    color: rgba(0, 32, 73, 0.6);
+    color: rgb(var(--tinte) / 0.6);
     font-size: 0.9rem;
   }
 
@@ -1504,12 +1504,12 @@
     width: 100%;
     min-width: 0;
     padding: 0.35rem 0.45rem;
-    border: 1px solid rgba(0, 32, 73, 0.2);
+    border: 1px solid rgb(var(--tinte) / 0.2);
     border-radius: 0.4rem;
     font: inherit;
     font-size: 0.95rem;
     color: var(--taubenblau);
-    background: #fff;
+    background: var(--weiss);
   }
 
   .buchungen td {
@@ -1536,7 +1536,7 @@
   }
 
   .zellen-knopf:hover {
-    background: rgba(0, 32, 73, 0.06);
+    background: rgb(var(--tinte) / 0.06);
   }
 
   .zahl .zellen-knopf {
@@ -1549,7 +1549,7 @@
 
   .neben {
     font-size: 0.85rem;
-    color: rgba(0, 32, 73, 0.6);
+    color: rgb(var(--tinte) / 0.6);
     font-weight: 400;
   }
 
@@ -1568,7 +1568,7 @@
     padding: 0.3rem 0.4rem;
     border: 1px solid var(--taubenblau);
     border-radius: 0.35rem;
-    background: #fff;
+    background: var(--weiss);
     font-family: inherit;
     font-size: 0.9rem;
     color: var(--taubenblau);
@@ -1600,11 +1600,11 @@
     min-width: 0;
     max-width: 100%;
     padding: 0.35rem 0.45rem;
-    border: 1px solid rgba(0, 32, 73, 0.2);
+    border: 1px solid rgb(var(--tinte) / 0.2);
     border-radius: 0.4rem;
     font-family: inherit;
     font-size: 0.95rem;
-    background: #fff;
+    background: var(--weiss);
     color: var(--taubenblau);
   }
 
@@ -1626,9 +1626,9 @@
   .art-wahl {
     display: inline-flex;
     width: 3.6rem;
-    border: 1px solid rgba(0, 32, 73, 0.2);
+    border: 1px solid rgb(var(--tinte) / 0.2);
     border-radius: 0.4rem;
-    background: #fff;
+    background: var(--weiss);
     overflow: hidden;
   }
 
@@ -1641,12 +1641,12 @@
     font-size: 0.95rem;
     font-weight: 700;
     line-height: 1.2;
-    color: rgba(0, 32, 73, 0.4);
+    color: rgb(var(--tinte) / 0.4);
     cursor: pointer;
   }
 
   .art-knopf:hover {
-    background: rgba(0, 32, 73, 0.06);
+    background: rgb(var(--tinte) / 0.06);
   }
 
   .art-knopf.ein.aktiv {
@@ -1704,7 +1704,7 @@
   }
 
   .loesch-bestaetigen {
-    color: #b00020;
+    color: var(--fehler);
   }
 
   /* In-place-Editor: eine volle Editor-Zeile (colspan), deren Felder intern
@@ -1768,9 +1768,9 @@
   .stepper {
     display: inline-flex;
     align-items: stretch;
-    border: 1px solid rgba(0, 32, 73, 0.2);
+    border: 1px solid rgb(var(--tinte) / 0.2);
     border-radius: 0.4rem;
-    background: #fff;
+    background: var(--weiss);
     overflow: hidden;
   }
 
@@ -1788,7 +1788,7 @@
   }
 
   .stepper-knopf:hover {
-    background: rgba(0, 32, 73, 0.08);
+    background: rgb(var(--tinte) / 0.08);
   }
 
   .edit-zeile .eingabe-stueck,
@@ -1917,7 +1917,7 @@
       font: inherit;
       font-size: 0.95rem;
       font-weight: 700;
-      box-shadow: 0 4px 14px rgba(0, 32, 73, 0.3);
+      box-shadow: 0 4px 14px rgb(var(--tinte) / 0.3);
       cursor: pointer;
     }
 
@@ -2033,7 +2033,7 @@
 
     .datum-zelle {
       grid-area: datum;
-      color: rgba(0, 32, 73, 0.6);
+      color: rgb(var(--tinte) / 0.6);
       font-size: 0.85rem;
     }
 

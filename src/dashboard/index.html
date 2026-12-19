@@ -3,6 +3,10 @@
 <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="robots" content="noindex, nofollow" /><meta name="theme-color" content="#fbf7ed" />
 <meta name="apple-mobile-web-app-capable" content="yes" /><meta name="apple-mobile-web-app-title" content="Alpakasölde" />
+<script>
+// Gespeicherte Design-Wahl vor dem ersten Rendern anwenden (kein Aufblitzen). Ohne Wahl gilt das Gerätedesign.
+try { var d = localStorage.getItem('alpakasoelde-design'); if (d === 'hell' || d === 'dunkel') document.documentElement.dataset.theme = d === 'hell' ? 'light' : 'dark'; } catch (e) {}
+</script>
 <title>Alpakasölde Dashboard</title><link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 <link rel="manifest" href="/manifest.webmanifest" /><link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 </head><body><div id="app"></div><script type="module" src="/src/main.ts"></script></body></html>

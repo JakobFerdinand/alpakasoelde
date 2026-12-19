@@ -199,14 +199,14 @@
 
   .block-summe {
     margin: 0.9rem 0 0;
-    border-top: 1px solid rgba(0, 32, 73, 0.15);
+    border-top: 1px solid rgb(var(--tinte) / 0.15);
     padding-top: 0.6rem;
     font-size: 0.95rem;
   }
 
   .offen {
     margin: 1rem 0 0;
-    color: rgba(0, 32, 73, 0.7);
+    color: rgb(var(--tinte) / 0.7);
   }
 
   @media (max-width: 720px) {

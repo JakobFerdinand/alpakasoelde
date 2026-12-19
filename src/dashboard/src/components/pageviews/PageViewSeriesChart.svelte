@@ -295,9 +295,9 @@
 
   .chart-wrap :global(.lc-root-container) {
     --color-primary: var(--weidegruen);
-    --color-surface-100: #ffffff;
+    --color-surface-100: var(--weiss);
     --color-surface-200: var(--schurwolle);
-    --color-surface-300: rgba(0, 32, 73, 0.15);
+    --color-surface-300: rgb(var(--tinte) / 0.15);
     --color-surface-content: var(--taubenblau);
   }
 

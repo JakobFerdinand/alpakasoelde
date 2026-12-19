@@ -571,7 +571,7 @@
     display: inline-flex;
     border-radius: 0.5rem;
     overflow: hidden;
-    border: 1px solid rgba(0, 32, 73, 0.15);
+    border: 1px solid rgb(var(--tinte) / 0.15);
     align-self: flex-start;
   }
 
@@ -587,7 +587,7 @@
   }
 
   .period-button + .period-button {
-    border-left: 1px solid rgba(0, 32, 73, 0.15);
+    border-left: 1px solid rgb(var(--tinte) / 0.15);
   }
 
   .period-button:hover {
@@ -638,7 +638,7 @@
   }
 
   .date-label input[type='date'] {
-    border: 1px solid rgba(0, 32, 73, 0.15);
+    border: 1px solid rgb(var(--tinte) / 0.15);
     border-radius: 0.375rem;
     padding: 0.4rem 0.6rem;
     font-family: inherit;
@@ -672,7 +672,7 @@
     border-radius: 0.5rem;
     background-color: var(--schurwolle);
     color: var(--taubenblau);
-    border: 1px solid rgba(0, 32, 73, 0.1);
+    border: 1px solid rgb(var(--tinte) / 0.1);
     transition: transform 0.15s ease;
   }
 
@@ -739,7 +739,7 @@
   }
 
   .table-wrap {
-    border: 1px solid rgba(0, 32, 73, 0.1);
+    border: 1px solid rgb(var(--tinte) / 0.1);
     border-radius: 0.5rem;
     overflow: hidden;
     background-color: var(--schurwolle);
@@ -750,7 +750,7 @@
     flex-direction: column;
     gap: 0.75rem;
     padding: 1rem;
-    border: 1px solid rgba(0, 32, 73, 0.1);
+    border: 1px solid rgb(var(--tinte) / 0.1);
     border-radius: 0.5rem;
     background-color: var(--schurwolle);
     color: var(--taubenblau);
@@ -776,7 +776,7 @@
   .device-bar-wrap {
     height: 0.75rem;
     border-radius: 0.375rem;
-    background-color: rgba(0, 32, 73, 0.1);
+    background-color: rgb(var(--tinte) / 0.1);
     overflow: hidden;
   }
 
@@ -809,7 +809,7 @@
   .pageview-table td {
     padding: 0.65rem 1rem;
     text-align: left;
-    border-bottom: 1px solid rgba(0, 32, 73, 0.1);
+    border-bottom: 1px solid rgb(var(--tinte) / 0.1);
   }
 
   .pageview-table tbody tr:last-child th,

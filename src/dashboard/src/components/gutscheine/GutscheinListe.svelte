@@ -99,7 +99,7 @@
   }
 
   .gutschein-liste {
-    border: 1px solid rgba(0, 32, 73, 0.08);
+    border: 1px solid rgb(var(--tinte) / 0.08);
     border-radius: 0.75rem;
     padding: 1rem;
     min-height: 120px;
@@ -129,11 +129,11 @@
   .gutschein-kopf th {
     font-weight: 700;
     color: var(--taubenblau);
-    border-bottom: 2px solid rgba(0, 32, 73, 0.15);
+    border-bottom: 2px solid rgb(var(--tinte) / 0.15);
   }
 
   .gutschein-zeile td {
-    border-bottom: 1px solid rgba(0, 32, 73, 0.08);
+    border-bottom: 1px solid rgb(var(--tinte) / 0.08);
   }
 
   .gutschein-zeile:last-child td {
@@ -141,7 +141,7 @@
   }
 
   .gutschein-summe td {
-    border-top: 2px solid rgba(0, 32, 73, 0.15);
+    border-top: 2px solid rgb(var(--tinte) / 0.15);
     padding-top: 0.85rem;
   }
 

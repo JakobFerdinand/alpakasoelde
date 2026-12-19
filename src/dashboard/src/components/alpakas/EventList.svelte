@@ -151,7 +151,7 @@
 
 <style>
   .events-content {
-    background-color: #fff;
+    background-color: var(--weiss);
     border-radius: 0.75rem;
     padding: 1.25rem;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
@@ -181,7 +181,7 @@
     font-size: 0.8rem;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    color: rgba(0, 32, 73, 0.55);
+    color: rgb(var(--tinte) / 0.55);
     font-weight: 600;
   }
 
@@ -200,11 +200,11 @@
   }
 
   .event-table tbody {
-    border-top: 1px solid rgba(0, 32, 73, 0.12);
+    border-top: 1px solid rgb(var(--tinte) / 0.12);
   }
 
   .event-table tbody td {
-    border-top: 1px solid rgba(0, 32, 73, 0.06);
+    border-top: 1px solid rgb(var(--tinte) / 0.06);
   }
 
   .event-table tbody tr:first-child td {
@@ -212,7 +212,7 @@
   }
 
   .event-table tbody tr:hover {
-    background-color: rgba(0, 32, 73, 0.04);
+    background-color: rgb(var(--tinte) / 0.04);
   }
 
   .event-date {
@@ -281,7 +281,7 @@
   }
 
   .event-total {
-    border-top: 2px solid rgba(0, 32, 73, 0.12);
+    border-top: 2px solid rgb(var(--tinte) / 0.12);
     padding-top: 0.75rem;
   }
 
@@ -290,7 +290,7 @@
   }
 
   .event-card {
-    border: 1px solid rgba(0, 32, 73, 0.08);
+    border: 1px solid rgb(var(--tinte) / 0.08);
     border-radius: 0.75rem;
     padding: 0.85rem 1rem;
   }
@@ -330,7 +330,7 @@
   .event-card-body {
     margin-top: 0.65rem;
     padding-top: 0.65rem;
-    border-top: 1px solid rgba(0, 32, 73, 0.08);
+    border-top: 1px solid rgb(var(--tinte) / 0.08);
   }
 
   .event-card-body .event-comment {
@@ -341,7 +341,7 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    border-top: 2px solid rgba(0, 32, 73, 0.12);
+    border-top: 2px solid rgb(var(--tinte) / 0.12);
     padding: 0.75rem 1rem 0;
     margin-top: 0.35rem;
   }
@@ -353,7 +353,7 @@
   }
 
   .error {
-    color: #b00020;
+    color: var(--fehler);
   }
 
   @media (max-width: 768px) {

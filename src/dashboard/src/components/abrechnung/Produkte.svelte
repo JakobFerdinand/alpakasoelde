@@ -282,7 +282,7 @@
   }
 
   tr.aus-sortiment td {
-    color: rgba(0, 32, 73, 0.55);
+    color: rgb(var(--tinte) / 0.55);
   }
 
   .badge {
@@ -303,11 +303,11 @@
     min-width: 0;
     max-width: 100%;
     padding: 0.35rem 0.45rem;
-    border: 1px solid rgba(0, 32, 73, 0.2);
+    border: 1px solid rgb(var(--tinte) / 0.2);
     border-radius: 0.4rem;
     font-family: inherit;
     font-size: 0.9rem;
-    background: #fff;
+    background: var(--weiss);
     color: var(--taubenblau);
   }
 

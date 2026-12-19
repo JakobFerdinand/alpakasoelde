@@ -191,7 +191,7 @@
 
   .hinweis {
     margin: 0 0 1rem;
-    color: rgba(0, 32, 73, 0.7);
+    color: rgb(var(--tinte) / 0.7);
     font-size: 0.9rem;
   }
 
@@ -218,8 +218,8 @@
 
   .monats-karte {
     min-width: 0;
-    background: #fff;
-    border: 1px solid rgba(0, 32, 73, 0.12);
+    background: var(--weiss);
+    border: 1px solid rgb(var(--tinte) / 0.12);
     border-radius: 0.75rem;
     padding: 0.75rem;
     text-align: left;
@@ -285,7 +285,7 @@
   }
 
   .monatswert.saldo {
-    border-top: 1px solid rgba(0, 32, 73, 0.15);
+    border-top: 1px solid rgb(var(--tinte) / 0.15);
     padding-top: 0.35rem;
   }
 

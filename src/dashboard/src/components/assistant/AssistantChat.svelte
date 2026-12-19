@@ -305,7 +305,7 @@
   }
 
   .verlauf {
-    border: 1px solid rgba(0, 32, 73, 0.08);
+    border: 1px solid rgb(var(--tinte) / 0.08);
     border-radius: 0.75rem;
     background-color: var(--weiss);
     padding: 1rem;
@@ -335,7 +335,7 @@
 
   .leer-text {
     margin: 0.25rem 0 1rem;
-    color: rgba(0, 32, 73, 0.6);
+    color: rgb(var(--tinte) / 0.6);
   }
 
   .vorschlaege {
@@ -350,7 +350,7 @@
 
   .vorschlag {
     background-color: var(--schurwolle);
-    border: 1px solid rgba(0, 32, 73, 0.15);
+    border: 1px solid rgb(var(--tinte) / 0.15);
     border-radius: 999px;
     padding: 0.5rem 0.9rem;
     color: var(--taubenblau);
@@ -378,7 +378,7 @@
     max-width: min(46rem, 90%);
     align-self: flex-start;
     background-color: var(--schurwolle);
-    border: 1px solid rgba(0, 32, 73, 0.08);
+    border: 1px solid rgb(var(--tinte) / 0.08);
     border-radius: 0.75rem;
     padding: 0.75rem 0.9rem;
   }
@@ -398,7 +398,7 @@
 
   .daten {
     margin-top: 0.6rem;
-    border-top: 1px solid rgba(0, 32, 73, 0.1);
+    border-top: 1px solid rgb(var(--tinte) / 0.1);
     padding-top: 0.5rem;
   }
 
@@ -450,14 +450,14 @@
   }
 
   .argumente {
-    color: rgba(0, 32, 73, 0.7);
+    color: rgb(var(--tinte) / 0.7);
     overflow-wrap: anywhere;
   }
 
   .antwort-verbrauch {
     margin: 0.5rem 0 0;
     font-size: 0.8rem;
-    color: rgba(0, 32, 73, 0.6);
+    color: rgb(var(--tinte) / 0.6);
   }
 
   .antwort-verbrauch :global(svg),
@@ -468,7 +468,7 @@
   .verbrauch {
     margin: 0;
     font-size: 0.8rem;
-    color: rgba(0, 32, 73, 0.55);
+    color: rgb(var(--tinte) / 0.55);
     cursor: help;
   }
 
@@ -480,7 +480,7 @@
   .denkt-hinweis {
     margin: 0;
     font-size: 0.9rem;
-    color: rgba(0, 32, 73, 0.6);
+    color: rgb(var(--tinte) / 0.6);
   }
 
   .eingabe {
@@ -492,7 +492,7 @@
   .eingabe textarea {
     flex: 1;
     padding: 0.75rem 0.85rem;
-    border: 1px solid rgba(0, 32, 73, 0.15);
+    border: 1px solid rgb(var(--tinte) / 0.15);
     border-radius: 0.6rem;
     font-family: inherit;
     font-size: 1rem;

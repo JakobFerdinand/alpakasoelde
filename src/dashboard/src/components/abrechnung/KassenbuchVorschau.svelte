@@ -112,7 +112,7 @@
     font-size: 0.8rem;
     font-weight: 400;
     line-height: 1.4;
-    color: rgba(0, 32, 73, 0.7);
+    color: rgb(var(--tinte) / 0.7);
   }
   time,
   .offen,
@@ -161,6 +161,6 @@
     grid-column: 1 / -1;
     font-size: 0.75rem;
     line-height: 1.3;
-    color: rgba(0, 32, 73, 0.7);
+    color: rgb(var(--tinte) / 0.7);
   }
 </style>

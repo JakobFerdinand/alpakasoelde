@@ -226,11 +226,11 @@
     min-width: 0;
     max-width: 100%;
     padding: 0.35rem 0.45rem;
-    border: 1px solid rgba(0, 32, 73, 0.2);
+    border: 1px solid rgb(var(--tinte) / 0.2);
     border-radius: 0.4rem;
     font-family: inherit;
     font-size: 0.95rem;
-    background: #fff;
+    background: var(--weiss);
     color: var(--taubenblau);
     text-align: left;
     overflow: hidden;
@@ -250,7 +250,7 @@
   }
 
   button.platzhalter {
-    color: rgba(0, 32, 73, 0.45);
+    color: rgb(var(--tinte) / 0.45);
   }
 
   button.klein {
@@ -265,10 +265,10 @@
     margin: 0;
     padding: 0.25rem 0;
     list-style: none;
-    background: #fff;
-    border: 1px solid rgba(0, 32, 73, 0.2);
+    background: var(--weiss);
+    border: 1px solid rgb(var(--tinte) / 0.2);
     border-radius: 0.4rem;
-    box-shadow: 0 0.5rem 1rem rgba(0, 32, 73, 0.15);
+    box-shadow: 0 0.5rem 1rem rgb(var(--tinte) / 0.15);
     max-height: 12rem;
     overflow-y: auto;
   }
@@ -300,7 +300,7 @@
   }
 
   .liste li:hover {
-    background: rgba(0, 32, 73, 0.05);
+    background: rgb(var(--tinte) / 0.05);
   }
 
   .liste li[aria-selected='true'],
