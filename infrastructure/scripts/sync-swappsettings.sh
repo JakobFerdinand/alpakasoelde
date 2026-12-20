@@ -25,6 +25,13 @@ if [[ "$cms_key" == WebsiteGitHubApp || "${1:-}" == --dashboard-only ]]; then
   DASHBOARD_KEYS+=(WebsiteGitHubApp)
 fi
 
+# Web Push stays off until generate-vapid-keys.sh has stored the whole key pair.
+vapid_count=$(az keyvault secret list --vault-name "$KEY_VAULT" --query "length([?name=='VapidPublicKey' || name=='VapidPrivateKey' || name=='VapidSubject'])" -o tsv)
+if [[ "$vapid_count" == 3 ]]; then
+  WEBSITE_KEYS+=(VapidPublicKey VapidPrivateKey VapidSubject)
+  DASHBOARD_KEYS+=(VapidPublicKey VapidPrivateKey VapidSubject)
+fi
+
 # Key Vault secret names only allow alphanumerics and hyphens, so app setting
 # names are stored with '_' replaced by '-' (see seed-keyvault.sh).
 normalize_name() {

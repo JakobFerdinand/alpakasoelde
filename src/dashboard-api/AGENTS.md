@@ -4,7 +4,7 @@
 - Put each endpoint in one vertical slice under `features/<area>/` (`[Function]` class, `Command`/`Query`/`Result` records, store interface, `Handler`), with shared table entities in `shared/entities`.
 - Every function writes answers through `WriteAsJsonAsync` with the camelCase `JsonSerialization.Options` (set as `WorkerOptions.Serializer` in Program.cs); problem-details names are pinned lowercase, and the assistant's SQLite columns come from AssistantTables, not from this policy.
 - POST/PUT functions read the body through `JsonBodyReader.ReadAsync<T>` in `shared/`, and a request DTO shared by Add and Update lives once in the slice's `*Validierung.cs` with a `ToCommand()`.
-- Partition keys: `alpakas` → `AlpakaPartition`, `gutscheine` → `GutscheinePartition`, `abrechnung` → `AbrechnungPartition`, `produkte` → `ProduktePartition`.
+- Partition keys: `alpakas` → `AlpakaPartition`, `gutscheine` → `GutscheinePartition`, `abrechnung` → `AbrechnungPartition`, `produkte` → `ProduktePartition`, `pushabos` → `PushPartition`.
 - A Gutschein's RowKey is its Gutscheinnummer in `{year}{NN}` form; the server assigns it from the Kaufdatum year when left empty and rejects collisions with 'Die angegebene Gutscheinnummer existiert bereits.'
 - Ereignisse sind Abrechnungs-Ausgaben mit Tierbezug: `AlpakaIds` (';'-getrennt) in der Abrechnung-Entity, Betrag 0 nur mit Tierbezug (see `docs/adr/0003-ereignisse-sind-abrechnungs-ausgaben.md`); die `events`-Tabelle und `/api/events` sind entfallen.
 - `GET /api/abrechnung` merges two sources; `g:` voucher data stays read-only, only its Barentnahme link is editable; filter `GutscheinNummer` anchors from money rows (ADR 0005). `?jahr=alle` skips the year filter.
@@ -15,3 +15,4 @@
 - `features/assistant/` is read-only by construction and keeps conversation state in the browser as a serialised `AgentSession`, not in a table.
 - The assistant must keep `ReasoningEffort.None` (`gpt-6-luna` rejects function tools with any other effort) and `MaxOutputTokens` 2000 (a reasoning model draws its reasoning from that budget).
 - The assistant's privacy rule lives once in `features/assistant/AssistantTables.cs`: `GetMessages` is absent, `gutscheine` drops `VerkauftAn` and `abrechnung` drops `Person` and `PrivatPerson`; new columns need a privacy check because the disclosure covers spam classification only.
+- Push needs `VapidPublicKey`/`VapidPrivateKey`/`VapidSubject` together, and `website-api` sends it on every non-spam contact message from the same `pushabos` table; a subscription accepts only the big vendors' push hosts, because the server calls the endpoint itself.

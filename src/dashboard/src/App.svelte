@@ -15,6 +15,8 @@
   import DashboardNavbar from './components/layout/DashboardNavbar.svelte';
   import MobileDrawerNav from './components/layout/MobileDrawerNav.svelte';
   import { sollSpaNavigationÜbernehmen, titelFürPfad } from './router';
+  import { beiRueckkehr } from './utils/pwa';
+  import { ladeUngelesen, uebernimmUngelesen } from './utils/ungelesen';
 
   let pfad = $state(window.location.pathname);
   let routeKey = $state(window.location.pathname + window.location.search);
@@ -70,7 +72,20 @@
       });
     }
 
+    // Zähler und Badge der ungelesenen Nachrichten: beim Start, beim Zurückholen der App
+    // und wenn der Service Worker eine neue Push-Mitteilung meldet.
+    ladeUngelesen();
+    const abmelden = beiRueckkehr(ladeUngelesen, 30_000);
+    const beiWorkerNachricht = (event: MessageEvent) => {
+      if (event.data?.type === 'ungelesen' && typeof event.data.anzahl === 'number') {
+        uebernimmUngelesen(event.data.anzahl);
+      }
+    };
+    navigator.serviceWorker?.addEventListener('message', beiWorkerNachricht);
+
     return () => {
+      abmelden();
+      navigator.serviceWorker?.removeEventListener('message', beiWorkerNachricht);
       window.removeEventListener('click', routeClick);
       window.removeEventListener('popstate', aktualisiereRoute);
     };
@@ -94,15 +109,37 @@
     {:else if pfad === '/website/sitzungen'}<SessionFlow />
     {:else if pfad === '/website/veranstaltungen'}<Veranstaltungen />
     {:else if pfad === '/403.html'}
-      <section class="dashboard-page section"><div class="container">
-        <h2>403 Kein Zutritt</h2><p class="hint">Hier kommen nur Dashboard-Alpakas vorbei. Du scheinst keines zu sein!</p>
-        <p style="text-align:center;margin-top:2rem;"><a href="https://alpakasoelde.at" class="btn">Zurück zur App</a></p>
-      </div></section>
-    {:else}<section class="section"><div class="container"><h2>Seite nicht gefunden</h2><a href="/">Zur Übersicht</a></div></section>{/if}
+      <section class="dashboard-page section">
+        <div class="container">
+          <h2>403 Kein Zutritt</h2>
+          <p class="hint">Hier kommen nur Dashboard-Alpakas vorbei. Du scheinst keines zu sein!</p>
+          <p style="text-align:center;margin-top:2rem;">
+            <a href="https://alpakasoelde.at" class="btn">Zurück zur App</a>
+          </p>
+        </div>
+      </section>
+    {:else}<section class="section">
+        <div class="container">
+          <h2>Seite nicht gefunden</h2>
+          <a href="/">Zur Übersicht</a>
+        </div>
+      </section>{/if}
   {/key}
 </main>
+
 <style>
-  :global(html), :global(body) { margin: 0; width: 100%; }
-  .dashboard-page { background: var(--backstein); color: var(--schurwolle); text-align: center; }
-  .hint { font-size: 1.25rem; font-weight: 600; }
+  :global(html),
+  :global(body) {
+    margin: 0;
+    width: 100%;
+  }
+  .dashboard-page {
+    background: var(--backstein);
+    color: var(--schurwolle);
+    text-align: center;
+  }
+  .hint {
+    font-size: 1.25rem;
+    font-weight: 600;
+  }
 </style>

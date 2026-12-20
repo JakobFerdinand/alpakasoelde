@@ -11,6 +11,7 @@ type MessageRaw = {
   message?: string;
   timestamp?: string;
   isSpam?: boolean;
+  isRead?: boolean;
 };
 
 export type Message = {
@@ -21,6 +22,7 @@ export type Message = {
   message: string;
   timestamp: string;
   isSpam: boolean;
+  isRead: boolean;
 };
 
 export type MessagePeriodBucket = { period: string; spam: number; legit: number };
@@ -45,7 +47,11 @@ export const normalizeMessage = (raw: MessageRaw | null | undefined): Message =>
   message: asString(raw?.message),
   timestamp: asString(raw?.timestamp),
   isSpam: raw?.isSpam === true,
+  isRead: raw?.isRead === true,
 });
+
+/** Ungelesen ist, was echt ist und noch nicht abgehakt wurde: Spam zählt nie. */
+export const istUngelesen = (message: Message): boolean => !message.isSpam && !message.isRead;
 
 export const normalizeMessages = (raw: unknown): Message[] =>
   Array.isArray(raw) ? raw.map(normalizeMessage) : [];

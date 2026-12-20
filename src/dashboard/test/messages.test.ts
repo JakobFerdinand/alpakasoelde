@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'vitest';
-import { normalizeMessage, normalizeMessageStats, normalizeMessages } from '../src/utils/messages';
+import {
+  istUngelesen,
+  normalizeMessage,
+  normalizeMessageStats,
+  normalizeMessages,
+} from '../src/utils/messages';
 
 describe('normalizeMessage', () => {
   test('reads the camelCase answer of /api/messages', () => {
@@ -11,6 +16,7 @@ describe('normalizeMessage', () => {
       message: 'Guten Tag',
       timestamp: '2026-10-01T10:00:00Z',
       isSpam: true,
+      isRead: true,
     });
 
     expect(message).toEqual({
@@ -21,6 +27,7 @@ describe('normalizeMessage', () => {
       message: 'Guten Tag',
       timestamp: '2026-10-01T10:00:00Z',
       isSpam: true,
+      isRead: true,
     });
   });
 
@@ -35,6 +42,7 @@ describe('normalizeMessage', () => {
       message: '',
       timestamp: '',
       isSpam: false,
+      isRead: false,
     });
   });
 
@@ -42,6 +50,19 @@ describe('normalizeMessage', () => {
     expect(normalizeMessages(null)).toEqual([]);
     expect(normalizeMessages([])).toEqual([]);
     expect(normalizeMessages({ id: '1' })).toEqual([]);
+  });
+});
+
+describe('istUngelesen', () => {
+  const nachricht = { ...normalizeMessage({ id: '1' }) };
+
+  test('zählt eine neue Nachricht als ungelesen', () => {
+    expect(istUngelesen(nachricht)).toBe(true);
+  });
+
+  test('zählt weder gelesene Nachrichten noch Spam', () => {
+    expect(istUngelesen({ ...nachricht, isRead: true })).toBe(false);
+    expect(istUngelesen({ ...nachricht, isSpam: true })).toBe(false);
   });
 });
 

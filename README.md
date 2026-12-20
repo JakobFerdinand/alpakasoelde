@@ -35,6 +35,20 @@ az deployment group what-if --resource-group RG-Alpakasoelde \
   --parameters infrastructure/main.bicepparam
 ```
 
+## Push notifications (Dashboard → Einstellungen → Mitteilungen)
+
+A new contact message reaches the installed dashboard app as a push notification, and the number of unread
+messages shows as the badge on the Homescreen icon. Push stays off until the key pair exists:
+
+1. `bash infrastructure/scripts/generate-vapid-keys.sh mailto:<contact address>` stores `VapidPublicKey`,
+   `VapidPrivateKey` and `VapidSubject` in `kv-alpakasoelde` (the private key is never printed).
+2. `bash infrastructure/scripts/sync-swappsettings.sh` (or the _Deploy Infrastructure_ workflow) applies them to both
+   Static Web Apps.
+3. On each iPhone, in the Homescreen app (iOS 16.4 or newer): _Einstellungen → Mitteilungen einschalten_, then
+   _Testmitteilung senden_. iOS offers push only to the installed app, and the permission prompt appears on that tap.
+
+A new key pair invalidates every subscription: switch notifications off and on again on each device.
+
 ## Website editor (Dashboard → Website → Veranstaltungen / Seiten)
 
 **Seiten** edits the three fixed pages `alpaka-wanderungen`, `produkte` and

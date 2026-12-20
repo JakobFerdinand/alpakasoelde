@@ -15,6 +15,7 @@ var host = new HostBuilder()
         services.AddScoped<SendMessage.Handler>();
         services.AddScoped<SendMessage.IMessageWriteStore, SendMessage.TableMessageWriteStore>();
         services.AddScoped<SendMessage.IEmailSender, SendMessage.EmailSender>();
+        services.AddHttpClient<IPushSender, WebPushSender>();
         services.AddScoped<PageView.Handler>();
         services.AddScoped<PageView.IPageViewWriteStore, PageView.TablePageViewStore>();
         services.AddScoped<ISpamClassifier, OpenAiSpamClassifier>();

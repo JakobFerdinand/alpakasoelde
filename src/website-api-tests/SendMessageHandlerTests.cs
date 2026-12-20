@@ -17,6 +17,24 @@ public sealed class SendMessageHandlerTests
 			Written.Add(entity);
 			return Task.CompletedTask;
 		}
+
+		public int Unread { get; set; } = 1;
+
+		public Task<int> CountUnreadAsync(CancellationToken cancellationToken) => Task.FromResult(Unread);
+	}
+
+	private sealed class RecordingPushSender : IPushSender
+	{
+		public List<PushNachricht> Sent { get; } = [];
+
+		public bool Throws { get; init; }
+
+		public Task SendeAnAlleAsync(PushNachricht nachricht, CancellationToken cancellationToken)
+		{
+			if (Throws) throw new InvalidOperationException("push down");
+			Sent.Add(nachricht);
+			return Task.CompletedTask;
+		}
 	}
 
 	private sealed record SentEmail(string Sender, string[] Recipients, string Subject, string PlainText, string Html);
@@ -48,12 +66,16 @@ public sealed class SendMessageHandlerTests
 		.Build();
 
 	private static (SendMessage.Handler Handler, RecordingStore Store, RecordingEmailSender Emails) CreateHandler(bool isSpam = false)
+		=> CreateHandler(new RecordingPushSender(), isSpam);
+
+	private static (SendMessage.Handler Handler, RecordingStore Store, RecordingEmailSender Emails) CreateHandler(RecordingPushSender push, bool isSpam = false)
 	{
 		RecordingStore store = new();
 		RecordingEmailSender emails = new();
 		SendMessage.Handler handler = new(
 			store,
 			emails,
+			push,
 			new StubSpamClassifier(isSpam),
 			NullLogger<SendMessage.Handler>.Instance,
 			Configuration());
@@ -156,5 +178,66 @@ public sealed class SendMessageHandlerTests
 			validation.Detail);
 		Assert.Empty(store.Written);
 		Assert.Empty(emails.Sent);
+	}
+
+	[Fact]
+	public async Task Legit_message_triggers_a_push_with_sender_text_and_unread_count()
+	{
+		RecordingPushSender push = new();
+		var (handler, store, _) = CreateHandler(push);
+		store.Unread = 3;
+
+		await handler.HandleAsync(
+			new SendMessage.Command("Anna Huber", "anna@example.at", "Wir   wollen\nwandern.", ""),
+			TestContext.Current.CancellationToken);
+
+		PushNachricht sent = Assert.Single(push.Sent);
+		Assert.Equal("Neue Nachricht von Anna Huber", sent.Titel);
+		Assert.Equal("Wir wollen wandern.", sent.Text);
+		Assert.Equal("/website/messages", sent.Url);
+		Assert.Equal(3, sent.Ungelesen);
+	}
+
+	[Fact]
+	public async Task Long_message_is_cut_for_the_push_text()
+	{
+		RecordingPushSender push = new();
+		var (handler, _, _) = CreateHandler(push);
+
+		await handler.HandleAsync(
+			new SendMessage.Command("Anna", "anna@example.at", new string('a', 500), ""),
+			TestContext.Current.CancellationToken);
+
+		PushNachricht sent = Assert.Single(push.Sent);
+		Assert.Equal(141, sent.Text.Length);
+		Assert.EndsWith("…", sent.Text);
+	}
+
+	[Fact]
+	public async Task Spam_sends_no_push()
+	{
+		RecordingPushSender push = new();
+		var (handler, _, _) = CreateHandler(push, isSpam: true);
+
+		await handler.HandleAsync(
+			new SendMessage.Command("Bot", "bot@example.at", "Billige Uhren", ""),
+			TestContext.Current.CancellationToken);
+
+		Assert.Empty(push.Sent);
+	}
+
+	[Fact]
+	public async Task A_failing_push_does_not_stop_the_email_or_the_redirect()
+	{
+		var (handler, store, emails) = CreateHandler(new RecordingPushSender { Throws = true });
+
+		var (result, validation) = await handler.HandleAsync(
+			new SendMessage.Command("Anna", "anna@example.at", "Hallo", ""),
+			TestContext.Current.CancellationToken);
+
+		Assert.Null(validation);
+		Assert.Equal("/nachricht-gesendet", result!.RedirectLocation);
+		Assert.Single(store.Written);
+		Assert.Single(emails.Sent);
 	}
 }

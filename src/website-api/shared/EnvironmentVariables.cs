@@ -9,4 +9,7 @@ public static class EnvironmentVariables
     public const string OpenAiEndpoint = "OpenAiEndpoint";
     public const string OpenAiApiKey = "OpenAiApiKey";
     public const string OpenAiDeployment = "OpenAiDeployment";
+    public const string VapidPublicKey = "VapidPublicKey";
+    public const string VapidPrivateKey = "VapidPrivateKey";
+    public const string VapidSubject = "VapidSubject";
 }

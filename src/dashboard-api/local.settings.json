@@ -5,6 +5,9 @@
     "WebsiteGitHubApp": "",
     "OpenAiEndpoint": "",
     "OpenAiApiKey": "",
-    "OpenAiAssistantDeployment": ""
+    "OpenAiAssistantDeployment": "",
+    "VapidPublicKey": "",
+    "VapidPrivateKey": "",
+    "VapidSubject": ""
   }
 }

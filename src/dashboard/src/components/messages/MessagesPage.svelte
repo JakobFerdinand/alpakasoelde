@@ -1,13 +1,24 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { ArrowDown, ArrowUp, ArrowUpDown, MailX, ShieldAlert, Trash2 } from '@lucide/svelte';
+  import {
+    ArrowDown,
+    ArrowUp,
+    ArrowUpDown,
+    CheckCheck,
+    Mail,
+    MailOpen,
+    MailX,
+    ShieldAlert,
+    Trash2,
+  } from '@lucide/svelte';
   import MessageCell from './MessageCell.svelte';
   import { formatTimestamp } from '../../utils/formatters';
   import { apiRequest, RequestGate } from '../../utils/api';
   import { beiRueckkehr } from '../../utils/pwa';
-  import { normalizeMessages, type Message } from '../../utils/messages';
+  import { istUngelesen, normalizeMessages, type Message } from '../../utils/messages';
+  import { uebernimmUngelesen } from '../../utils/ungelesen';
 
-  type FilterKey = 'all' | 'legit' | 'spam';
+  type FilterKey = 'all' | 'unread' | 'legit' | 'spam';
   type SortKey = 'name' | 'message' | 'email' | 'phone' | 'timestamp';
   type SortDir = 'asc' | 'desc';
 
@@ -27,6 +38,7 @@
 
   function matchesFilter(message: Message): boolean {
     if (filter === 'spam') return message.isSpam;
+    if (filter === 'unread') return istUngelesen(message);
     if (filter === 'legit') return !message.isSpam;
     return true;
   }
@@ -55,19 +67,24 @@
 
   const visible = $derived(messages.filter(matchesFilter).sort(compareMessages));
   const spamCount = $derived(messages.filter((m) => m.isSpam).length);
+  const unreadCount = $derived(messages.filter(istUngelesen).length);
   const summary = $derived(
     messages.length === 0
       ? ''
-      : spamCount > 0
-        ? `${messages.length} Nachrichten · ${spamCount} Spam`
-        : `${messages.length} Nachrichten · kein Spam`,
+      : [
+          `${messages.length} Nachrichten`,
+          unreadCount > 0 ? `${unreadCount} ungelesen` : 'alle gelesen',
+          spamCount > 0 ? `${spamCount} Spam` : 'kein Spam',
+        ].join(' · '),
   );
   const emptyText = $derived(
     filter === 'spam'
       ? 'Keine Spam-Nachrichten vorhanden.'
-      : filter === 'legit'
-        ? 'Keine gesendeten Nachrichten vorhanden.'
-        : 'Keine Nachrichten gefunden.',
+      : filter === 'unread'
+        ? 'Keine ungelesenen Nachrichten.'
+        : filter === 'legit'
+          ? 'Keine gesendeten Nachrichten vorhanden.'
+          : 'Keine Nachrichten gefunden.',
   );
 
   function toggleSort(key: SortKey) {
@@ -85,6 +102,39 @@
   }
 
   const listGate = new RequestGate();
+
+  // Zähler in der Navigation und Badge am Homescreen-Icon folgen der Liste.
+  $effect(() => {
+    if (!loading) uebernimmUngelesen(unreadCount);
+  });
+
+  async function setRead(message: Message, read: boolean) {
+    const vorher = message.isRead;
+    messages = messages.map((m) => (m.id === message.id ? { ...m, isRead: read } : m));
+
+    const outcome = await apiRequest(`/api/messages/${message.id}/read`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ read }),
+      fallback: 'Nachricht konnte nicht markiert werden.',
+    });
+    if (!outcome.ok) {
+      console.error('Failed to mark message', message.id, outcome);
+      messages = messages.map((m) => (m.id === message.id ? { ...m, isRead: vorher } : m));
+    }
+  }
+
+  async function markAllRead() {
+    const outcome = await apiRequest('/api/messages/read-all', {
+      method: 'POST',
+      fallback: 'Nachrichten konnten nicht markiert werden.',
+    });
+    if (!outcome.ok) {
+      console.error('Failed to mark all messages as read', outcome);
+      return;
+    }
+    messages = messages.map((m) => (m.isSpam ? m : { ...m, isRead: true }));
+  }
 
   async function deleteMessage(id: string) {
     const confirmed = window.confirm('Möchten Sie diese Nachricht wirklich löschen?');
@@ -136,7 +186,7 @@
     <h2>Eingegangene Nachrichten</h2>
     <div class="toolbar">
       <div class="filter-group" role="group" aria-label="Nachrichten filtern">
-        {#each ['all', 'legit', 'spam'] as FilterKey[] as key (key)}
+        {#each ['all', 'unread', 'legit', 'spam'] as FilterKey[] as key (key)}
           <button
             type="button"
             class="filter-button"
@@ -144,11 +194,23 @@
             aria-pressed={filter === key}
             onclick={() => (filter = key)}
           >
-            {key === 'all' ? 'Alle' : key === 'legit' ? 'Gesendet' : 'Spam'}
+            {key === 'all'
+              ? 'Alle'
+              : key === 'unread'
+                ? 'Ungelesen'
+                : key === 'legit'
+                  ? 'Gesendet'
+                  : 'Spam'}
           </button>
         {/each}
       </div>
       <p id="message-summary" class="message-summary" aria-live="polite">{summary}</p>
+      {#if unreadCount > 0}
+        <button type="button" class="filter-button read-all" onclick={markAllRead}>
+          <CheckCheck class="read-all-icon" aria-hidden="true" />
+          Alle gelesen
+        </button>
+      {/if}
     </div>
     <div class="table-wrapper">
       <table class="message-table data-table">
@@ -253,8 +315,22 @@
             </tr>
           {:else}
             {#each visible as message (message.id)}
-              <tr class:is-spam={message.isSpam} class:is-old={isOldMessage(message)}>
+              <tr
+                class:is-spam={message.isSpam}
+                class:is-old={isOldMessage(message)}
+                class:is-unread={istUngelesen(message)}
+              >
                 <td class="marker-cell">
+                  {#if istUngelesen(message)}
+                    <span
+                      class="marker marker-unread"
+                      role="img"
+                      title="Ungelesen"
+                      aria-label="Ungelesen"
+                    >
+                      <Mail class="marker-svg" aria-hidden="true" />
+                    </span>
+                  {/if}
                   {#if message.isSpam}
                     <span
                       class="marker marker-spam"
@@ -284,6 +360,21 @@
                 <td>{message.phone || '–'}</td>
                 <td class="nowrap">{formatTimestamp(message.timestamp)}</td>
                 <td class="action-cell">
+                  <button
+                    type="button"
+                    class="icon-button"
+                    aria-label={message.isRead
+                      ? 'Als ungelesen markieren'
+                      : 'Als gelesen markieren'}
+                    title={message.isRead ? 'Als ungelesen markieren' : 'Als gelesen markieren'}
+                    onclick={() => setRead(message, !message.isRead)}
+                  >
+                    {#if message.isRead}
+                      <Mail class="delete-icon" aria-hidden="true" />
+                    {:else}
+                      <MailOpen class="delete-icon" aria-hidden="true" />
+                    {/if}
+                  </button>
                   <button
                     type="button"
                     class="icon-button"
@@ -359,6 +450,29 @@
     color: var(--backstein);
   }
 
+  .marker-unread {
+    color: var(--weidegruen);
+  }
+
+  .message-table tbody tr.is-unread td {
+    font-weight: 700;
+  }
+
+  .read-all {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    border-radius: 0.5rem;
+    border: 1px solid rgb(var(--tinte) / 0.15);
+  }
+
+  :global(.read-all-icon) {
+    width: 1rem;
+    height: 1rem;
+    stroke: currentColor;
+    fill: none;
+  }
+
   .marker-old {
     color: var(--fehler);
   }
@@ -377,6 +491,10 @@
   .action-cell {
     text-align: center;
     width: 5rem;
+  }
+
+  .action-cell {
+    white-space: nowrap;
   }
 
   .sort-button {

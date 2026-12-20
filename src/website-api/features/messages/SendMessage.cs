@@ -65,6 +65,9 @@ public sealed class SendMessage
 	public interface IMessageWriteStore
 	{
 		Task AddAsync(MessageEntity entity, CancellationToken cancellationToken);
+
+		/// <summary>Anzahl der ungelesenen Nachrichten ohne Spam, für das Badge in der Push-Mitteilung.</summary>
+		Task<int> CountUnreadAsync(CancellationToken cancellationToken);
 	}
 
 	public interface IEmailSender
@@ -80,6 +83,18 @@ public sealed class SendMessage
 		{
 			TableClient tableClient = _tableServiceClient.GetTableClient("messages");
 			return tableClient.AddEntityAsync(entity, cancellationToken);
+		}
+
+		public async Task<int> CountUnreadAsync(CancellationToken cancellationToken)
+		{
+			TableClient tableClient = _tableServiceClient.GetTableClient("messages");
+			int unread = 0;
+			// Ältere Zeilen haben IsSpam/IsRead nicht, ein Tabellenfilter träfe sie nicht; deshalb wird hier gezählt.
+			await foreach (TableEntity row in tableClient.QueryAsync<TableEntity>(select: ["IsSpam", "IsRead"], cancellationToken: cancellationToken).ConfigureAwait(false))
+			{
+				if (!row.GetBoolean("IsSpam").GetValueOrDefault() && !row.GetBoolean("IsRead").GetValueOrDefault()) unread++;
+			}
+			return unread;
 		}
 	}
 
@@ -104,10 +119,11 @@ public sealed class SendMessage
 		}
 	}
 
-	public sealed class Handler(IMessageWriteStore store, IEmailSender emailSender, ISpamClassifier spamClassifier, ILogger<Handler> logger, IConfiguration configuration)
+	public sealed class Handler(IMessageWriteStore store, IEmailSender emailSender, IPushSender pushSender, ISpamClassifier spamClassifier, ILogger<Handler> logger, IConfiguration configuration)
 	{
 		private readonly IMessageWriteStore _store = store;
 		private readonly IEmailSender _emailSender = emailSender;
+		private readonly IPushSender _pushSender = pushSender;
 		private readonly ISpamClassifier _spamClassifier = spamClassifier;
 		private readonly ILogger<Handler> _logger = logger;
 		private readonly IConfiguration _configuration = configuration;
@@ -116,6 +132,7 @@ public sealed class SendMessage
 		private const int EmailMaxLength = 254;
 		private const int PhoneMaxLength = 30;
 		private const int MessageMaxLength = 2000;
+		private const int PushTextMaxLength = 140;
 
 		public async Task<(Result? Result, ValidationProblem? Validation)> HandleAsync(Command command, CancellationToken cancellationToken)
 		{
@@ -157,6 +174,8 @@ public sealed class SendMessage
 				return (new Result("/nachricht-gesendet"), null);
 			}
 
+			await NotifyByPushAsync(messageEntity, cancellationToken).ConfigureAwait(false);
+
 			string? senderEmail = _configuration[EnvironmentVariables.EmailSenderAddress];
 			var receiverEmails = (_configuration[EnvironmentVariables.ReceiverEmailAddresses] ?? string.Empty)
 				.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -187,6 +206,22 @@ public sealed class SendMessage
 			await _emailSender.SendAsync(senderEmail!, receiverEmails, "Neue Kontaktanfrage über alpakasoelde.at", plainTextContent, htmlContent, cancellationToken).ConfigureAwait(false);
 
 			return (new Result("/nachricht-gesendet"), null);
+		}
+
+		// Push darf die Nachricht nie verlieren: sie ist gespeichert, ein Fehler hier wird nur protokolliert.
+		private async Task NotifyByPushAsync(MessageEntity message, CancellationToken cancellationToken)
+		{
+			try
+			{
+				int unread = await _store.CountUnreadAsync(cancellationToken).ConfigureAwait(false);
+				string text = string.Join(' ', message.Message.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+				if (text.Length > PushTextMaxLength) text = text[..PushTextMaxLength].TrimEnd() + "…";
+				await _pushSender.SendeAnAlleAsync(new PushNachricht($"Neue Nachricht von {message.Name}", text, "/website/messages", unread), cancellationToken).ConfigureAwait(false);
+			}
+			catch (Exception ex) when (ex is not OperationCanceledException)
+			{
+				_logger.LogWarning(ex, "Push notification for message {RowKey} failed.", message.RowKey);
+			}
 		}
 	}
 }

@@ -8,6 +8,9 @@
     "OpenAiDeployment": "gpt-5-nano",
     "EmailSenderAddress": "",
     "ReceiverEmailAddresses": "",
-    "EmailConnection": ""
+    "EmailConnection": "",
+    "VapidPublicKey": "",
+    "VapidPrivateKey": "",
+    "VapidSubject": ""
   }
 }

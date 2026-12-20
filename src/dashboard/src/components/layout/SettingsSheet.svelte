@@ -1,10 +1,11 @@
 <!--
   Einstellungen als unten hochziehendes Sheet (iOS-Stil): Nutzerprofil,
-  in der installierten App ein Neuladen und der Link zur öffentlichen Website.
+  Mitteilungen, in der installierten App ein Neuladen und der Link zur öffentlichen Website.
 -->
 <script lang="ts">
   import { Globe, RotateCw, X } from '@lucide/svelte';
   import { istInstalliert } from '../../utils/pwa';
+  import PushSchalter from './PushSchalter.svelte';
 
   let { open = $bindable(false), userName = '' }: { open?: boolean; userName?: string } = $props();
 
@@ -50,6 +51,7 @@
           </button>
         </li>
       {/if}
+      <li><PushSchalter /></li>
       <li>
         <a href="https://alpakasoelde.at" target="_blank" rel="noopener">
           <Globe aria-hidden="true" />
