@@ -1,11 +1,11 @@
 <!--
   Mobile Navigation als Drawer (Claude-App-Stil): kompakte Leiste mit
   Hamburger, Seitentitel und Avatar, Drawer mit gruppierten Bereichen und
-  Nutzer-Fuß. In der installierten App öffnet zusätzlich ein Wisch von der
-  linken Kante den Drawer (dafür legt App.svelte dort keine History-
-  Einträge an, sonst übernimmt iOS die Kante als Zurück-Geste); im Browser
-  gehört die Kante der Safari-Zurück-Geste, dort bleibt es beim Hamburger-
-  Button.
+  Nutzer-Fuß. In der installierten App öffnet zusätzlich ein Wisch nach
+  rechts den Drawer, auch vom linken Rand (dafür legt App.svelte dort keine
+  History-Einträge an, sonst übernimmt iOS den Rand als Zurück-Geste); im
+  Browser gehört der Rand der Safari-Zurück-Geste, dort bleibt es beim
+  Hamburger-Button. Ein Wisch nach links schließt den Drawer.
 -->
 <script lang="ts">
   import { onMount } from 'svelte';
@@ -30,13 +30,13 @@
     };
   });
 
-  // Kantenwisch: Finger am linken Rand nach rechts ziehen, Drawer folgt live
+  // Wisch nach rechts (irgendwo auf der Seite, nicht nur am Rand), Drawer folgt live
   // und öffnet ab einem Viertel der Drawer-Breite, sonst schließt er wieder.
   const breite = Math.min(320, window.innerWidth * 0.84);
-  const kantenZone = 28; // Startzone am linken Rand in px
   let startX = 0;
+  let startImInhalt = false; // Wisch beginnt auf Inhalt mit eigener Wischgeste
   let startY = 0;
-  let zieht = $state(false); // horizontaler Kanten-Drag erkannt
+  let zieht = $state(false); // horizontaler Öffnen-Drag erkannt
   let zieh = $state(0); // gezogene Strecke in px
   let gezogenUm = 0; // Hintergrund-Klick direkt nach einem Wisch schlucken
 
@@ -45,11 +45,29 @@
   let schliesst = $state(false); // horizontaler Schließ-Drag erkannt
   let schliessZieh = $state(0); // nach links gezogene Strecke in px
 
+  // Der Wisch zum Öffnen darf überall starten, außer dort, wo ein Wisch nach
+  // rechts schon etwas anderes tut: in einer waagrecht gescrollten Tabelle
+  // (die würde zurückscrollen), auf Schiebereglern, Eingabefeldern und
+  // ziehbaren Elementen.
+  function wischGehoertInhalt(ziel: EventTarget | null): boolean {
+    let el = ziel instanceof Element ? ziel : null;
+    while (el && el !== document.body) {
+      if (el.matches('input, textarea, select, [draggable="true"], [contenteditable]')) return true;
+      if (el.scrollLeft > 0 && el.scrollWidth > el.clientWidth) {
+        const overflowX = getComputedStyle(el).overflowX;
+        if (overflowX === 'auto' || overflowX === 'scroll') return true;
+      }
+      el = el.parentElement;
+    }
+    return false;
+  }
+
   function touchStart(e: TouchEvent): void {
     const finger = e.touches[0];
     if (!finger) return;
     startX = finger.clientX;
     startY = finger.clientY;
+    startImInhalt = !offen && wischGehoertInhalt(e.target);
     zieht = false;
     zieh = 0;
     schliesst = false;
@@ -67,9 +85,9 @@
       if (schliesst) schliessZieh = Math.max(0, Math.min(-dx, breite));
       return;
     }
-    // Der Kantenwisch zum Öffnen nur in der Homescreen-App (siehe oben).
+    // Der Wisch zum Öffnen nur in der Homescreen-App (siehe oben).
     if (!istInstalliert) return;
-    if (!zieht && startX <= kantenZone && dx > 18 && waagrecht) zieht = true;
+    if (!zieht && !startImInhalt && dx > 18 && waagrecht) zieht = true;
     if (zieht) zieh = Math.max(0, Math.min(dx, breite));
   }
 
