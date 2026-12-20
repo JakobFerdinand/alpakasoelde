@@ -2,8 +2,10 @@
   Mobile Navigation als Drawer (Claude-App-Stil): kompakte Leiste mit
   Hamburger, Seitentitel und Avatar, Drawer mit gruppierten Bereichen und
   Nutzer-Fuß. In der installierten App öffnet zusätzlich ein Wisch von der
-  linken Kante den Drawer; im Browser gehört die Kante der Safari-Zurück-
-  Geste, dort bleibt es beim Hamburger-Button.
+  linken Kante den Drawer (dafür legt App.svelte dort keine History-
+  Einträge an, sonst übernimmt iOS die Kante als Zurück-Geste); im Browser
+  gehört die Kante der Safari-Zurück-Geste, dort bleibt es beim Hamburger-
+  Button.
 -->
 <script lang="ts">
   import { onMount } from 'svelte';
@@ -38,17 +40,19 @@
   let geradeGezogen = false; // Hintergrund-Klick direkt nach dem Wisch schlucken
 
   function touchStart(e: TouchEvent): void {
-    if (offen) return;
-    startX = e.touches[0].clientX;
-    startY = e.touches[0].clientY;
+    const finger = e.touches[0];
+    if (offen || !finger) return;
+    startX = finger.clientX;
+    startY = finger.clientY;
     zieht = false;
     zieh = 0;
   }
 
   function touchMove(e: TouchEvent): void {
-    if (offen) return;
-    const dx = e.touches[0].clientX - startX;
-    const dy = e.touches[0].clientY - startY;
+    const finger = e.touches[0];
+    if (offen || !finger) return;
+    const dx = finger.clientX - startX;
+    const dy = finger.clientY - startY;
     if (!zieht && startX <= kantenZone && dx > 18 && Math.abs(dx) > Math.abs(dy) * 1.4) {
       zieht = true;
     }
@@ -71,10 +75,12 @@
     window.addEventListener('touchstart', touchStart, { passive: true });
     window.addEventListener('touchmove', touchMove, { passive: true });
     window.addEventListener('touchend', touchEnd, { passive: true });
+    window.addEventListener('touchcancel', touchEnd, { passive: true });
     return () => {
       window.removeEventListener('touchstart', touchStart);
       window.removeEventListener('touchmove', touchMove);
       window.removeEventListener('touchend', touchEnd);
+      window.removeEventListener('touchcancel', touchEnd);
       window.removeEventListener('popstate', aktualisierePfad);
     };
   });
