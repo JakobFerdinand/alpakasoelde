@@ -112,7 +112,6 @@
     <Menu aria-hidden="true" />
   </button>
   <span class="titel">{titelFür(pfad)}</span>
-  <DesignUmschalter />
   <button
     type="button"
     class="icon-btn"
@@ -186,6 +185,7 @@
         {/if}
         <span class="name">{userName || 'Angemeldet'}</span>
       </div>
+      <DesignUmschalter variante="zeile" />
       {#if istInstalliert}
         <button
           type="button"
@@ -226,7 +226,6 @@
     text-align: center;
     font-weight: 600;
     color: var(--schwarz);
-    padding-left: 2.75rem; /* gleicht den Design-Knopf rechts aus, Titel bleibt mittig */
   }
   .icon-btn {
     display: grid;

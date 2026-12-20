@@ -6,6 +6,9 @@
   import { Moon, Sun, SunMoon } from '@lucide/svelte';
   import { ladeDesign, naechstesDesign, speichereDesign, type Design } from '../../utils/design';
 
+  /** `icon`: nur das Symbol (Desktop-Navbar); `zeile`: Zeile mit Beschriftung (Drawer auf dem Handy). */
+  let { variante = 'icon' }: { variante?: 'icon' | 'zeile' } = $props();
+
   let design = $state<Design>(ladeDesign());
   const label: Record<Design, string> = { automatisch: 'Automatisch', hell: 'Hell', dunkel: 'Dunkel' };
 
@@ -17,7 +20,7 @@
 
 <button
   type="button"
-  class="design-btn"
+  class={variante === 'zeile' ? 'design-zeile' : 'design-btn'}
   aria-label={`Design: ${label[design]} – zum Wechseln tippen`}
   title={`Design: ${label[design]}`}
   onclick={wechseln}
@@ -29,6 +32,7 @@
   {:else}
     <SunMoon aria-hidden="true" />
   {/if}
+  {#if variante === 'zeile'}Design: {label[design]}{/if}
 </button>
 
 <style>
@@ -42,5 +46,22 @@
     border: none;
     color: var(--taubenblau);
     cursor: pointer;
+  }
+  .design-zeile {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.6rem;
+    background: none;
+    border: none;
+    border-radius: 0.75rem;
+    color: var(--taubenblau);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: left;
+  }
+  .design-zeile:hover {
+    background: var(--weiss);
   }
 </style>
