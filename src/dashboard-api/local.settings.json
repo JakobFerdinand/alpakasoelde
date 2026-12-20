@@ -6,8 +6,6 @@
     "OpenAiEndpoint": "",
     "OpenAiApiKey": "",
     "OpenAiAssistantDeployment": "",
-    "VapidPublicKey": "",
-    "VapidPrivateKey": "",
-    "VapidSubject": ""
+    "VapidPublicKey": ""
   }
 }

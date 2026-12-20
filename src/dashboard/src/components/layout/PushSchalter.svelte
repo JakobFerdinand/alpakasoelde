@@ -50,7 +50,8 @@
   <button
     type="button"
     disabled={beschaeftigt}
-    onclick={() => ausfuehren(sendeTestmitteilung, 'Testmitteilung gesendet.')}
+    onclick={() =>
+      ausfuehren(sendeTestmitteilung, 'Testmitteilung angefordert. Sie kommt in wenigen Sekunden.')}
   >
     <Send aria-hidden="true" />
     Testmitteilung senden

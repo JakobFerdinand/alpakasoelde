@@ -2,6 +2,7 @@ using System.ClientModel;
 using Azure.Core.Serialization;
 using Azure.Data.Tables;
 using Azure.Storage.Blobs;
+using Azure.Storage.Queues;
 using DashboardApi.Features.Alpakas;
 using DashboardApi.Features.Assistant;
 using DashboardApi.Features.Abrechnung;
@@ -113,7 +114,9 @@ var host = new HostBuilder()
         services.AddScoped<SetMessageRead.IStore, SetMessageRead.TableStore>();
         services.AddScoped<MarkAllMessagesRead.IStore, MarkAllMessagesRead.TableStore>();
         services.AddScoped<IPushAboStore, TablePushAboStore>();
-        services.AddHttpClient<IPushSender, WebPushSender>();
+        // The worker's queue trigger expects base64 messages (host.json: messageEncoding).
+        services.AddSingleton(_ => new QueueServiceClient(connectionString, new QueueClientOptions { MessageEncoding = QueueMessageEncoding.Base64 }));
+        services.AddScoped<SendTestPush.IPushTestQueue, StoragePushTestQueue>();
         services.AddScoped<IGutscheinStore, TableGutscheinStore>();
         services.AddScoped<GetAbrechnung.Handler>();
         services.AddScoped<AddAbrechnungEintrag.Handler>();

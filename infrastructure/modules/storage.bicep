@@ -10,6 +10,9 @@ param tables array = []
 @description('Blob container names to manage on the storage account.')
 param containers array = []
 
+@description('Queue names to manage on the storage account.')
+param queues array = []
+
 resource storageAccount 'Microsoft.Storage/storageAccounts@2023-05-01' = {
   name: storageAccountName
   location: location
@@ -58,4 +61,14 @@ resource container 'Microsoft.Storage/storageAccounts/blobServices/containers@20
     defaultEncryptionScope: '$account-encryption-key'
     denyEncryptionScopeOverride: false
   }
+}]
+
+resource queueService 'Microsoft.Storage/storageAccounts/queueServices@2023-05-01' = {
+  parent: storageAccount
+  name: 'default'
+}
+
+resource queue 'Microsoft.Storage/storageAccounts/queueServices/queues@2023-05-01' = [for queueName in queues: {
+  parent: queueService
+  name: queueName
 }]

@@ -15,4 +15,4 @@
 - `features/assistant/` is read-only by construction and keeps conversation state in the browser as a serialised `AgentSession`, not in a table.
 - The assistant must keep `ReasoningEffort.None` (`gpt-6-luna` rejects function tools with any other effort) and `MaxOutputTokens` 2000 (a reasoning model draws its reasoning from that budget).
 - The assistant's privacy rule lives once in `features/assistant/AssistantTables.cs`: `GetMessages` is absent, `gutscheine` drops `VerkauftAn` and `abrechnung` drops `Person` and `PrivatPerson`; new columns need a privacy check because the disclosure covers spam classification only.
-- Push needs `VapidPublicKey`/`VapidPrivateKey`/`VapidSubject` together, and `website-api` sends it on every non-spam contact message from the same `pushabos` table; a subscription accepts only the big vendors' push hosts, because the server calls the endpoint itself.
+- The dashboard only stores subscriptions (`pushabos`) and queues test pushes (`test-push`); sending and the `Vapid*` private key stay in `message-worker`, and a subscription accepts only the big vendors' push hosts, because the worker calls the endpoint itself.

@@ -1,7 +1,7 @@
 using Azure;
 using Azure.Data.Tables;
 
-namespace website_api.shared.entities;
+namespace message_worker.shared.entities;
 
 public sealed class PushAboEntity : ITableEntity
 {

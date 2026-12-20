@@ -1,9 +1,9 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using WebsiteApi.Shared;
+using MessageWorker.Shared;
 
-namespace WebsiteApi.Tests;
+namespace MessageWorker.Tests;
 
 public sealed class WebPushProtocolTests
 {

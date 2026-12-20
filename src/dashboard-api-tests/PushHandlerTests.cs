@@ -30,14 +30,14 @@ public sealed class PushHandlerTests
 		}
 	}
 
-	private sealed class StubPushSender(PushErgebnis ergebnis) : IPushSender
+	private sealed class RecordingTestQueue : SendTestPush.IPushTestQueue
 	{
-		public List<PushNachricht> Sent { get; } = [];
+		public List<SendTestPush.TestPushRequest> Enqueued { get; } = [];
 
-		public Task<PushErgebnis> SendeAsync(PushAboEntity abo, PushNachricht nachricht, CancellationToken cancellationToken)
+		public Task EnqueueAsync(SendTestPush.TestPushRequest request, CancellationToken cancellationToken)
 		{
-			Sent.Add(nachricht);
-			return Task.FromResult(ergebnis);
+			Enqueued.Add(request);
+			return Task.CompletedTask;
 		}
 	}
 
@@ -114,53 +114,39 @@ public sealed class PushHandlerTests
 	}
 
 	[Fact]
-	public async Task A_test_push_goes_only_to_the_asking_device()
+	public async Task A_test_push_is_queued_for_the_asking_device_only()
 	{
 		InMemoryPushAboStore store = new();
 		await store.UpsertAsync(Abo(), TestContext.Current.CancellationToken);
-		StubPushSender sender = new(PushErgebnis.Gesendet);
-		SendTestPush.Handler handler = new(store, sender);
+		RecordingTestQueue queue = new();
 
-		PushErgebnis ergebnis = await handler.HandleAsync(AppleEndpoint, TestContext.Current.CancellationToken);
+		bool queued = await new SendTestPush.Handler(store, queue).HandleAsync(AppleEndpoint, TestContext.Current.CancellationToken);
 
-		Assert.Equal(PushErgebnis.Gesendet, ergebnis);
-		Assert.Equal("Testmitteilung", Assert.Single(sender.Sent).Titel);
+		Assert.True(queued);
+		// The worker reads the subscription by this key, the same hash the subscription was stored under.
+		Assert.Equal(PushAbos.RowKeyFor(AppleEndpoint), Assert.Single(queue.Enqueued).RowKey);
 	}
 
 	[Fact]
-	public async Task A_test_push_to_an_unknown_device_sends_nothing()
+	public async Task A_test_push_to_an_unknown_device_queues_nothing()
 	{
-		StubPushSender sender = new(PushErgebnis.Gesendet);
-		SendTestPush.Handler handler = new(new InMemoryPushAboStore(), sender);
+		RecordingTestQueue queue = new();
 
-		PushErgebnis ergebnis = await handler.HandleAsync(AppleEndpoint, TestContext.Current.CancellationToken);
+		bool queued = await new SendTestPush.Handler(new InMemoryPushAboStore(), queue).HandleAsync(AppleEndpoint, TestContext.Current.CancellationToken);
 
-		Assert.Equal(PushErgebnis.Abgemeldet, ergebnis);
-		Assert.Empty(sender.Sent);
+		Assert.False(queued);
+		Assert.Empty(queue.Enqueued);
 	}
 
 	[Fact]
-	public async Task A_revoked_subscription_is_removed_by_the_test_push()
-	{
-		InMemoryPushAboStore store = new();
-		await store.UpsertAsync(Abo(), TestContext.Current.CancellationToken);
-		SendTestPush.Handler handler = new(store, new StubPushSender(PushErgebnis.Abgemeldet));
-
-		PushErgebnis ergebnis = await handler.HandleAsync(AppleEndpoint, TestContext.Current.CancellationToken);
-
-		Assert.Equal(PushErgebnis.Abgemeldet, ergebnis);
-		Assert.Empty(store.Abos);
-	}
-
-	[Fact]
-	public void The_config_hides_the_key_until_all_vapid_settings_exist()
+	public void The_config_hands_out_the_public_key_only_when_it_exists()
 	{
 		static GetPushConfig.Handler Handler(params (string Key, string Value)[] values) => new(new ConfigurationBuilder()
 			.AddInMemoryCollection(values.ToDictionary(v => v.Key, v => (string?)v.Value))
 			.Build());
 
 		Assert.Null(Handler().Handle().PublicKey);
-		Assert.Null(Handler(("VapidPublicKey", "pub"), ("VapidPrivateKey", "priv")).Handle().PublicKey);
-		Assert.Equal("pub", Handler(("VapidPublicKey", "pub"), ("VapidPrivateKey", "priv"), ("VapidSubject", "mailto:a@b.at")).Handle().PublicKey);
+		Assert.Null(Handler(("VapidPublicKey", "")).Handle().PublicKey);
+		Assert.Equal("pub", Handler(("VapidPublicKey", "pub")).Handle().PublicKey);
 	}
 }

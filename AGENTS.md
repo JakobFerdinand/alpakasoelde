@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Alpakasölde: a public Astro site and an internal Astro+Svelte dashboard, each with its own .NET 10 isolated Azure Functions API in an Azure Static Web App, all data in Azure Table/Blob Storage.
+Alpakasölde: a public Astro site and an internal Astro+Svelte dashboard, each with its own .NET 10 isolated Azure Functions API in an Azure Static Web App, plus the queue-triggered `src/message-worker`, all data in Azure Table/Blob Storage.
 
 ## Commands
 
@@ -28,7 +28,7 @@ Alpakasölde: a public Astro site and an internal Astro+Svelte dashboard, each w
 - Alpaka images are served as SAS URLs signed with `AZURE_STORAGE_ACCOUNT_NAME`/`AZURE_STORAGE_ACCOUNT_KEY`, so a storage-key rotation must be followed by `sync-swappsettings.sh`.
 - `seed-keyvault.sh` overwrites vault secrets with the SWAs' current settings, so run it only for the initial seed.
 - Always query `pageviews` with a `PartitionKey ge 'Pv|…' and le 'Pv|…'` range, because the table also holds a `Cleanup`/`last` marker row.
-- Declare a new table in `infrastructure/main.bicepparam` as well as in its store: stores call `CreateIfNotExistsAsync`, so a missing entry works at runtime but keeps the table out of the infrastructure (`pageviews` is).
+- Declare a new table in `infrastructure/main.bicepparam` as well as in its store: stores call `CreateIfNotExistsAsync`, so a missing entry works at runtime but keeps the table out of the infrastructure.
 - `main.bicep` adopts every existing resource in `RG-Alpakasoelde` in place, with secrets in Key Vault `kv-alpakasoelde`; `infra-deploy.yml` refuses a what-if with Delete or Replace, so reshape such a change.
 - Never push to a Dependabot branch under the repo token: `github.actor` becomes you and the deploy workflows' `dependabot[bot]` guard is bypassed; let Dependabot rebase or merge.
 
@@ -36,7 +36,7 @@ Alpakasölde: a public Astro site and an internal Astro+Svelte dashboard, each w
 
 - `src/website/AGENTS.md`: Astro-only, JSON-LD, contact form, analytics.
 - `src/dashboard/AGENTS.md`: icons, API access, casing, table CSS, suggestion fields.
-- `src/website-api/AGENTS.md` and `src/dashboard-api/AGENTS.md`: slices, partition keys, Abrechnung, assistant, spam classifier.
+- `src/website-api/AGENTS.md`, `src/dashboard-api/AGENTS.md` and `src/message-worker/AGENTS.md`: slices, partition keys, Abrechnung, assistant, queues, push.
 
 ## Further docs
 

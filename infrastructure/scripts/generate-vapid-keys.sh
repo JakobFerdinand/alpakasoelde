@@ -3,8 +3,8 @@ set -euo pipefail
 
 # Creates the VAPID key pair for Web Push (new messages as notifications on the
 # installed dashboard app) and stores it in kv-alpakasoelde. Run it once; run
-# sync-swappsettings.sh (or the infra-deploy workflow) afterwards so both Static
-# Web Apps receive the settings.
+# sync-swappsettings.sh (or the infra-deploy workflow) afterwards: the message
+# worker receives all three values, the dashboard only the public key.
 #
 # A new key pair invalidates every existing subscription: each device then has to
 # switch notifications off and on again in the dashboard settings.

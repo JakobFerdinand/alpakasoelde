@@ -1,7 +1,7 @@
 using Azure;
 using Azure.Data.Tables;
 
-namespace website_api.shared.entities;
+namespace message_worker.shared.entities;
 
 public sealed class MessageEntity : ITableEntity
 {
@@ -12,6 +12,9 @@ public sealed class MessageEntity : ITableEntity
 	public bool PrivacyPolicyAccepted { get; set; }
 	public bool IsSpam { get; set; }
 	public bool IsRead { get; set; }
+
+	/// <summary>Set once the push went out, so a retry of the queue message (after a failed email) does not push twice.</summary>
+	public bool PushSent { get; set; }
 
 	public DateTimeOffset? Timestamp { get; set; }
 	public ETag ETag { get; set; }

@@ -15,6 +15,11 @@ param containers = [
   'alpakas'
   'event-documents'
   'website-entwuerfe'
+  'worker-deploy'
+]
+param queues = [
+  'new-message'
+  'test-push'
 ]
 
 param keyVaultName = 'kv-alpakasoelde'
@@ -54,3 +59,8 @@ param openAiAssistantDeploymentName = 'dashboard-assistant'
 param openAiAssistantModelName = 'gpt-6-luna'
 param openAiAssistantModelVersion = '2026-09-22'
 param openAiAssistantCapacity = 10
+
+// Queue triggers need a real Function App: Static Web Apps only run HTTP functions.
+param workerAppName = 'func-alpakasoelde-worker'
+param workerPlanName = 'plan-alpakasoelde-worker'
+param workerLocation = 'germanywestcentral'

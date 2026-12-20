@@ -10,6 +10,4 @@ internal static class EnvironmentVariables
     public const string OpenAiAssistantDeployment = "OpenAiAssistantDeployment";
     public const string WebsiteGitHubApp = "WebsiteGitHubApp";
     public const string VapidPublicKey = "VapidPublicKey";
-    public const string VapidPrivateKey = "VapidPrivateKey";
-    public const string VapidSubject = "VapidSubject";
 }

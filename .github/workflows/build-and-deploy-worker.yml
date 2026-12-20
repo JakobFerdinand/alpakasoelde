@@ -1,0 +1,63 @@
+name: Build and Deploy Worker
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'src/message-worker/**'
+      - 'src/message-worker-tests/**'
+      - 'alpakasoelde.slnx'
+      - 'global.json'
+      - '.github/workflows/build-and-deploy-worker.yml'
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches:
+      - main
+    paths:
+      - 'src/message-worker/**'
+      - 'src/message-worker-tests/**'
+      - 'alpakasoelde.slnx'
+      - 'global.json'
+      - '.github/workflows/build-and-deploy-worker.yml'
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  WORKER_APP: func-alpakasoelde-worker
+
+jobs:
+  build_and_deploy:
+    runs-on: ubuntu-latest
+    name: Build and Deploy Worker
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Worker Tests
+        run: dotnet test --project src/message-worker-tests/message-worker-tests.csproj
+
+      - name: Build Functions
+        run: dotnet publish src/message-worker/message-worker.csproj -c Release -o worker_output
+
+      # Flex Consumption has no deployment slot for pull requests: only main is deployed.
+      - uses: azure/login@v3
+        if: github.event_name == 'push' && github.actor != 'dependabot[bot]'
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy
+        if: github.event_name == 'push' && github.actor != 'dependabot[bot]'
+        uses: Azure/functions-action@v1
+        with:
+          app-name: ${{ env.WORKER_APP }}
+          package: worker_output
+          sku: flexconsumption
