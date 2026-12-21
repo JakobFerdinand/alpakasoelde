@@ -327,13 +327,13 @@ public sealed class AssistantTools(
 
 		// The projection loads the whole table and sorts newest first; the window is applied here.
 		List<EreignisInfo> filtered = alleEintraege
-			.Where(eintrag => eintrag.AlpakaIds.Count > 0)
+			.Where(Ereignisse.IstEreignis)
 			.SelectMany(eintrag => eintrag.AlpakaIds.Select(alpakaId => new EreignisInfo(
 				eintrag.Id,
 				eintrag.Bezeichnung,
 				eintrag.Datum,
 				eintrag.Notiz,
-				eintrag.Betrag == 0 ? null : eintrag.Betrag,
+				Ereignisse.Kosten(eintrag.Betrag),
 				eintrag.AlpakaIds,
 				[.. eintrag.AlpakaIds.Select(id => names.GetValueOrDefault(id))])))
 			.Where(e => DateOnly.TryParse(e.EventDate, out DateOnly date)

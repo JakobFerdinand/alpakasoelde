@@ -339,10 +339,11 @@ public static class AssistantTables
 			{
 				// datum ist bereits 'JJJJ-MM-TT', mehr als der Monat braucht die Tabelle nicht.
 				string monat = entry.Datum.Length >= 7 ? entry.Datum[..7] : entry.Datum;
+				if (!AbrechnungsFeature.Ereignisse.IstEreignis(entry)) continue;
 				foreach (string alpakaId in entry.AlpakaIds)
 				{
 					rows.Add(new Zeile(entry.Id, alpakaId, names.GetValueOrDefault(alpakaId), entry.Bezeichnung,
-						entry.Datum, monat, entry.Notiz, entry.Betrag == 0 ? null : entry.Betrag));
+						entry.Datum, monat, entry.Notiz, AbrechnungsFeature.Ereignisse.Kosten(entry.Betrag)));
 				}
 			}
 

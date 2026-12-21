@@ -49,7 +49,7 @@ internal sealed class AssistantFixture
 			new GetGutscheine.Handler(gutscheine),
 			new GetAbrechnung.Handler(Kasse.Fuer(abrechnung), gutscheine),
 			new GetAlpakas.Handler(alpakas, Signer),
-			new GetAlpakaById.Handler(alpakas, Signer, new EreignisReadStore(abrechnung)),
+			new GetAlpakaById.Handler(alpakas, Signer, new Ereignisse(abrechnung)),
 			new AssistantDatabase(pageViews, messages, gutscheine, alpakas, new GetAbrechnung.Handler(Kasse.Fuer(abrechnung), gutscheine)));
 	}
 
@@ -132,14 +132,5 @@ internal sealed class AssistantFixture
 
 		public Task<AlpakaEntity?> GetByIdAsync(string id, CancellationToken cancellationToken)
 			=> Task.FromResult(entities.Find(entity => entity.RowKey == id));
-	}
-
-	/// <summary>Liest die Ereignisse eines Alpakas aus der Abrechnung, so wie es die Tabelle tut.</summary>
-	private sealed class EreignisReadStore(InMemoryAbrechnungStore store) : GetAlpakaById.IEventReadStore
-	{
-		public Task<IReadOnlyList<AbrechnungEntity>> GetByAlpakaIdAsync(string alpakaId, CancellationToken cancellationToken)
-			=> Task.FromResult<IReadOnlyList<AbrechnungEntity>>([.. store.Entities
-				.Where(entity => AbrechnungProjektion.AlpakaIdListe(entity.AlpakaIds)
-					.Contains(alpakaId, StringComparer.OrdinalIgnoreCase))]);
 	}
 }
