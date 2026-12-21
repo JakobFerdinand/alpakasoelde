@@ -35,6 +35,31 @@ az deployment group what-if --resource-group RG-Alpakasoelde \
   --parameters infrastructure/main.bicepparam
 ```
 
+## Contact messages, push notifications and the jobs app
+
+```text
+website  POST /api/send-message  -> validate -> queue `new-message`
+jobs (Function App)    -> spam check -> table `messages` -> push to every device -> email
+dashboard  Nachrichten           -> read / unread, unread count as badge on the Homescreen icon
+```
+
+The queue holds a message until the jobs app has processed it, and it retries a failed delivery five times; after that `new-message-poison` raises an alert (push, an email with the full text, and an error in the log).
+Static Web Apps run HTTP functions only, so `src/jobs` is a Flex Consumption Function App
+(`infrastructure/modules/function-app.bicep`) that deploys through `build-and-deploy-jobs.yml`. Order on the first
+rollout: infrastructure first (it creates the queues and the Function App), then the jobs app, then the website.
+
+Push stays off until the key pair exists:
+
+1. `bash infrastructure/scripts/generate-vapid-keys.sh mailto:<contact address>` stores `VapidPublicKey`,
+   `VapidPrivateKey` and `VapidSubject` in `kv-alpakasoelde` (the private key is never printed).
+2. `bash infrastructure/scripts/sync-swappsettings.sh` (or the _Deploy Infrastructure_ workflow) applies them: the jobs app
+   gets all three, the dashboard only the public key.
+3. On each iPhone, in the Homescreen app (iOS 16.4 or newer): _Einstellungen → Mitteilungen einschalten_, then
+   _Testmitteilung senden_. iOS offers push only to the installed app, and the permission prompt appears on that tap.
+
+A new key pair invalidates every subscription: switch notifications off and on again on each device.
+Without the email settings the jobs app skips the email, so the Azure email service can be switched off once push works.
+
 ## Website editor (Dashboard → Website → Veranstaltungen / Seiten)
 
 **Seiten** edits the three fixed pages `alpaka-wanderungen`, `produkte` and

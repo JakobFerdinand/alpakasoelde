@@ -12,6 +12,9 @@ param tables array = []
 @description('Blob container names to manage on the storage account.')
 param containers array = []
 
+@description('Queue names to manage on the storage account.')
+param queues array = []
+
 @description('Name of the new Key Vault.')
 param keyVaultName string
 
@@ -84,6 +87,18 @@ param openAiAssistantModelVersion string = '2026-09-22'
 @description('Global Standard capacity (thousands of tokens per minute) of the dashboard assistant deployment.')
 param openAiAssistantCapacity int = 10
 
+@description('Name of the Function App that runs the jobs app (queue triggers).')
+param jobsAppName string
+
+@description('Name of the Flex Consumption plan of the jobs app.')
+param jobsPlanName string
+
+@description('Region of the jobs app.')
+param jobsLocation string
+
+@description('Blob container the Flex Consumption plan deploys the jobs package from.')
+param jobsDeploymentContainer string = 'jobs-deploy'
+
 @description('Name of the public static web app.')
 param websiteSiteName string
 
@@ -103,6 +118,7 @@ module storage './modules/storage.bicep' = {
     location: storageLocation
     tables: tables
     containers: containers
+    queues: queues
   }
 }
 
@@ -172,4 +188,18 @@ module openAi './modules/openai.bicep' = {
       }
     ]
   }
+}
+
+module jobs './modules/function-app.bicep' = {
+  name: 'jobs'
+  params: {
+    functionAppName: jobsAppName
+    planName: jobsPlanName
+    location: jobsLocation
+    storageAccountName: storageAccountName
+    deploymentContainerName: jobsDeploymentContainer
+  }
+  dependsOn: [
+    storage
+  ]
 }

@@ -1,14 +1,10 @@
 using System.Net;
+using System.Text.Json;
 using System.Web;
-using Azure;
-using Azure.Communication.Email;
-using Azure.Data.Tables;
+using Azure.Storage.Queues;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Http;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
-using WebsiteApi.Shared;
-using website_api.shared.entities;
 
 namespace WebsiteApi.Features.Messages;
 
@@ -62,56 +58,32 @@ public sealed class SendMessage
 
 	public sealed record ValidationProblem(IReadOnlyCollection<string> Errors, string Detail);
 
-	public interface IMessageWriteStore
+	/// <summary>Vertrag mit dem <c>jobs</c> (Queue <c>new-message</c>): dieselben JSON-Namen wie dort.</summary>
+	public sealed record NewMessage(string Id, string Name, string Email, string? Phone, string Message);
+
+	public interface IMessageQueue
 	{
-		Task AddAsync(MessageEntity entity, CancellationToken cancellationToken);
+		Task EnqueueAsync(NewMessage message, CancellationToken cancellationToken);
 	}
 
-	public interface IEmailSender
+	public sealed class StorageMessageQueue(QueueServiceClient queueServiceClient) : IMessageQueue
 	{
-		Task SendAsync(string senderEmail, IEnumerable<string> recipients, string subject, string plainText, string html, CancellationToken cancellationToken);
-	}
+		private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
-	public sealed class TableMessageWriteStore(TableServiceClient tableServiceClient) : IMessageWriteStore
-	{
-		private readonly TableServiceClient _tableServiceClient = tableServiceClient;
-
-		public Task AddAsync(MessageEntity entity, CancellationToken cancellationToken)
+		public async Task EnqueueAsync(NewMessage message, CancellationToken cancellationToken)
 		{
-			TableClient tableClient = _tableServiceClient.GetTableClient("messages");
-			return tableClient.AddEntityAsync(entity, cancellationToken);
+			QueueClient queue = queueServiceClient.GetQueueClient("new-message");
+			await queue.CreateIfNotExistsAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+			await queue.SendMessageAsync(JsonSerializer.Serialize(message, JsonOptions), cancellationToken).ConfigureAwait(false);
 		}
 	}
 
-	public sealed class EmailSender(IConfiguration configuration) : IEmailSender
+	/// <summary>
+	/// Prüft die Eingabe und reiht sie ein. Spam-Prüfung, Speichern, E-Mail und Push übernimmt der
+	/// <c>jobs</c>; die Queue hält die Nachricht, auch wenn er gerade nicht läuft.
+	/// </summary>
+	public sealed class Handler(IMessageQueue queue)
 	{
-		private readonly IConfiguration _configuration = configuration;
-
-		public async Task SendAsync(string senderEmail, IEnumerable<string> recipients, string subject, string plainText, string html, CancellationToken cancellationToken)
-		{
-			string? emailConnection = _configuration[EnvironmentVariables.EmailConnection];
-			EmailClient emailClient = new(emailConnection);
-			EmailMessage emailMessage = new(
-				senderAddress: senderEmail,
-				content: new EmailContent(subject)
-				{
-					PlainText = plainText,
-					Html = html
-				},
-				recipients: new EmailRecipients(bcc: [.. recipients.Select(email => new EmailAddress(email.Trim()))]));
-
-			await emailClient.SendAsync(WaitUntil.Completed, emailMessage, cancellationToken: cancellationToken).ConfigureAwait(false);
-		}
-	}
-
-	public sealed class Handler(IMessageWriteStore store, IEmailSender emailSender, ISpamClassifier spamClassifier, ILogger<Handler> logger, IConfiguration configuration)
-	{
-		private readonly IMessageWriteStore _store = store;
-		private readonly IEmailSender _emailSender = emailSender;
-		private readonly ISpamClassifier _spamClassifier = spamClassifier;
-		private readonly ILogger<Handler> _logger = logger;
-		private readonly IConfiguration _configuration = configuration;
-
 		private const int NameMaxLength = 100;
 		private const int EmailMaxLength = 254;
 		private const int PhoneMaxLength = 30;
@@ -140,51 +112,12 @@ public sealed class SendMessage
 				return (null, new ValidationProblem(errors, string.Join(" ", errors)));
 			}
 
-			MessageEntity messageEntity = new()
-			{
-				Name = command.Name.Trim(),
-				Email = command.Email.Trim(),
-				Message = command.Message.Trim(),
-				Phone = string.IsNullOrEmpty(command.Phone) ? null : command.Phone.Trim(),
-				IsSpam = await _spamClassifier.IsSpamAsync(command.Name.Trim(), command.Email.Trim(), command.Message.Trim(), cancellationToken).ConfigureAwait(false),
-			};
-
-			await _store.AddAsync(messageEntity, cancellationToken).ConfigureAwait(false);
-
-			if (messageEntity.IsSpam)
-			{
-				_logger.LogInformation("Message from {Email} classified as spam; notification email not sent.", messageEntity.Email);
-				return (new Result("/nachricht-gesendet"), null);
-			}
-
-			string? senderEmail = _configuration[EnvironmentVariables.EmailSenderAddress];
-			var receiverEmails = (_configuration[EnvironmentVariables.ReceiverEmailAddresses] ?? string.Empty)
-				.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-				.ToArray();
-
-			string phoneLine = string.IsNullOrEmpty(messageEntity.Phone) ? string.Empty : $"Telefon: {messageEntity.Phone}{Environment.NewLine}";
-
-			string plainTextContent = $"""
-            Neue Kontaktanfrage über alpakasoelde.at
-
-            Name: {messageEntity.Name}
-            E-Mail: {messageEntity.Email}
-            {phoneLine}Nachricht: {messageEntity.Message}
-            """;
-
-			string htmlContent = $"""
-            <html>
-                <body>
-                    <h1>Neue Kontaktanfrage über alpakasoelde.at</h1>
-                    <p><strong>Name:</strong> {messageEntity.Name}</p>
-                    <p><strong>E-Mail:</strong> {messageEntity.Email}</p>
-                    {(string.IsNullOrEmpty(messageEntity.Phone) ? "" : $"<p><strong>Telefon:</strong> {messageEntity.Phone}</p>")}
-                    <p><strong>Nachricht:</strong> {messageEntity.Message}</p>
-                </body>
-            </html>
-            """;
-
-			await _emailSender.SendAsync(senderEmail!, receiverEmails, "Neue Kontaktanfrage über alpakasoelde.at", plainTextContent, htmlContent, cancellationToken).ConfigureAwait(false);
+			await queue.EnqueueAsync(new NewMessage(
+				Guid.NewGuid().ToString(),
+				command.Name.Trim(),
+				command.Email.Trim(),
+				string.IsNullOrEmpty(command.Phone) ? null : command.Phone.Trim(),
+				command.Message.Trim()), cancellationToken).ConfigureAwait(false);
 
 			return (new Result("/nachricht-gesendet"), null);
 		}

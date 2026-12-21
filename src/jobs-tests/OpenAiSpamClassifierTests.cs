@@ -1,9 +1,9 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
-using WebsiteApi.Features.Messages;
-using WebsiteApi.Shared;
+using Jobs.Features.Messages;
+using Jobs.Shared;
 
-namespace WebsiteApi.Tests;
+namespace Jobs.Tests;
 
 public sealed class OpenAiSpamClassifierTests
 {

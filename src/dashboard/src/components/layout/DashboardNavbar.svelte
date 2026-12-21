@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ungelesen } from '../../utils/ungelesen';
   import { onMount } from 'svelte';
   import Logo from '../../images/AS_Symbolik_Backstein.svg?url';
   import DesignUmschalter from './DesignUmschalter.svelte';
@@ -40,7 +41,14 @@
           <span class="group-label">{group.label}</span>
           <ul class="group-links">
             {#each group.links as link (link.href)}
-              <li><a href={link.href} class:aktiv={istAktiv(link.href, pfad)}>{link.label}</a></li>
+              <li>
+                <a href={link.href} class:aktiv={istAktiv(link.href, pfad)}>
+                  {link.label}
+                  {#if link.href === '/website/messages' && $ungelesen > 0}
+                    <span class="zaehler" aria-label={`${$ungelesen} ungelesen`}>{$ungelesen}</span>
+                  {/if}
+                </a>
+              </li>
             {/each}
           </ul>
         </div>
@@ -130,5 +138,19 @@
     .navbar {
       display: none;
     }
+  }
+
+  .zaehler {
+    display: inline-block;
+    min-width: 1.25rem;
+    margin-left: 0.35rem;
+    padding: 0 0.35rem;
+    border-radius: 999px;
+    background: var(--backstein);
+    color: var(--schurwolle);
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 1.25rem;
+    text-align: center;
   }
 </style>

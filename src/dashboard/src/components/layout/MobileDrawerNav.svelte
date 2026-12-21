@@ -8,6 +8,7 @@
   Hamburger-Button. Ein Wisch nach links schließt den Drawer.
 -->
 <script lang="ts">
+  import { ungelesen } from '../../utils/ungelesen';
   import { onMount } from 'svelte';
   import { cubicOut } from 'svelte/easing';
   import { ChevronRight, Globe, Menu, RotateCw, X } from '@lucide/svelte';
@@ -237,6 +238,9 @@
               onclick={() => (offen = false)}
             >
               {link.label}
+              {#if link.href === '/website/messages' && $ungelesen > 0}
+                <span class="zaehler" aria-label={`${$ungelesen} ungelesen`}>{$ungelesen}</span>
+              {/if}
               <ChevronRight aria-hidden="true" />
             </a>
           </li>
@@ -438,5 +442,19 @@
     .drawer {
       display: none;
     }
+  }
+
+  .zaehler {
+    display: inline-block;
+    min-width: 1.25rem;
+    margin-left: 0.35rem;
+    padding: 0 0.35rem;
+    border-radius: 999px;
+    background: var(--backstein);
+    color: var(--schurwolle);
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 1.25rem;
+    text-align: center;
   }
 </style>

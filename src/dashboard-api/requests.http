@@ -58,6 +58,35 @@ GET {{base}}/api/messages
 
 ###
 
+GET {{base}}/api/messages/unread-count
+
+###
+
+POST {{base}}/api/messages/read-all
+
+###
+
+@readMessageId=REPLACE-WITH-MESSAGE-ID
+
+PUT {{base}}/api/messages/{{readMessageId}}/read
+Content-Type: application/json
+
+{ "read": true }
+
+###
+
+GET {{base}}/api/push/config
+
+###
+
+# Eine Testmitteilung geht nur an das angegebene, schon angemeldete Gerät.
+POST {{base}}/api/push/test
+Content-Type: application/json
+
+{ "endpoint": "https://web.push.apple.com/REPLACE-WITH-ENDPOINT" }
+
+###
+
 GET {{base}}/api/messages/stats
 
 ###

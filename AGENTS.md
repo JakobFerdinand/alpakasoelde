@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Alpakasölde: a public Astro site and an internal Astro+Svelte dashboard, each with its own .NET 10 isolated Azure Functions API in an Azure Static Web App, all data in Azure Table/Blob Storage.
+Alpakasölde: a public Astro site and an internal Astro+Svelte dashboard, each with its own .NET 10 isolated Azure Functions API in an Azure Static Web App, plus `src/jobs`, all data in Azure Table/Blob Storage.
 
 ## Commands
 
@@ -18,7 +18,7 @@ Alpakasölde: a public Astro site and an internal Astro+Svelte dashboard, each w
 - Format only what you touched with `pnpm exec prettier --write <paths>`; never `pnpm run format`, because the tree is not fully formatted and CI does not check it.
 - C# indentation is mixed, so match the file you are editing.
 - Never renormalize API namespaces on one side alone: entities use `<api>_api.shared.entities`, slices use `<Api>Api.Features.X`.
-- Both `local.settings.json` files are committed with empty placeholder values; never paste real connection strings or keys into them.
+- Every `local.settings.json` is committed with empty placeholder values; never paste real connection strings or keys into them.
 - Commits and PR titles follow `<type>(<scope>): <subject>` with a lowercase imperative subject, no trailing period and an area scope; the PR title becomes the squash-merge message.
 
 ## Traps
@@ -36,7 +36,7 @@ Alpakasölde: a public Astro site and an internal Astro+Svelte dashboard, each w
 
 - `src/website/AGENTS.md`: Astro-only, JSON-LD, contact form, analytics.
 - `src/dashboard/AGENTS.md`: icons, API access, casing, table CSS, suggestion fields.
-- `src/website-api/AGENTS.md` and `src/dashboard-api/AGENTS.md`: slices, partition keys, Abrechnung, assistant, spam classifier.
+- `src/website-api/AGENTS.md`, `src/dashboard-api/AGENTS.md` and `src/jobs/AGENTS.md`: slices, partition keys, Abrechnung, assistant, queues, push.
 
 ## Further docs
 

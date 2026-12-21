@@ -9,4 +9,5 @@ internal static class EnvironmentVariables
     public const string OpenAiApiKey = "OpenAiApiKey";
     public const string OpenAiAssistantDeployment = "OpenAiAssistantDeployment";
     public const string WebsiteGitHubApp = "WebsiteGitHubApp";
+    public const string VapidPublicKey = "VapidPublicKey";
 }

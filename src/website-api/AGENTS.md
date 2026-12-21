@@ -2,5 +2,5 @@
 
 - Endpoints are `AuthorizationLevel.Anonymous` because the public site calls them; `dashboard-api` is the reverse, so keep each side as it is.
 - Put each endpoint in one vertical slice under `features/<area>/` (`[Function]` class, `Command`/`Query`/`Result` records, store interface, `Handler`), with shared table entities in `shared/entities`.
-- Partition keys: `messages` → `ContactPartition`, `pageviews` → `Pv|{yyyy-MM-dd}`.
-- `features/messages/SpamClassifier.cs` classifies through `Azure.AI.OpenAI` and fails open by design: missing config or any Azure OpenAI error classifies as legit and still emails, while spam is stored with `IsSpam = true` and never emailed.
+- Partition keys: `pageviews` → `Pv|{yyyy-MM-dd}`; messages and push subscriptions belong to `jobs` and `dashboard-api`.
+- `features/messages/SendMessage.cs` only validates and puts the message on the queue `new-message` (base64, JSON names are a contract with `jobs`); it must fail instead of redirecting when the queue is down, because spam check, storage, email and push all happen in `jobs`.

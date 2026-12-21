@@ -4,9 +4,9 @@ using Azure.AI.OpenAI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using OpenAI.Chat;
-using WebsiteApi.Shared;
+using Jobs.Shared;
 
-namespace WebsiteApi.Features.Messages;
+namespace Jobs.Features.Messages;
 
 public interface ISpamClassifier
 {
