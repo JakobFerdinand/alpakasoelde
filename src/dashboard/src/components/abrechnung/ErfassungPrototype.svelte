@@ -5,18 +5,39 @@
   // Nichts wird gespeichert; Zahlen kommen aus dem echten Kassenbuch.
   import { formatCurrency } from '../../utils/formatters';
   import PrototypeSwitcher from '../ui/PrototypeSwitcher.svelte';
+  import VorschlagsEingabe from './VorschlagsEingabe.svelte';
+  import AlpakaAuswahl from './AlpakaAuswahl.svelte';
+  import { artNachBezeichnung, produktVorschlagen } from '../../utils/kassenbuch';
+  import type { Produkt } from '../../utils/produkte';
 
+  type Vorschlag = string | { text: string; hinweis?: string };
   let {
     jahr,
     einnahmen,
     ausgaben,
     saldo,
-  }: { jahr: number; einnahmen: number; ausgaben: number; saldo: number } = $props();
+    einnahmeVorschlaege,
+    ausgabeVorschlaege,
+    kunden,
+    kategorien,
+    alpakas,
+    produkte,
+  }: {
+    jahr: number;
+    einnahmen: number;
+    ausgaben: number;
+    saldo: number;
+    einnahmeVorschlaege: Vorschlag[];
+    ausgabeVorschlaege: Vorschlag[];
+    kunden: Vorschlag[];
+    kategorien: Vorschlag[];
+    alpakas: { id: string; name: string }[] | null;
+    produkte: Produkt[] | null;
+  } = $props();
 
   const VARIANTEN = [
     { key: 'A', name: 'Ein Formular, Art als Chips' },
     { key: 'B', name: 'Betrag zuerst, Bottom-Sheet' },
-    { key: 'C', name: 'Satzform + Balken' },
   ];
 
   const lese = () => new URLSearchParams(window.location.search).get('variant') ?? 'A';
@@ -40,13 +61,15 @@
   let f = $state({
     art: 'einnahme' as Art,
     datum: '21.12.2026',
-    text: '',
+    bezeichnung: '',
     person: '',
     kategorie: '',
-    alpaka: '',
+    notiz: '',
+    alpakaIds: [] as string[],
     bezahlt: true,
     anzahl: 1,
-    preis: '',
+    einzelpreis: '',
+    preisProduktId: null as string | null,
     betrag: '',
     zuordnen: false,
   });
@@ -56,25 +79,40 @@
 
   const zahl = (s: string) => Number(s.replace(/\./g, '').replace(',', '.')) || 0;
   const mitMenge = $derived(f.art === 'einnahme');
-  const summe = $derived(mitMenge ? f.anzahl * zahl(f.preis) : zahl(f.betrag));
+  const summe = $derived(mitMenge ? f.anzahl * zahl(f.einzelpreis) : zahl(f.betrag));
   const ein = $derived(ARTEN.find((a) => a.key === f.art)?.vz === '+');
-  const anzeigeText = $derived(
-    f.art === 'gutschein'
-      ? 'Gutschein'
-      : f.art === 'bareinlage'
-        ? 'Bareinlage'
-        : f.art === 'barentnahme'
-          ? 'Barentnahme'
-          : f.text,
-  );
-  const fix = $derived(['gutschein', 'bareinlage', 'barentnahme'].includes(f.art));
+  const kasse = $derived(f.art === 'bareinlage' || f.art === 'barentnahme');
+  const anzeigeText = $derived(f.art === 'gutschein' ? 'Gutschein' : f.bezeichnung);
+  const vorschlaege = $derived(ein ? einnahmeVorschlaege : ausgabeVorschlaege);
+
+  // Wie im Kassenbuch: Produktauswahl setzt den Preis, die Bezeichnung
+  // „Bareinlage“/„Barentnahme“ schaltet die Art um.
+  $effect(() => {
+    if (f.art === 'einnahme')
+      produktVorschlagen(f as Parameters<typeof produktVorschlagen>[0], produkte ?? []);
+  });
+  const bezeichnungSetzen = (wert: string) => {
+    if (f.art !== 'gutschein') f.art = artNachBezeichnung(f.art, f.bezeichnung, wert);
+    f.bezeichnung = wert;
+  };
+  const artWaehlen = (art: Art) => {
+    const kassenText =
+      art === 'bareinlage' ? 'Bareinlage' : art === 'barentnahme' ? 'Barentnahme' : '';
+    if (kassenText) f.bezeichnung = kassenText;
+    else if (kasse) f.bezeichnung = '';
+    f.art = art;
+  };
+  const leeren = () => {
+    f.bezeichnung = '';
+    f.einzelpreis = '';
+    f.betrag = '';
+    f.anzahl = 1;
+    f.preisProduktId = null;
+  };
 
   const speichern = () => {
     letzte = `Stub: ${ein ? '+' : '−'}${formatCurrency(summe)} · ${anzeigeText || 'ohne Text'}`;
-    f.text = '';
-    f.preis = '';
-    f.betrag = '';
-    f.anzahl = 1;
+    leeren();
     sheetOffen = false;
   };
   const enter = (e: KeyboardEvent) => {
@@ -83,8 +121,6 @@
       speichern();
     }
   };
-
-  const gesamt = $derived(Math.max(einnahmen, ausgaben, 1));
 </script>
 
 {#snippet stepper()}
@@ -101,14 +137,50 @@
   </div>
 {/snippet}
 
+{#snippet bezeichnungFeld(placeholder: string)}
+  <VorschlagsEingabe
+    bind:wert={() => f.bezeichnung, bezeichnungSetzen}
+    {vorschlaege}
+    {placeholder}
+    ariaLabel="Bezeichnung"
+  />
+{/snippet}
+
+{#snippet personFeld(placeholder: string)}
+  {#if f.art === 'ausgabe'}
+    <VorschlagsEingabe
+      bind:wert={f.kategorie}
+      vorschlaege={kategorien}
+      placeholder="Kategorie"
+      ariaLabel="Kategorie"
+    />
+  {:else if !kasse}
+    <VorschlagsEingabe
+      klein
+      bind:wert={f.person}
+      vorschlaege={kunden}
+      {placeholder}
+      ariaLabel="Käufer"
+    />
+  {/if}
+{/snippet}
+
 {#snippet details()}
   {#if f.art === 'ausgabe'}
-    <input placeholder="Alpaka (optional)" bind:value={f.alpaka} />
+    <AlpakaAuswahl
+      bind:wert={f.alpakaIds}
+      alpakas={alpakas ?? []}
+      placeholder="Alpaka (optional)"
+      ariaLabel="Alpakas, Mehrfachauswahl für Ereignisse"
+    />
+  {/if}
+  {#if f.art === 'ausgabe' || kasse}
+    <input placeholder="Notiz (optional)" bind:value={f.notiz} />
   {/if}
   {#if f.art === 'einnahme'}
     <label class="check"><input type="checkbox" bind:checked={f.bezahlt} /> bezahlt</label>
   {/if}
-  {#if f.art === 'bareinlage' || f.art === 'barentnahme'}
+  {#if kasse}
     <select bind:value={f.person}>
       <option value="">Person auswählen</option>
       <option>Jakob</option>
@@ -128,17 +200,7 @@
     <button type="button" class="primaer {ein ? 'ein' : 'aus'}" onclick={speichern}>
       {ein ? '+' : '−'}{formatCurrency(summe)} buchen
     </button>
-    <button
-      type="button"
-      class="sekundaer"
-      onclick={() => {
-        f.text = '';
-        f.preis = '';
-        f.betrag = '';
-      }}
-    >
-      Leeren
-    </button>
+    <button type="button" class="sekundaer" onclick={leeren}> Leeren </button>
   </div>
   {#if letzte}<p class="stub">{letzte}</p>{/if}
 {/snippet}
@@ -155,18 +217,18 @@
             type="button"
             class="chip {a.vz === '+' ? 'ein' : 'aus'}"
             class:aktiv={f.art === a.key}
-            onclick={() => (f.art = a.key)}
+            onclick={() => artWaehlen(a.key)}
           >
             {a.vz}
             {a.label}
           </button>
         {/each}
       </div>
-      {#if !fix}<input class="gross" placeholder="Neue Buchung …" bind:value={f.text} />{/if}
+      {#if f.art !== 'gutschein'}{@render bezeichnungFeld('Neue Buchung …')}{/if}
       <div class="zeile">
         {#if mitMenge}
           {@render stepper()}<span class="mal">×</span>
-          <input class="zahl" inputmode="decimal" placeholder="0,00" bind:value={f.preis} />
+          <input class="zahl" inputmode="decimal" placeholder="0,00" bind:value={f.einzelpreis} />
         {:else}
           <input
             class="zahl breit"
@@ -215,15 +277,19 @@
       <div class="sheet" onkeydown={enter} role="presentation">
         <div class="sheet-kopf">
           <div class="wechsel" role="group" aria-label="Richtung">
-            <button type="button" class:aktiv={ein} onclick={() => (f.art = 'einnahme')}>+</button>
-            <button type="button" class:aktiv={!ein} onclick={() => (f.art = 'ausgabe')}>−</button>
+            <button type="button" class:aktiv={ein} onclick={() => artWaehlen('einnahme')}>
+              +
+            </button>
+            <button type="button" class:aktiv={!ein} onclick={() => artWaehlen('ausgabe')}>
+              −
+            </button>
           </div>
           <button type="button" class="zu" onclick={() => (sheetOffen = false)}>✕</button>
         </div>
         <div class="betrag-gross {ein ? 'ein' : 'aus'}">
           {ein ? '+' : '−'}
           {#if mitMenge}
-            <input inputmode="decimal" placeholder="0,00" bind:value={f.preis} />
+            <input inputmode="decimal" placeholder="0,00" bind:value={f.einzelpreis} />
             <small>× {f.anzahl}</small>
           {:else}
             <input inputmode="decimal" placeholder="0,00" bind:value={f.betrag} />
@@ -237,27 +303,16 @@
               type="button"
               class="chip"
               class:aktiv={f.art === a.key}
-              onclick={() => (f.art = a.key)}
+              onclick={() => artWaehlen(a.key)}
             >
               {a.label}
             </button>
           {/each}
         </div>
-        {#if !fix}<input
-            class="gross"
-            placeholder="Wofür? (z. B. Führung)"
-            bind:value={f.text}
-          />{/if}
+        {#if f.art !== 'gutschein'}{@render bezeichnungFeld('Wofür? (z. B. Führung)')}{/if}
         <div class="zeile">
           <input class="datum" bind:value={f.datum} aria-label="Datum" />
-          {#if f.art === 'ausgabe'}
-            <input placeholder="Kategorie" bind:value={f.kategorie} />
-          {:else if f.art !== 'bareinlage' && f.art !== 'barentnahme'}
-            <input
-              placeholder={f.art === 'gutschein' ? 'Verkauft an' : 'Käufer'}
-              bind:value={f.person}
-            />
-          {/if}
+          {@render personFeld(f.art === 'gutschein' ? 'Verkauft an' : 'Käufer')}
         </div>
         <button type="button" class="mehr" onclick={() => (mehrOffen = !mehrOffen)}>
           {mehrOffen ? '▾' : '▸'} Mehr
@@ -266,53 +321,6 @@
         {@render speichernZeile()}
       </div>
     {/if}
-  {:else}
-    <!-- C: Erfassung als lesbarer Satz, Summen als zwei Balken ohne Linien. -->
-    <div class="satz" onkeydown={enter} role="presentation">
-      <select bind:value={f.art} aria-label="Art" class="inline {ein ? 'ein' : 'aus'}">
-        {#each ARTEN as a (a.key)}<option value={a.key}>{a.vz} {a.label}</option>{/each}
-      </select>
-      <span>am</span><input class="inline datum" bind:value={f.datum} aria-label="Datum" />
-      {#if !fix}<span>für</span><input
-          class="inline"
-          placeholder="Bezeichnung"
-          bind:value={f.text}
-        />{/if}
-      {#if mitMenge}
-        <span>·</span>{@render stepper()}<span>à</span>
-        <input class="inline zahl" inputmode="decimal" placeholder="0,00" bind:value={f.preis} />
-      {:else}
-        <span>über</span><input
-          class="inline zahl"
-          inputmode="decimal"
-          placeholder="0,00"
-          bind:value={f.betrag}
-        />
-      {/if}
-      <span>€</span>
-      {#if f.art === 'einnahme' || f.art === 'gutschein'}
-        <span>von</span><input class="inline" placeholder="Käufer" bind:value={f.person} />
-      {:else if f.art === 'ausgabe'}
-        <span>in</span><input class="inline" placeholder="Kategorie" bind:value={f.kategorie} />
-      {/if}
-      <button type="button" class="mehr" onclick={() => (mehrOffen = !mehrOffen)}>
-        {mehrOffen ? '▾' : '▸'} weitere Angaben
-      </button>
-      {#if mehrOffen}<div class="stapel">{@render details()}</div>{/if}
-      {@render speichernZeile()}
-    </div>
-
-    <div class="balken">
-      <div class="b-zeile">
-        <span>Eingänge</span><b class="ein">+{formatCurrency(einnahmen)}</b>
-        <div class="spur"><i class="ein" style="width:{(einnahmen / gesamt) * 100}%"></i></div>
-      </div>
-      <div class="b-zeile">
-        <span>Ausgänge</span><b class="aus">−{formatCurrency(ausgaben)}</b>
-        <div class="spur"><i class="aus" style="width:{(ausgaben / gesamt) * 100}%"></i></div>
-      </div>
-      <p class="b-saldo">Saldo <b>{formatCurrency(saldo)}</b></p>
-    </div>
   {/if}
 </section>
 
@@ -351,20 +359,15 @@
     box-sizing: border-box;
   }
   .karte,
-  .sheet,
-  .satz {
+  .sheet {
     display: flex;
     flex-direction: column;
     gap: 0.6rem;
   }
-  .karte,
-  .satz {
+  .karte {
     background: rgb(var(--tinte) / 0.05);
     border-radius: 1rem;
     padding: 0.9rem;
-  }
-  .gross {
-    font-size: 1.1rem;
   }
   .zeile {
     display: flex;
@@ -628,77 +631,5 @@
   }
   .sheet .stepper {
     align-self: center;
-  }
-
-  /* C */
-  .satz {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem 0.4rem;
-    line-height: 2.4;
-  }
-  .satz .stapel,
-  .satz .aktionen,
-  .satz .stub,
-  .satz .mehr {
-    flex-basis: 100%;
-  }
-  .inline {
-    width: auto;
-    flex: 1 1 7rem;
-    padding: 0.3rem 0.5rem;
-    border-radius: 0.4rem;
-    border-color: transparent;
-    border-bottom: 2px solid rgb(var(--tinte) / 0.3);
-    border-radius: 0;
-    background: none;
-  }
-  .inline.datum {
-    flex: 0 0 6.5rem;
-  }
-  .inline.zahl {
-    flex: 0 0 5rem;
-    text-align: right;
-  }
-  select.inline {
-    flex: 0 0 auto;
-    font-weight: 700;
-  }
-  .balken {
-    margin-top: 1.25rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.8rem;
-    padding: 0 0.4rem;
-  }
-  .b-zeile {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 0.2rem 1rem;
-  }
-  .spur {
-    grid-column: 1 / -1;
-    height: 0.6rem;
-    background: rgb(var(--tinte) / 0.08);
-    border-radius: 999px;
-    overflow: hidden;
-  }
-  .spur i {
-    display: block;
-    height: 100%;
-    border-radius: 999px;
-  }
-  .spur i.ein {
-    background: var(--weidegruen);
-  }
-  .spur i.aus {
-    background: var(--backstein);
-  }
-  .b-saldo {
-    margin: 0.3rem 0 0;
-    font-size: 1.3rem;
-    display: flex;
-    justify-content: space-between;
   }
 </style>

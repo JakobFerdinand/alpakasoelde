@@ -1387,7 +1387,18 @@
 </div>
 
 {#if proto}
-  <ErfassungPrototype {jahr} {einnahmen} {ausgaben} {saldo} />
+  <ErfassungPrototype
+    {jahr}
+    {einnahmen}
+    {ausgaben}
+    {saldo}
+    {einnahmeVorschlaege}
+    {ausgabeVorschlaege}
+    {kunden}
+    {kategorien}
+    {alpakas}
+    {produkte}
+  />
 {/if}
 
 {#if !erfassungSichtbar}
