@@ -19,7 +19,7 @@ public sealed class GetPushConfig(GetPushConfig.Handler handler)
 
 	/// <summary>
 	/// Ohne <c>PublicKey</c> ist Push nicht eingerichtet; die App zeigt dann „noch nicht eingerichtet“. Das Dashboard kennt nur den
-	/// öffentlichen Schlüssel, gesendet wird vom <c>message-worker</c>.
+	/// öffentlichen Schlüssel, gesendet wird vom <c>jobs</c>.
 	/// </summary>
 	public sealed record Result(string? PublicKey);
 

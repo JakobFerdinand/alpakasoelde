@@ -1,9 +1,9 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
-using MessageWorker.Features.Messages;
-using MessageWorker.Shared;
+using Jobs.Features.Messages;
+using Jobs.Shared;
 
-namespace MessageWorker.Tests;
+namespace Jobs.Tests;
 
 public sealed class OpenAiSpamClassifierTests
 {

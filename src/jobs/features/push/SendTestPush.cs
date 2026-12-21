@@ -1,11 +1,11 @@
 using System.Text.Json;
-using MessageWorker.Shared;
+using Jobs.Shared;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Extensions.Logging;
 
-namespace MessageWorker.Features.Push;
+namespace Jobs.Features.Push;
 
-/// <summary>Testmitteilung an ein Gerät; das Dashboard reiht sie ein, weil nur der Worker die VAPID-Schlüssel kennt.</summary>
+/// <summary>Testmitteilung an ein Gerät; das Dashboard reiht sie ein, weil nur diese App die VAPID-Schlüssel kennt.</summary>
 public sealed class SendTestPush(SendTestPush.Handler handler)
 {
 	private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -25,7 +25,7 @@ public sealed class SendTestPush(SendTestPush.Handler handler)
 	{
 		public async Task<PushErgebnis> HandleAsync(TestPushRequest request, CancellationToken cancellationToken)
 		{
-			PushErgebnis result = await sender.SendeAnAboAsync(request.RowKey, new PushNachricht("Testmitteilung", "Push funktioniert auf diesem Gerät.", "/website/messages", 0), cancellationToken).ConfigureAwait(false);
+			PushErgebnis result = await sender.SendeAnAboAsync(request.RowKey, new PushNachricht("Testmitteilung", "Push funktioniert auf diesem Gerät.", "/website/messages", null), cancellationToken).ConfigureAwait(false);
 			if (result != PushErgebnis.Gesendet)
 			{
 				logger.LogWarning("Test push to subscription {RowKey} ended with {Result}.", request.RowKey, result);

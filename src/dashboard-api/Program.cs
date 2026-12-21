@@ -114,7 +114,7 @@ var host = new HostBuilder()
         services.AddScoped<SetMessageRead.IStore, SetMessageRead.TableStore>();
         services.AddScoped<MarkAllMessagesRead.IStore, MarkAllMessagesRead.TableStore>();
         services.AddScoped<IPushAboStore, TablePushAboStore>();
-        // The worker's queue trigger expects base64 messages (host.json: messageEncoding).
+        // The jobs app's queue trigger expects base64 messages (host.json: messageEncoding).
         services.AddSingleton(_ => new QueueServiceClient(connectionString, new QueueClientOptions { MessageEncoding = QueueMessageEncoding.Base64 }));
         services.AddScoped<SendTestPush.IPushTestQueue, StoragePushTestQueue>();
         services.AddScoped<IGutscheinStore, TableGutscheinStore>();

@@ -1,7 +1,7 @@
 using Azure.Data.Tables;
-using MessageWorker.Features.Messages;
-using MessageWorker.Features.Push;
-using MessageWorker.Shared;
+using Jobs.Features.Messages;
+using Jobs.Features.Push;
+using Jobs.Shared;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -14,6 +14,7 @@ var host = new HostBuilder()
         services.AddSingleton(_ => new TableServiceClient(connectionString));
 
         services.AddScoped<ProcessNewMessage.Handler>();
+        services.AddScoped<AlertPoisonMessage.Handler>();
         services.AddScoped<ProcessNewMessage.IMessageStore, ProcessNewMessage.TableMessageStore>();
         services.AddScoped<ProcessNewMessage.IEmailSender, ProcessNewMessage.EmailSender>();
         services.AddScoped<ISpamClassifier, OpenAiSpamClassifier>();

@@ -1,9 +1,9 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using MessageWorker.Shared;
+using Jobs.Shared;
 
-namespace MessageWorker.Tests;
+namespace Jobs.Tests;
 
 public sealed class WebPushProtocolTests
 {

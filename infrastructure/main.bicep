@@ -87,17 +87,17 @@ param openAiAssistantModelVersion string = '2026-09-22'
 @description('Global Standard capacity (thousands of tokens per minute) of the dashboard assistant deployment.')
 param openAiAssistantCapacity int = 10
 
-@description('Name of the Function App that runs the message worker (queue triggers).')
-param workerAppName string
+@description('Name of the Function App that runs the jobs app (queue triggers).')
+param jobsAppName string
 
-@description('Name of the Flex Consumption plan of the message worker.')
-param workerPlanName string
+@description('Name of the Flex Consumption plan of the jobs app.')
+param jobsPlanName string
 
-@description('Region of the message worker.')
-param workerLocation string
+@description('Region of the jobs app.')
+param jobsLocation string
 
-@description('Blob container the Flex Consumption plan deploys the worker package from.')
-param workerDeploymentContainer string = 'worker-deploy'
+@description('Blob container the Flex Consumption plan deploys the jobs package from.')
+param jobsDeploymentContainer string = 'jobs-deploy'
 
 @description('Name of the public static web app.')
 param websiteSiteName string
@@ -190,14 +190,14 @@ module openAi './modules/openai.bicep' = {
   }
 }
 
-module worker './modules/function-app.bicep' = {
-  name: 'worker'
+module jobs './modules/function-app.bicep' = {
+  name: 'jobs'
   params: {
-    functionAppName: workerAppName
-    planName: workerPlanName
-    location: workerLocation
+    functionAppName: jobsAppName
+    planName: jobsPlanName
+    location: jobsLocation
     storageAccountName: storageAccountName
-    deploymentContainerName: workerDeploymentContainer
+    deploymentContainerName: jobsDeploymentContainer
   }
   dependsOn: [
     storage

@@ -1,7 +1,7 @@
-using MessageWorker.Features.Push;
+using Jobs.Features.Push;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace MessageWorker.Tests;
+namespace Jobs.Tests;
 
 public sealed class SendTestPushTests
 {
@@ -30,7 +30,8 @@ public sealed class SendTestPushTests
 		var (rowKey, nachricht) = Assert.Single(sender.Sent);
 		Assert.Equal("abo-1", rowKey);
 		Assert.Equal("Testmitteilung", nachricht.Titel);
-		Assert.Equal(0, nachricht.Ungelesen);
+		// A test push must leave the badge alone: 0 would clear the unread count.
+		Assert.Null(nachricht.Ungelesen);
 	}
 
 	[Theory]

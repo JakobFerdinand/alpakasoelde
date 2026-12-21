@@ -2,15 +2,18 @@ using System.Net;
 using System.Text.Json;
 using Azure;
 using Azure.Data.Tables;
-using MessageWorker.Shared;
-using message_worker.shared.entities;
+using Jobs.Shared;
+using jobs.shared.entities;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
-namespace MessageWorker.Features.Push;
+namespace Jobs.Features.Push;
 
-/// <summary>Inhalt einer Push-Mitteilung; <paramref name="Ungelesen"/> setzt das Badge am Homescreen-Icon.</summary>
-public sealed record PushNachricht(string Titel, string Text, string Url, int Ungelesen);
+/// <summary>
+/// Inhalt einer Push-Mitteilung; <paramref name="Ungelesen"/> setzt das Badge am Homescreen-Icon. <c>null</c> lässt das Badge
+/// unverändert, <c>0</c> löscht es.
+/// </summary>
+public sealed record PushNachricht(string Titel, string Text, string Url, int? Ungelesen);
 
 public enum PushErgebnis
 {

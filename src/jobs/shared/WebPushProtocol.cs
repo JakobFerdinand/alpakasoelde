@@ -3,12 +3,12 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
-namespace MessageWorker.Shared;
+namespace Jobs.Shared;
 
 /// <summary>
 /// Web Push ohne Fremdpaket: Nachrichtenverschlüsselung mit aes128gcm (RFC 8291/8188) und VAPID-Kopf (RFC 8292).
 /// Apple verlangt genau diese Verfahren; die Bibliothek WebPush spricht nur das ältere aesgcm mit dem Schema „WebPush“.
-/// Gegen die Testwerte aus Appendix A von RFC 8291 geprüft; nur der message-worker sendet Push.
+/// Gegen die Testwerte aus Appendix A von RFC 8291 geprüft; nur der jobs sendet Push.
 /// </summary>
 public static class WebPushProtocol
 {

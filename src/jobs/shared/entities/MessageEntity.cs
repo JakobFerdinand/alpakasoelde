@@ -1,7 +1,7 @@
 using Azure;
 using Azure.Data.Tables;
 
-namespace message_worker.shared.entities;
+namespace jobs.shared.entities;
 
 public sealed class MessageEntity : ITableEntity
 {

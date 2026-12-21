@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Re-applies the app settings of the two Static Web Apps and of the message
-# worker's Function App from Key Vault. Called by the infra-deploy workflow after
+# jobs app's Function App from Key Vault. Called by the infra-deploy workflow after
 # every infrastructure deployment so that app settings always reflect the
 # secrets stored in the vault (`az staticwebapp appsettings set` replaces the
 # full settings list; so does redeploying the Function App's Bicep).
@@ -16,12 +16,12 @@ RESOURCE_GROUP="${RESOURCE_GROUP:-RG-Alpakasoelde}"
 KEY_VAULT="${KEY_VAULT:-kv-alpakasoelde}"
 WEBSITE_SITE="${WEBSITE_SITE:-alpakasoelde}"
 DASHBOARD_SITE="${DASHBOARD_SITE:-alpakasoelde-dashboard}"
-WORKER_APP="${WORKER_APP:-func-alpakasoelde-worker}"
+JOBS_APP="${JOBS_APP:-func-alpakasoelde-jobs}"
 
-# The website only validates and queues contact messages; spam check, email and push belong to the worker.
+# The website only validates and queues contact messages; spam check, email and push belong to the jobs app.
 WEBSITE_KEYS=(StorageConnection AZURE_STORAGE_ACCOUNT_KEY AZURE_STORAGE_ACCOUNT_NAME APPLICATIONINSIGHTS_CONNECTION_STRING)
 DASHBOARD_KEYS=(StorageConnection AZURE_STORAGE_ACCOUNT_KEY AZURE_STORAGE_ACCOUNT_NAME OpenAiEndpoint OpenAiApiKey OpenAiAssistantDeployment)
-WORKER_KEYS=(StorageConnection APPLICATIONINSIGHTS_CONNECTION_STRING EmailConnection EmailSenderAddress ReceiverEmailAddresses OpenAiEndpoint OpenAiApiKey OpenAiDeployment)
+JOBS_KEYS=(StorageConnection APPLICATIONINSIGHTS_CONNECTION_STRING EmailConnection EmailSenderAddress ReceiverEmailAddresses OpenAiEndpoint OpenAiApiKey OpenAiDeployment)
 
 # The editor can be deployed before the GitHub App has been installed.
 cms_key=$(az keyvault secret list --vault-name "$KEY_VAULT" --query "[?name=='WebsiteGitHubApp'].name" -o tsv)
@@ -32,9 +32,9 @@ fi
 # Web Push stays off until generate-vapid-keys.sh has stored the whole key pair.
 vapid_count=$(az keyvault secret list --vault-name "$KEY_VAULT" --query "length([?name=='VapidPublicKey' || name=='VapidPrivateKey' || name=='VapidSubject'])" -o tsv)
 if [[ "$vapid_count" == 3 ]]; then
-  # The dashboard hands the public key to the browser; only the worker signs and sends.
+  # The dashboard hands the public key to the browser; only the jobs app signs and sends.
   DASHBOARD_KEYS+=(VapidPublicKey)
-  WORKER_KEYS+=(VapidPublicKey VapidPrivateKey VapidSubject)
+  JOBS_KEYS+=(VapidPublicKey VapidPrivateKey VapidSubject)
 fi
 
 # Key Vault secret names only allow alphanumerics and hyphens, so app setting
@@ -93,7 +93,7 @@ apply_to_function_app() {
 
 if [[ "${1:-}" != --dashboard-only ]]; then
   apply_to_site "$WEBSITE_SITE" "${WEBSITE_KEYS[@]}"
-  apply_to_function_app "$WORKER_APP" "${WORKER_KEYS[@]}"
+  apply_to_function_app "$JOBS_APP" "${JOBS_KEYS[@]}"
 fi
 apply_to_site "$DASHBOARD_SITE" "${DASHBOARD_KEYS[@]}"
 

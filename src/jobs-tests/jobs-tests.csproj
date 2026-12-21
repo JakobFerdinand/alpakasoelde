@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
-    <RootNamespace>MessageWorker.Tests</RootNamespace>
+    <RootNamespace>Jobs.Tests</RootNamespace>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
@@ -13,7 +13,7 @@
     <PackageReference Include="xunit.v3" Version="4.0.4" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../message-worker/message-worker.csproj" />
+    <ProjectReference Include="../jobs/jobs.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

@@ -14,7 +14,7 @@ var host = new HostBuilder()
             ?? throw new InvalidOperationException("Environment variable 'StorageConnection' is not set.");
         services.AddSingleton(_ => new TableServiceClient(connectionString));
         services.AddScoped<SendMessage.Handler>();
-        // The worker's queue trigger expects base64 messages (host.json: messageEncoding).
+        // The jobs app's queue trigger expects base64 messages (host.json: messageEncoding).
         services.AddSingleton(_ => new QueueServiceClient(connectionString, new QueueClientOptions { MessageEncoding = QueueMessageEncoding.Base64 }));
         services.AddScoped<SendMessage.IMessageQueue, SendMessage.StorageMessageQueue>();
         services.AddScoped<PageView.Handler>();

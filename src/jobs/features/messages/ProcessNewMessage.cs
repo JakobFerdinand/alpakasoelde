@@ -3,14 +3,14 @@ using System.Text.Json;
 using Azure;
 using Azure.Communication.Email;
 using Azure.Data.Tables;
-using MessageWorker.Features.Push;
-using MessageWorker.Shared;
-using message_worker.shared.entities;
+using Jobs.Features.Push;
+using Jobs.Shared;
+using jobs.shared.entities;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
-namespace MessageWorker.Features.Messages;
+namespace Jobs.Features.Messages;
 
 /// <summary>
 /// Verarbeitet eine Kontaktanfrage aus der Queue <c>new-message</c>: Spam prüfen, speichern, Push und E-Mail senden.
@@ -184,10 +184,7 @@ public sealed class ProcessNewMessage(ProcessNewMessage.Handler handler)
 		/// <summary>Liefert <c>false</c>, wenn keine E-Mail-Einstellungen da sind und deshalb nichts gesendet wurde.</summary>
 		private async Task<bool> SendEmailAsync(MessageEntity message, CancellationToken cancellationToken)
 		{
-			string? senderEmail = configuration[EnvironmentVariables.EmailSenderAddress];
-			string[] receiverEmails = (configuration[EnvironmentVariables.ReceiverEmailAddresses] ?? string.Empty)
-				.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-			if (string.IsNullOrWhiteSpace(senderEmail) || receiverEmails.Length == 0)
+			if (EmailSettings.Read(configuration) is not var (senderEmail, receiverEmails))
 			{
 				logger.LogInformation("Email settings are not configured; no email sent for message {Id}.", message.RowKey);
 				return false;

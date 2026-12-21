@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 namespace DashboardApi.Features.Push;
 
 /// <summary>
-/// Reiht eine Testmitteilung an das fragende Gerät ein; gesendet wird vom <c>message-worker</c>, der als Einziger die
+/// Reiht eine Testmitteilung an das fragende Gerät ein; gesendet wird vom <c>jobs</c>, der als Einziger die
 /// VAPID-Schlüssel kennt. Die Antwort heißt daher nur „angenommen“.
 /// </summary>
 public sealed class SendTestPush(SendTestPush.Handler handler, ILogger<SendTestPush> logger)
@@ -37,7 +37,7 @@ public sealed class SendTestPush(SendTestPush.Handler handler, ILogger<SendTestP
 		return req.CreateResponse(HttpStatusCode.Accepted);
 	}
 
-	/// <summary>Vertrag mit dem <c>message-worker</c> (Queue <c>test-push</c>): dieselben JSON-Namen wie dort.</summary>
+	/// <summary>Vertrag mit dem <c>jobs</c> (Queue <c>test-push</c>): dieselben JSON-Namen wie dort.</summary>
 	public sealed record TestPushRequest(string RowKey);
 
 	public interface IPushTestQueue

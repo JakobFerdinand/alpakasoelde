@@ -123,7 +123,7 @@ public sealed class PushHandlerTests
 		bool queued = await new SendTestPush.Handler(store, queue).HandleAsync(AppleEndpoint, TestContext.Current.CancellationToken);
 
 		Assert.True(queued);
-		// The worker reads the subscription by this key, the same hash the subscription was stored under.
+		// The jobs app reads the subscription by this key, the same hash the subscription was stored under.
 		Assert.Equal(PushAbos.RowKeyFor(AppleEndpoint), Assert.Single(queue.Enqueued).RowKey);
 	}
 

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Alpakasölde: a public Astro site and an internal Astro+Svelte dashboard, each with its own .NET 10 isolated Azure Functions API in an Azure Static Web App, plus `src/message-worker`, all data in Azure Table/Blob Storage.
+Alpakasölde: a public Astro site and an internal Astro+Svelte dashboard, each with its own .NET 10 isolated Azure Functions API in an Azure Static Web App, plus `src/jobs`, all data in Azure Table/Blob Storage.
 
 ## Commands
 
@@ -36,7 +36,7 @@ Alpakasölde: a public Astro site and an internal Astro+Svelte dashboard, each w
 
 - `src/website/AGENTS.md`: Astro-only, JSON-LD, contact form, analytics.
 - `src/dashboard/AGENTS.md`: icons, API access, casing, table CSS, suggestion fields.
-- `src/website-api/AGENTS.md`, `src/dashboard-api/AGENTS.md` and `src/message-worker/AGENTS.md`: slices, partition keys, Abrechnung, assistant, queues, push.
+- `src/website-api/AGENTS.md`, `src/dashboard-api/AGENTS.md` and `src/jobs/AGENTS.md`: slices, partition keys, Abrechnung, assistant, queues, push.
 
 ## Further docs
 

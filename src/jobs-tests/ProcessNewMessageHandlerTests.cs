@@ -1,11 +1,11 @@
-using MessageWorker.Features.Messages;
-using MessageWorker.Features.Push;
-using MessageWorker.Shared;
-using message_worker.shared.entities;
+using Jobs.Features.Messages;
+using Jobs.Features.Push;
+using Jobs.Shared;
+using jobs.shared.entities;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace MessageWorker.Tests;
+namespace Jobs.Tests;
 
 public sealed class ProcessNewMessageHandlerTests
 {

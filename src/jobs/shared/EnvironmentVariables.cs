@@ -1,4 +1,4 @@
-namespace MessageWorker.Shared;
+namespace Jobs.Shared;
 
 public static class EnvironmentVariables
 {

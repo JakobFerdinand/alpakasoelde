@@ -58,7 +58,7 @@ public sealed class SendMessage
 
 	public sealed record ValidationProblem(IReadOnlyCollection<string> Errors, string Detail);
 
-	/// <summary>Vertrag mit dem <c>message-worker</c> (Queue <c>new-message</c>): dieselben JSON-Namen wie dort.</summary>
+	/// <summary>Vertrag mit dem <c>jobs</c> (Queue <c>new-message</c>): dieselben JSON-Namen wie dort.</summary>
 	public sealed record NewMessage(string Id, string Name, string Email, string? Phone, string Message);
 
 	public interface IMessageQueue
@@ -80,7 +80,7 @@ public sealed class SendMessage
 
 	/// <summary>
 	/// Prüft die Eingabe und reiht sie ein. Spam-Prüfung, Speichern, E-Mail und Push übernimmt der
-	/// <c>message-worker</c>; die Queue hält die Nachricht, auch wenn er gerade nicht läuft.
+	/// <c>jobs</c>; die Queue hält die Nachricht, auch wenn er gerade nicht läuft.
 	/// </summary>
 	public sealed class Handler(IMessageQueue queue)
 	{
