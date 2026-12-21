@@ -6,7 +6,8 @@ using dashboard_api.shared.entities;
 namespace DashboardApi.Tests.Fakes;
 internal sealed class InMemoryAbrechnungStore(params AbrechnungEntity[] seed) : IAbrechnungStore
 {
-	public List<AbrechnungEntity> Entities { get; } = [.. seed];
+	/// <summary>Gespeicherter Stand; Handler sehen davon nur Kopien, wie bei einer Table-Abfrage.</summary>
+	public List<AbrechnungEntity> Entities { get; } = [.. seed.Select(e => e.Kopie())];
 
 	public int UpdateCount { get; private set; }
 
@@ -15,26 +16,48 @@ internal sealed class InMemoryAbrechnungStore(params AbrechnungEntity[] seed) : 
 	public bool FailNextTransaction { get; set; }
 	private int _version;
 
+	private ETag NaechstesETag() => new((++_version).ToString());
+
 	public Task<IReadOnlyList<AbrechnungEntity>> GetAllAsync(CancellationToken cancellationToken)
-		=> Task.FromResult<IReadOnlyList<AbrechnungEntity>>(Entities);
+	{
+		EnsureETags();
+		return Task.FromResult<IReadOnlyList<AbrechnungEntity>>([.. Entities.Select(e => e.Kopie())]);
+	}
 
 	public Task<AbrechnungEntity?> GetByIdAsync(string id, CancellationToken cancellationToken)
-		=> Task.FromResult(Entities.Find(e => e.RowKey == id));
+	{
+		EnsureETags();
+		return Task.FromResult(Entities.Find(e => e.RowKey == id)?.Kopie());
+	}
+
+	/// <summary>Bestand, den ein Test direkt in <see cref="Entities"/> angelegt hat, bekommt wie in Azure Table ein ETag.</summary>
+	private void EnsureETags()
+	{
+		foreach (var e in Entities.Where(e => e.ETag == default)) e.ETag = NaechstesETag();
+	}
 
 	public Task AddAsync(AbrechnungEntity entity, CancellationToken cancellationToken)
 	{
-		Entities.Add(entity);
+		if (Entities.Exists(e => e.RowKey == entity.RowKey))
+			throw new RequestFailedException((int)HttpStatusCode.Conflict, "Already exists");
+		var gespeichert = entity.Kopie();
+		gespeichert.ETag = NaechstesETag();
+		Entities.Add(gespeichert);
 		return Task.CompletedTask;
 	}
 
+	/// <summary>Wie <c>UpdateEntityAsync(entity, entity.ETag)</c>: ein leeres ETag gilt unbedingt, ein abweichendes scheitert mit 412.</summary>
 	public Task UpdateAsync(AbrechnungEntity entity, CancellationToken cancellationToken)
 	{
-		UpdateCount++;
+		EnsureETags();
 		int index = Entities.FindIndex(e => e.RowKey == entity.RowKey);
-		if (index >= 0)
-		{
-			Entities[index] = entity;
-		}
+		if (index < 0) throw new RequestFailedException((int)HttpStatusCode.NotFound, "Not found");
+		if (entity.ETag != default && Entities[index].ETag != entity.ETag)
+			throw new RequestFailedException((int)HttpStatusCode.PreconditionFailed, "Concurrent modification");
+		var gespeichert = entity.Kopie();
+		gespeichert.ETag = NaechstesETag();
+		Entities[index] = gespeichert;
+		UpdateCount++;
 		return Task.CompletedTask;
 	}
 
@@ -43,7 +66,7 @@ internal sealed class InMemoryAbrechnungStore(params AbrechnungEntity[] seed) : 
 		int index = Entities.FindIndex(e => e.RowKey == id);
 		if (index < 0)
 		{
-			throw new RequestFailedException((int)HttpStatusCode.NotFound, "boom");
+			throw new RequestFailedException((int)HttpStatusCode.NotFound, "Not found");
 		}
 		Entities.RemoveAt(index);
 		DeleteCount++;
@@ -58,6 +81,7 @@ internal sealed class InMemoryAbrechnungStore(params AbrechnungEntity[] seed) : 
 			throw new RequestFailedException(412, "Concurrent modification");
 		}
 		Assert.Equal(vorgaenge.Count, vorgaenge.Select(v => v.Entity.RowKey).Distinct().Count());
+		EnsureETags();
 		foreach (var vorgang in vorgaenge)
 		{
 			var bestand = Entities.Find(e => e.RowKey == vorgang.Entity.RowKey);
@@ -76,7 +100,7 @@ internal sealed class InMemoryAbrechnungStore(params AbrechnungEntity[] seed) : 
 				continue;
 			}
 			var gespeichert = vorgang.Entity.Kopie();
-			gespeichert.ETag = new ETag((++_version).ToString());
+			gespeichert.ETag = NaechstesETag();
 			if (index < 0) Entities.Add(gespeichert);
 			else { Entities[index] = gespeichert; UpdateCount++; }
 		}

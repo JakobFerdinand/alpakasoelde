@@ -15,8 +15,7 @@ public sealed class RedeemGutscheinHandlerTests
     [Fact]
     public async Task Redeeming_an_open_gutschein_stores_the_date_without_its_time_component()
     {
-        GutscheinEntity gutschein = InMemoryGutscheinStore.Gutschein("202501", Kaufdatum);
-        InMemoryGutscheinStore store = new(gutschein);
+        InMemoryGutscheinStore store = new(InMemoryGutscheinStore.Gutschein("202501", Kaufdatum));
 
         var (result, error) = await CreateHandler(store).HandleAsync(
             new RedeemGutschein.RedeemCommand("202501", "2025-06-15T14:30:00"),
@@ -26,7 +25,7 @@ public sealed class RedeemGutscheinHandlerTests
         Assert.NotNull(result);
         Assert.Equal("202501", result.Gutscheinnummer);
         Assert.Equal("2025-06-15", result.EingeloestAm);
-        Assert.Equal(new DateTimeOffset(2025, 6, 15, 0, 0, 0, TimeSpan.Zero), gutschein.EingeloestAm);
+        Assert.Equal(new DateTimeOffset(2025, 6, 15, 0, 0, 0, TimeSpan.Zero), store.Entities.Single().EingeloestAm);
         Assert.Equal(1, store.UpdateCount);
     }
 
@@ -38,8 +37,7 @@ public sealed class RedeemGutscheinHandlerTests
     [InlineData("2025-06-15T01:30:00+02:00")]
     public async Task The_redemption_day_does_not_depend_on_the_host_time_zone(string eingeloestAm)
     {
-        GutscheinEntity gutschein = InMemoryGutscheinStore.Gutschein("202501", Kaufdatum);
-        InMemoryGutscheinStore store = new(gutschein);
+        InMemoryGutscheinStore store = new(InMemoryGutscheinStore.Gutschein("202501", Kaufdatum));
 
         var (result, error) = await CreateHandler(store).HandleAsync(
             new RedeemGutschein.RedeemCommand("202501", eingeloestAm),
@@ -47,7 +45,7 @@ public sealed class RedeemGutscheinHandlerTests
 
         Assert.Null(error);
         Assert.Equal("2025-06-15", result!.EingeloestAm);
-        Assert.Equal(new DateTimeOffset(2025, 6, 15, 0, 0, 0, TimeSpan.Zero), gutschein.EingeloestAm);
+        Assert.Equal(new DateTimeOffset(2025, 6, 15, 0, 0, 0, TimeSpan.Zero), store.Entities.Single().EingeloestAm);
     }
 
     [Fact]
