@@ -118,8 +118,8 @@ internal static class KassenVerknuepfungen
 	{
 		if (KassenArt(entity.Art) is null) return "Nur Einnahmen und Ausgaben können eine Kassenbewegung zuordnen.";
 		if (!KassenPersonen.IstGueltig(person)) return KassenPersonen.AuswahlFehler;
-		if (!entity.Bezahlt) return "Eine offene Einnahme kann noch nicht mit einer Barentnahme verknüpft werden.";
-		if (!double.IsFinite(entity.Betrag) || entity.Betrag <= 0) return "Für eine Verknüpfung muss der Betrag größer als 0 sein.";
+		if (!entity.Bezahlt) return BuchungsRegeln.Meldung("verknuepfungOffeneEinnahme");
+		if (!double.IsFinite(entity.Betrag) || entity.Betrag <= 0) return BuchungsRegeln.Meldung("verknuepfungBetrag");
 		return null;
 	}
 }

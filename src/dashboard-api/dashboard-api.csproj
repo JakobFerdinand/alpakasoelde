@@ -25,6 +25,10 @@
     <PackageReference Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The dashboard imports this catalog too, so both sides share one wording. -->
+    <EmbeddedResource Include="features/abrechnung/buchungsregeln.json" LogicalName="buchungsregeln.json" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- The test project exercises the internal query parsing of the pageviews endpoints. -->
     <InternalsVisibleTo Include="dashboard-api-tests" />
   </ItemGroup>

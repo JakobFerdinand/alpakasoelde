@@ -70,7 +70,7 @@ public sealed class AbrechnungHandlerTests
 			new BuchungsCommand("ausgabe", "2025-02-14", "Heufutter", "  ", null, null, null, 120, null, null, null),
 			TestContext.Current.CancellationToken);
 
-		Assert.Equal("Die Kategorie darf nicht leer sein.", error);
+		Assert.Equal("Bitte eine Kategorie angeben.", error);
 		Assert.Empty(store.Entities);
 	}
 
@@ -121,7 +121,7 @@ public sealed class AbrechnungHandlerTests
 			new BuchungsCommand("ausgabe", "2025-06-01", "Luftbuchung", null, null, null, null, 0, null, null, null),
 			TestContext.Current.CancellationToken);
 
-		Assert.Equal("Eine Ausgabe ohne Betrag muss mindestens ein Alpaka zugeordnet bekommen.", error);
+		Assert.Equal("Bei Betrag 0 bitte mindestens ein Alpaka auswählen.", error);
 		Assert.Empty(store.Entities);
 	}
 

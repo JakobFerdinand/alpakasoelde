@@ -1,0 +1,19 @@
+{
+  "personen": ["Marlene Diermair", "Jakob Wegenschimmel"],
+  "meldungen": {
+    "datum": "Bitte ein Datum angeben.",
+    "bezeichnung": "Bitte eine Bezeichnung angeben.",
+    "einnahmeAnzahl": "Die Anzahl muss größer als 0 sein.",
+    "einnahmeEinzelpreis": "Der Einzelpreis muss größer als 0 sein.",
+    "kassenPerson": "Bitte eine Person auswählen.",
+    "kassenBetrag": "Der Betrag muss größer als 0 sein.",
+    "ausgabeBetrag": "Der Betrag darf nicht negativ sein.",
+    "ausgabeEreignis": "Bei Betrag 0 bitte mindestens ein Alpaka auswählen.",
+    "ausgabeKategorie": "Bitte eine Kategorie angeben.",
+    "verknuepfungPerson": "Bitte eine Person für die Verknüpfung auswählen.",
+    "verknuepfungAuswahl": "Bitte eine vorhandene Kassenbewegung auswählen oder eine neue anlegen.",
+    "verknuepfungOffeneEinnahme": "Eine offene Einnahme kann noch nicht mit einer Barentnahme verknüpft werden.",
+    "verknuepfungBetrag": "Für eine Verknüpfung muss der Betrag größer als 0 sein.",
+    "gutscheinBetrag": "Der Betrag muss größer als 0 sein."
+  }
+}

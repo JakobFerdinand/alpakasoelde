@@ -124,12 +124,12 @@ public static class AbrechnungValidierung
 			double anzahl = command.Anzahl ?? 1;
 			if (anzahl <= 0)
 			{
-				return (null, "Die Anzahl muss größer als 0 sein.");
+				return (null, BuchungsRegeln.Meldung("einnahmeAnzahl"));
 			}
 
 			if (command.Einzelpreis is null or <= 0)
 			{
-				return (null, "Der Einzelpreis muss größer als 0 sein.");
+				return (null, BuchungsRegeln.Meldung("einnahmeEinzelpreis"));
 			}
 
 			string? person = string.IsNullOrWhiteSpace(command.Person)
@@ -158,13 +158,13 @@ public static class AbrechnungValidierung
 
 			if (command.Betrag is null or <= 0)
 			{
-				return (null, "Der Betrag muss größer als 0 sein.");
+				return (null, BuchungsRegeln.Meldung("kassenBetrag"));
 			}
 
 			string? person = command.Person?.Trim();
 			if (!KassenPersonen.IstGueltig(person))
 			{
-				return (null, KassenPersonen.AuswahlFehler);
+				return (null, BuchungsRegeln.Meldung("kassenPerson"));
 			}
 
 			entity.Anzahl = 1;
@@ -178,19 +178,19 @@ public static class AbrechnungValidierung
 		{
 			if (command.Betrag is null or < 0)
 			{
-				return (null, "Der Betrag darf nicht negativ sein.");
+				return (null, BuchungsRegeln.Meldung("ausgabeBetrag"));
 			}
 
 			// Betrag 0 ist ein reines Ereignis ohne Kosten und braucht einen Tierbezug.
 			if (command.Betrag.Value == 0 && alpakaIds.Count == 0)
 			{
-				return (null, "Eine Ausgabe ohne Betrag muss mindestens ein Alpaka zugeordnet bekommen.");
+				return (null, BuchungsRegeln.Meldung("ausgabeEreignis"));
 			}
 
 			string kategorie = command.Kategorie?.Trim() ?? string.Empty;
 			if (command.Betrag.Value > 0 && kategorie.Length == 0)
 			{
-				return (null, "Die Kategorie darf nicht leer sein.");
+				return (null, BuchungsRegeln.Meldung("ausgabeKategorie"));
 			}
 
 			if (kategorie.Length > 100)

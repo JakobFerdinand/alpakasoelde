@@ -2,11 +2,11 @@ namespace DashboardApi.Features.Abrechnung;
 
 public static class KassenPersonen
 {
-	public const string Marlene = "Marlene Diermair";
-	public const string Jakob = "Jakob Wegenschimmel";
-	public const string AuswahlFehler = "Bitte Marlene Diermair oder Jakob Wegenschimmel als Person auswählen.";
+	public static readonly string Marlene = BuchungsRegeln.Personen[0];
+	public static readonly string Jakob = BuchungsRegeln.Personen[1];
+	public static string AuswahlFehler => BuchungsRegeln.Meldung("kassenPerson");
 
-	public static bool IstGueltig(string? person) => person is Marlene or Jakob;
+	public static bool IstGueltig(string? person) => person is not null && BuchungsRegeln.Personen.Contains(person);
 
 	/// <summary>Alte Kassenbewegungen ohne Person gehören Marlene; neue Buchungen verlangen eine Auswahl.</summary>
 	public static string? FuerBestand(string art, string? person) =>
