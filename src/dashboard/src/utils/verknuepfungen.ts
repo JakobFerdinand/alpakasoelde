@@ -63,11 +63,10 @@ export const kassenbuchZeilen = (
   for (const eintrag of auswahl) {
     if (gesehen.has(eintrag.id)) continue;
     const partner = nachId.get(eintrag.gegenbuchungId ?? '');
+    // Der Server schreibt Paare nur atomisch; gegenseitig gesetzt und von passender Kassenart genügt hier.
     const verbunden =
       !!partner &&
       partner.id !== eintrag.id &&
-      (eintrag.quelle === 'buchung' || eintrag.art === 'einnahme') &&
-      (partner.quelle === 'buchung' || partner.art === 'einnahme') &&
       partner.gegenbuchungId === eintrag.id &&
       (kassenArtVon(eintrag.art) === partner.art || kassenArtVon(partner.art) === eintrag.art);
     const buchungen = verbunden
