@@ -8,8 +8,8 @@
 - A Gutschein's RowKey is its Gutscheinnummer in `{year}{NN}` form; the server assigns it from the Kaufdatum year when left empty and rejects collisions with 'Die angegebene Gutscheinnummer existiert bereits.'
 - Ereignisse sind Abrechnungs-Ausgaben mit Tierbezug: `AlpakaIds` (';'-getrennt) in der Abrechnung-Entity, Betrag 0 nur mit Tierbezug (see `docs/adr/0003-ereignisse-sind-abrechnungs-ausgaben.md`); die `events`-Tabelle und `/api/events` sind entfallen.
 - `GET /api/abrechnung` merges two sources; `g:` voucher data stays read-only, only its Barentnahme link is editable; `KassenVerknuepfungen.LeseAsync` filters the Gutschein anchors from money rows (ADR 0005). `?jahr=alle` skips the year filter.
-- Wortlaut der Buchungsregeln und Kassen-Personen stehen nur in `features/abrechnung/buchungsregeln.json`, das das Dashboard ebenfalls importiert; kein Text doppelt schreiben.
-- Kassenbewegungen verlangen `Person` aus `KassenPersonen`; Altbestand ohne Person wird beim Lesen Marlene Diermair zugeordnet, ohne Schreibzugriff im Leseweg.
+- Wortlaut der Validierungsregeln des Dashboards und die Kassen-Personen stehen nur in `features/abrechnung/buchungsregeln.json`, das das Dashboard ebenfalls importiert; kein Text doppelt schreiben.
+- Kassenbewegungen verlangen `Person` aus dem Katalog (`BuchungsRegeln.Personen`); Altbestand ohne Person wird beim Lesen Marlene Diermair zugeordnet, ohne Schreibzugriff im Leseweg.
 - Verknüpfte Einnahme/Barentnahme und Ausgabe/Bareinlage nur über `KassenVerknuepfungen` (Anlegen, Ändern, Löschen, Gutschein-Anker) atomisch mit ETags schreiben; fehlendes `KassenVerknuepfung` erhält die Verbindung, Lösen behält beide Buchungen (ADR 0005).
 - Produkte have no delete endpoint: set `SortimentAus` instead, and reject duplicate names case-insensitively.
 - The assistant talks to Azure OpenAI through `Microsoft.Agents.AI` and the `OpenAI` SDK; keep this stack to itself instead of unifying it with `website-api`'s `Azure.AI.OpenAI`.
