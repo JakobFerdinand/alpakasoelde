@@ -5,5 +5,5 @@ namespace DashboardApi.Tests.Fakes;
 
 internal static class Kasse
 {
-	public static KassenVerknuepfungen Fuer(IAbrechnungStore store) => new(store, NullLogger<KassenVerknuepfungen>.Instance);
+	public static KassenVerknuepfungen Fuer(IAbrechnungStore store) => new(store, new InMemoryPersonenStore(TestPersonen.Eins, TestPersonen.Zwei), NullLogger<KassenVerknuepfungen>.Instance);
 }

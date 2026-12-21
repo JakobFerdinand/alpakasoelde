@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { AbrechnungEintrag } from '../../utils/abrechnung';
   import { formatCurrency, formatDate } from '../../utils/formatters';
-  import { KASSEN_PERSONEN } from '../../utils/buchungsregeln';
+  import { kassenPersonen } from '../../utils/kassenPersonen';
   import { passendeKassenbewegungen } from '../../utils/verknuepfungen';
 
   let {
@@ -54,7 +54,7 @@
           aria-label={art === 'ausgabe' ? 'Privat bezahlt von' : 'Direkte Barentnahme durch'}
         >
           <option value="" disabled={!!gegenbuchungId}>Keine Verknüpfung</option>
-          {#each KASSEN_PERSONEN as name}<option value={name}>{name}</option>{/each}
+          {#each kassenPersonen() as name}<option value={name}>{name}</option>{/each}
         </select>
       </label>
       {#if person && !gegenbuchungId}

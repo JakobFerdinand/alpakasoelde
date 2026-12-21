@@ -1,3 +1,4 @@
+import { EINS, ZWEI } from './fixtures/personen';
 import { describe, expect, test } from 'vitest';
 import { eintrag } from './fixtures/eintrag';
 import {
@@ -18,7 +19,7 @@ describe('Bestehende Kassenbewegungen zuordnen', () => {
         eintrag({ ...basis, id: 'alt' }),
         eintrag({ ...basis, id: 'neu', datum: '2026-01-01' }),
         eintrag({ ...basis, id: 'verwendet', gegenbuchungId: 'andere' }),
-        eintrag({ ...basis, id: 'andere-person', person: 'Jakob Wegenschimmel' }),
+        eintrag({ ...basis, id: 'andere-person', person: ZWEI }),
         eintrag({ ...basis, id: 'anderer-betrag', betrag: 1900 }),
         eintrag({
           ...basis,
@@ -27,12 +28,13 @@ describe('Bestehende Kassenbewegungen zuordnen', () => {
         }),
         eintrag({ ...basis, id: 'gutschein', quelle: 'gutschein' }),
       ];
-      expect(
-        passendeKassenbewegungen(daten, art, 'Marlene Diermair', 2000).map((b) => b.id),
-      ).toEqual(['neu', 'alt']);
-      expect(
-        passendeKassenbewegungen(daten, art, 'Jakob Wegenschimmel', 2000).map((b) => b.id),
-      ).toEqual(['andere-person']);
+      expect(passendeKassenbewegungen(daten, art, EINS, 2000).map((b) => b.id)).toEqual([
+        'neu',
+        'alt',
+      ]);
+      expect(passendeKassenbewegungen(daten, art, ZWEI, 2000).map((b) => b.id)).toEqual([
+        'andere-person',
+      ]);
     },
   );
 
@@ -40,17 +42,17 @@ describe('Bestehende Kassenbewegungen zuordnen', () => {
     const buchung = eintrag({
       art: 'einnahme',
       person: 'Kundin',
-      privatPerson: 'Jakob Wegenschimmel',
+      privatPerson: ZWEI,
       gegenbuchungId: 'entnahme',
     });
     expect(buchung).toMatchObject({
       person: 'Kundin',
-      privatPerson: 'Jakob Wegenschimmel',
+      privatPerson: ZWEI,
       gegenbuchungId: 'entnahme',
     });
-    expect(eintrag({ gegenbuchungId: 'einlage', privatPerson: 'Marlene Diermair' })).toMatchObject({
+    expect(eintrag({ gegenbuchungId: 'einlage', privatPerson: EINS })).toMatchObject({
       gegenbuchungId: 'einlage',
-      privatPerson: 'Marlene Diermair',
+      privatPerson: EINS,
     });
   });
 });
@@ -89,7 +91,7 @@ describe('Reihenfolge und zusammenhängende Buchungen', () => {
           ...basis,
           id: 'kasse-b',
           art: 'barentnahme',
-          person: 'Marlene Diermair',
+          person: EINS,
           datum: '2026-01-01',
           gegenbuchungId: 'b',
         }),
@@ -99,7 +101,7 @@ describe('Reihenfolge und zusammenhängende Buchungen', () => {
           ...basis,
           id: 'kasse-a',
           art: 'barentnahme',
-          person: 'Jakob Wegenschimmel',
+          person: ZWEI,
           gegenbuchungId: 'a',
         }),
         eintrag({ ...basis, id: 'a', person: 'Anna', gegenbuchungId: 'kasse-a' }),

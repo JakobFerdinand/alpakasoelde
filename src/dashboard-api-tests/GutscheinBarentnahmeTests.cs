@@ -19,12 +19,12 @@ public sealed class GutscheinBarentnahmeTests
 	}
 
 	[Theory]
-	[InlineData("202601", "{\"person\":\"Marlene Diermair\"}", HttpStatusCode.OK)]
+	[InlineData("202601", "{\"person\":\"Person Eins\"}", HttpStatusCode.OK)]
 	[InlineData("202601", "{\"loesen\":true}", HttpStatusCode.OK)]
 	[InlineData("202601", "null", HttpStatusCode.BadRequest)]
 	[InlineData("202601", "{", HttpStatusCode.BadRequest)]
 	[InlineData("202601", "{}", HttpStatusCode.BadRequest)]
-	[InlineData("fehlt", "{\"person\":\"Marlene Diermair\"}", HttpStatusCode.NotFound)]
+	[InlineData("fehlt", "{\"person\":\"Person Eins\"}", HttpStatusCode.NotFound)]
 	public async Task Http_Vertrag_verarbeitet_Zuordnung_Loesen_und_ungueltige_Anfragen(string nummer, string json, HttpStatusCode status)
 	{
 		InMemoryAbrechnungStore store = new();
@@ -49,12 +49,12 @@ public sealed class GutscheinBarentnahmeTests
 		InMemoryAbrechnungStore store = new();
 		var gutscheine = Gutscheine();
 		var handler = new SetGutscheinBarentnahme.Handler(Kasse.Fuer(store), gutscheine);
-		var (result, error) = await handler.HandleAsync("202601", new(KassenPersonen.Marlene), Ct);
+		var (result, error) = await handler.HandleAsync("202601", new(TestPersonen.Eins), Ct);
 		Assert.Null(error);
 		Assert.Equal("g:202601", result!.Id);
 		Assert.Equal("gutschein", result.Quelle);
 		Assert.Equal("Kundin", result.Person);
-		Assert.Equal(KassenPersonen.Marlene, result.PrivatPerson);
+		Assert.Equal(TestPersonen.Eins, result.PrivatPerson);
 		var entnahme = Assert.Single(store.Entities, b => b.Art == "barentnahme");
 		Assert.Equal(result.Id, entnahme.GegenbuchungId);
 		Assert.Equal(entnahme.RowKey, result.GegenbuchungId);
@@ -68,10 +68,10 @@ public sealed class GutscheinBarentnahmeTests
 		Assert.Equal(0, gutscheine.UpdateCount);
 		string json = JsonSerializer.Serialize(AssistantTables.Abrechnung.Liste(liste, 2026));
 		Assert.DoesNotContain("Kundin", json);
-		Assert.DoesNotContain("Marlene", json);
+		Assert.DoesNotContain(TestPersonen.Eins, json);
 		Assert.DoesNotContain("PrivatPerson", json);
 		// Wiederholte Anfragen erzeugen keine weitere Entnahme.
-		await handler.HandleAsync("202601", new(KassenPersonen.Marlene), Ct);
+		await handler.HandleAsync("202601", new(TestPersonen.Eins), Ct);
 		Assert.Equal(2, store.Entities.Count);
 	}
 
@@ -83,7 +83,7 @@ public sealed class GutscheinBarentnahmeTests
 		InMemoryAbrechnungStore store = new(cash);
 		var gutscheine = Gutscheine();
 		var handler = new SetGutscheinBarentnahme.Handler(Kasse.Fuer(store), gutscheine);
-		var (_, error) = await handler.HandleAsync("202601", new(KassenPersonen.Marlene, "cash"), Ct);
+		var (_, error) = await handler.HandleAsync("202601", new(TestPersonen.Eins, "cash"), Ct);
 		Assert.Null(error);
 		Assert.Equal(2, store.Entities.Count);
 		Assert.Equal(cash.Datum, store.Entities.Single(b => b.RowKey == "cash").Datum);
@@ -93,7 +93,7 @@ public sealed class GutscheinBarentnahmeTests
 		Assert.Equal("gutschein", Assert.Single(await get.HandleAsync(new(2026), Ct)).Quelle);
 		Assert.Equal(new[] { 2026, 2025 }, await get.HandleJahreAsync(Ct));
 		gutscheine.Entities.Add(InMemoryGutscheinStore.Gutschein("202602", cash.Datum));
-		var (_, doppelt) = await handler.HandleAsync("202602", new(KassenPersonen.Marlene, "cash"), Ct);
+		var (_, doppelt) = await handler.HandleAsync("202602", new(TestPersonen.Eins, "cash"), Ct);
 		Assert.Equal("Eine Buchung wurde zwischenzeitlich geändert oder bereits verknüpft. Bitte neu laden.", doppelt);
 		Assert.Equal(2, store.Entities.Count);
 	}
@@ -104,11 +104,11 @@ public sealed class GutscheinBarentnahmeTests
 		InMemoryAbrechnungStore store = new();
 		var gutscheine = Gutscheine();
 		var handler = new SetGutscheinBarentnahme.Handler(Kasse.Fuer(store), gutscheine);
-		await handler.HandleAsync("202601", new(KassenPersonen.Marlene), Ct);
-		var (result, error) = await handler.HandleAsync("202601", new(KassenPersonen.Jakob), Ct);
+		await handler.HandleAsync("202601", new(TestPersonen.Eins), Ct);
+		var (result, error) = await handler.HandleAsync("202601", new(TestPersonen.Zwei), Ct);
 		Assert.Null(error);
-		Assert.Equal(KassenPersonen.Jakob, result!.PrivatPerson);
-		Assert.Equal(KassenPersonen.Jakob, Assert.Single(store.Entities, b => b.Art == "barentnahme").Person);
+		Assert.Equal(TestPersonen.Zwei, result!.PrivatPerson);
+		Assert.Equal(TestPersonen.Zwei, Assert.Single(store.Entities, b => b.Art == "barentnahme").Person);
 		var (unlinked, unlinkError) = await handler.HandleAsync("202601", new(Loesen: true), Ct);
 		Assert.Null(unlinkError);
 		Assert.Null(unlinked!.GegenbuchungId);
@@ -116,7 +116,7 @@ public sealed class GutscheinBarentnahmeTests
 		Assert.Equal(2, (await new GetAbrechnung.Handler(Kasse.Fuer(store), gutscheine).HandleAlleAsync(Ct)).Count);
 		Assert.Equal("Kundin", Assert.Single(gutscheine.Entities).VerkauftAn);
 		// Der freigewordene Anker kann dieselbe Entnahme wieder verknüpfen.
-		await handler.HandleAsync("202601", new(KassenPersonen.Jakob, result.GegenbuchungId), Ct);
+		await handler.HandleAsync("202601", new(TestPersonen.Zwei, result.GegenbuchungId), Ct);
 		Assert.Equal(2, store.Entities.Count);
 	}
 
@@ -128,23 +128,23 @@ public sealed class GutscheinBarentnahmeTests
 		InMemoryAbrechnungStore store = new() { FailNextTransaction = true };
 		if (vorhandene) store.Entities.Add(InMemoryAbrechnungStore.Buchung("cash", "barentnahme", DateTimeOffset.UtcNow, 50));
 		var (_, error) = await new SetGutscheinBarentnahme.Handler(Kasse.Fuer(store), Gutscheine())
-			.HandleAsync("202601", new(KassenPersonen.Marlene, vorhandene ? "cash" : null), Ct);
+			.HandleAsync("202601", new(TestPersonen.Eins, vorhandene ? "cash" : null), Ct);
 		Assert.Equal("Eine Buchung wurde zwischenzeitlich geändert oder bereits verknüpft. Bitte neu laden.", error);
 		Assert.Equal(vorhandene ? 1 : 0, store.Entities.Count);
 		Assert.All(store.Entities, b => Assert.Null(b.GegenbuchungId));
 	}
 
 	[Theory]
-	[InlineData("bareinlage", 50, "Marlene Diermair")]
-	[InlineData("barentnahme", 49, "Marlene Diermair")]
-	[InlineData("barentnahme", 50, "Jakob Wegenschimmel")]
+	[InlineData("bareinlage", 50, "Person Eins")]
+	[InlineData("barentnahme", 49, "Person Eins")]
+	[InlineData("barentnahme", 50, "Person Zwei")]
 	public async Task Falsche_Art_Betraege_und_Personen_werden_abgelehnt(string art, double betrag, string person)
 	{
 		var cash = InMemoryAbrechnungStore.Buchung("cash", art, DateTimeOffset.UtcNow, betrag);
 		cash.Person = person;
 		InMemoryAbrechnungStore store = new(cash);
 		var (_, error) = await new SetGutscheinBarentnahme.Handler(Kasse.Fuer(store), Gutscheine())
-			.HandleAsync("202601", new(KassenPersonen.Marlene, "cash"), Ct);
+			.HandleAsync("202601", new(TestPersonen.Eins, "cash"), Ct);
 		Assert.NotNull(error);
 		Assert.Null(Assert.Single(store.Entities).GegenbuchungId);
 	}
@@ -154,7 +154,7 @@ public sealed class GutscheinBarentnahmeTests
 	{
 		InMemoryAbrechnungStore store = new();
 		var handler = new SetGutscheinBarentnahme.Handler(Kasse.Fuer(store), Gutscheine());
-		var (_, fehlt) = await handler.HandleAsync("fehlt", new(KassenPersonen.Marlene), Ct);
+		var (_, fehlt) = await handler.HandleAsync("fehlt", new(TestPersonen.Eins), Ct);
 		var (_, person) = await handler.HandleAsync("202601", new("Unbekannt"), Ct);
 		var (_, leer) = await handler.HandleAsync("202601", new(), Ct);
 		Assert.Equal(SetGutscheinBarentnahme.Handler.NichtGefunden, fehlt);
@@ -171,13 +171,13 @@ public sealed class GutscheinBarentnahmeTests
 		InMemoryAbrechnungStore store = new();
 		var gutscheine = Gutscheine();
 		var handler = new SetGutscheinBarentnahme.Handler(Kasse.Fuer(store), gutscheine);
-		var (result, _) = await handler.HandleAsync("202601", new(KassenPersonen.Marlene), Ct);
+		var (result, _) = await handler.HandleAsync("202601", new(TestPersonen.Eins), Ct);
 		var update = new UpdateAbrechnungEintrag.Handler(Kasse.Fuer(store), NullLogger<UpdateAbrechnungEintrag.Handler>.Instance);
 		var command = new BuchungsCommand("einnahme", "2026-12-01", "Falsch", null, "Falsch", 1, 100, 100, true, null, null);
 		var (_, fehler) = await update.HandleAsync(new(result!.Id), command, Ct);
 		Assert.NotNull(fehler);
 		var (_, betragFehler) = await update.HandleAsync(new(result.GegenbuchungId!),
-			command with { Art = "barentnahme", Person = KassenPersonen.Marlene }, Ct);
+			command with { Art = "barentnahme", Person = TestPersonen.Eins }, Ct);
 		Assert.NotNull(betragFehler);
 		var delete = new DeleteAbrechnungEintrag.Handler(Kasse.Fuer(store));
 		foreach (string id in new[] { result.Id, result.GegenbuchungId! })

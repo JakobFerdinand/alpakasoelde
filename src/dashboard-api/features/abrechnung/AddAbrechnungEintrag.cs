@@ -52,7 +52,7 @@ public sealed class AddAbrechnungEintrag
 			var ergebnis = await kasse.AnlegenAsync(command, cancellationToken).ConfigureAwait(false);
 			if (!ergebnis.Erfolg) return (null, ergebnis.Meldung);
 			logger.LogInformation("Abrechnungsbuchung {Bezeichnung} gespeichert", ergebnis.Entity!.Bezeichnung);
-			return (AbrechnungProjektion.VonBuchung(ergebnis.Entity), null);
+			return (AbrechnungProjektion.VonBuchung(ergebnis.Entity, await kasse.PersonenAsync(cancellationToken).ConfigureAwait(false)), null);
 		}
 	}
 }

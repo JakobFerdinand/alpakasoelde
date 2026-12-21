@@ -69,7 +69,7 @@ public static class AbrechnungValidierung
 
 	/// <summary>Baut aus dem Command eine fertige Entity oder einen deutschen Fehler.</summary>
 	/// <remarks>PartitionKey und RowKey setzt der Aufrufer (Add: neu, Update: vom Bestand).</remarks>
-	public static (AbrechnungEntity? Entity, string? Fehler) Erstelle(BuchungsCommand command)
+	public static (AbrechnungEntity? Entity, string? Fehler) Erstelle(BuchungsCommand command, IReadOnlyList<string> personen)
 	{
 		string art = command.Art?.Trim().ToLowerInvariant() ?? string.Empty;
 		if (art is not (ArtEinnahme or ArtAusgabe or ArtBareinlage or ArtBarentnahme))
@@ -162,7 +162,7 @@ public static class AbrechnungValidierung
 			}
 
 			string? person = command.Person?.Trim();
-			if (!KassenPersonen.IstGueltig(person))
+			if (!KassenPersonen.IstGueltig(personen, person))
 			{
 				return (null, BuchungsRegeln.Meldung("kassenPerson"));
 			}

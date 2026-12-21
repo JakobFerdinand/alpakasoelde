@@ -14,7 +14,9 @@
   import Kassenbewegungen from './Kassenbewegungen.svelte';
   import Monatsraster from './Monatsraster.svelte';
   import Produkte from './Produkte.svelte';
-  import { devAlpakas, devEintraege, devProdukte } from '../../utils/devdaten';
+  import { devAlpakas, devEintraege, devPersonen, devProdukte } from '../../utils/devdaten';
+  import { ANZAHL_KASSEN_PERSONEN, setzeKassenPersonen } from '../../utils/kassenPersonen';
+  import PersonenEinrichtung from './PersonenEinrichtung.svelte';
   import { sortiereBuchungen as sortieren } from '../../utils/verknuepfungen';
 
   const gate = new RequestGate();
@@ -41,6 +43,8 @@
   const eintraege = $derived(
     alleEintraege?.filter((eintrag) => eintrag.datum.startsWith(`${jahr}-`)) ?? null,
   );
+  /** Die Kassen-Personen aus der API; null bis sie geladen sind. */
+  let personen = $state<string[] | null>(null);
   let produkte = $state<Produkt[] | null>(null);
   let alpakas = $state<{ id: string; name: string }[] | null>(null);
   let fehler = $state('');
@@ -62,7 +66,26 @@
   async function laden() {
     alleEintraege = null;
     fehler = '';
-    await eintraegeLaden();
+    await Promise.all([eintraegeLaden(), personenLaden()]);
+  }
+
+  const personenSetzen = (namen: string[]) => {
+    setzeKassenPersonen(namen);
+    personen = namen;
+  };
+
+  /** Die Namen der beiden Personen stehen nur in der Tabelle `personen`. */
+  async function personenLaden() {
+    const outcome = await apiRequest<string[]>('/api/personen', {
+      fallback: 'Die Personen konnten nicht geladen werden.',
+    });
+    if (outcome.ok && Array.isArray(outcome.data)) {
+      personenSetzen(outcome.data);
+    } else if (outcome.ok || outcome.kind !== 'aborted') {
+      console.error(outcome.ok ? 'Ungültige Personendaten.' : outcome.message);
+      if (!import.meta.env.PROD) personenSetzen(devPersonen);
+      else fehler = 'Die Personen konnten nicht geladen werden.';
+    }
   }
 
   /**
@@ -387,13 +410,15 @@
       <p class="status-message" class:error={statusIstFehler}>{status}</p>
     {/if}
 
-    {#if eintraege === null}
+    {#if eintraege === null || personen === null}
       {#if fehler}
         <p class="error">{fehler}</p>
         <button type="button" class="ghost-button" onclick={laden}>Erneut versuchen</button>
       {:else}
         <p class="loading-text loading">Abrechnung wird geladen</p>
       {/if}
+    {:else if personen.length !== ANZAHL_KASSEN_PERSONEN}
+      <PersonenEinrichtung onGespeichert={personenSetzen} />
     {:else}
       {#if tab === 'jahresabschluss'}
         <Jahresabschluss {jahr} {eintraege} />

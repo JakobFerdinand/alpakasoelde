@@ -37,7 +37,6 @@
     entwurfVonEintrag,
     istKassenPerson,
     kassenPerson,
-    KASSEN_PERSONEN,
     kategorieVorschlaege,
     kundenVorschlaege,
     leererEntwurf,
@@ -48,6 +47,7 @@
     type Entwurf,
     type Modus,
   } from '../../utils/buchungsregeln';
+  import { kassenPersonen } from '../../utils/kassenPersonen';
   import VorschlagsEingabe from './VorschlagsEingabe.svelte';
   import AlpakaAuswahl from './AlpakaAuswahl.svelte';
   import KassenVerknuepfungAuswahl from './KassenVerknuepfungAuswahl.svelte';
@@ -747,7 +747,7 @@
     disabled={!!entwurf.gegenbuchungId && !entwurf.verknuepfungLoesen}
   >
     <option value="" disabled>Person auswählen</option>
-    {#each KASSEN_PERSONEN as person (person)}
+    {#each kassenPersonen() as person (person)}
       <option value={person}>{person}</option>
     {/each}
   </select>
@@ -1247,7 +1247,7 @@
                       }}
                       onblur={() => void zelleSpeichern()}
                     >
-                      {#each KASSEN_PERSONEN as person (person)}
+                      {#each kassenPersonen() as person (person)}
                         <option value={person}>{person}</option>
                       {/each}
                     </select>

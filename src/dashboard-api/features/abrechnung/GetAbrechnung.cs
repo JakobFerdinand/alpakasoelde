@@ -85,7 +85,7 @@ public sealed class GetAbrechnung
 			List<EintragResult> eintraege = [];
 			var bestand = await kasse.LeseAsync(cancellationToken).ConfigureAwait(false);
 
-			eintraege.AddRange(bestand.Buchungen.Select(AbrechnungProjektion.VonBuchung));
+			eintraege.AddRange(bestand.Buchungen.Select(buchung => AbrechnungProjektion.VonBuchung(buchung, bestand.Personen)));
 
 			eintraege.AddRange(
 				(await _gutscheinStore.GetAllAsync(cancellationToken).ConfigureAwait(false))

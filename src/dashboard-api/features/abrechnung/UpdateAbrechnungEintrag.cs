@@ -58,7 +58,7 @@ public sealed class UpdateAbrechnungEintrag
 			if (ergebnis.Status == VerknuepfungsStatus.NichtGefunden) return (null, NichtGefunden);
 			if (!ergebnis.Erfolg) return (null, ergebnis.Meldung);
 			logger.LogInformation("Abrechnungsbuchung {Id} aktualisiert", command.Id);
-			return (AbrechnungProjektion.VonBuchung(ergebnis.Entity!), null);
+			return (AbrechnungProjektion.VonBuchung(ergebnis.Entity!, await kasse.PersonenAsync(cancellationToken).ConfigureAwait(false)), null);
 		}
 	}
 }

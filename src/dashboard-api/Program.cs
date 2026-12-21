@@ -7,6 +7,7 @@ using DashboardApi.Features.Alpakas;
 using DashboardApi.Features.Assistant;
 using DashboardApi.Features.Abrechnung;
 using DashboardApi.Features.Gutscheine;
+using DashboardApi.Features.Personen;
 using DashboardApi.Features.Messages;
 using DashboardApi.Features.PageViews;
 using DashboardApi.Features.Push;
@@ -118,6 +119,9 @@ var host = new HostBuilder()
         services.AddSingleton(_ => new QueueServiceClient(connectionString, new QueueClientOptions { MessageEncoding = QueueMessageEncoding.Base64 }));
         services.AddScoped<SendTestPush.IPushTestQueue, StoragePushTestQueue>();
         services.AddScoped<IGutscheinStore, TableGutscheinStore>();
+        services.AddScoped<GetPersonen.Handler>();
+        services.AddScoped<SetPersonen.Handler>();
+        services.AddScoped<IPersonenStore, TablePersonenStore>();
         services.AddScoped<KassenVerknuepfungen>();
         services.AddScoped<GetAbrechnung.Handler>();
         services.AddScoped<AddAbrechnungEintrag.Handler>();

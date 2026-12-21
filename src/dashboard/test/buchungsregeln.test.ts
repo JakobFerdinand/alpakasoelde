@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { EINS, ZWEI } from './fixtures/personen';
 import { describe, expect, test } from 'vitest';
+import { kassenPersonen, setzeKassenPersonen } from '../src/utils/kassenPersonen';
 import {
   ausgabeBezeichnungen,
   buchungVonEntwurf,
@@ -11,7 +13,6 @@ import {
   kategorieVorschlaege,
   kundenVorschlaege,
   kassenPerson,
-  KASSEN_PERSONEN,
   leererEntwurf,
   regelMeldungen,
   rundeBetrag,
@@ -66,10 +67,10 @@ describe('Buchungsregeln prüfen', () => {
     expect(validiereBuchung(kasse)).toStrictEqual([
       { regel: 'kassenPerson', meldung: regelMeldungen.kassenPerson },
     ]);
-    expect(validiereBuchung({ ...kasse, person: 'Marlene Diermair' })).toStrictEqual([]);
-    expect(
-      validiereBuchung({ ...kasse, person: 'Marlene Diermair', betrag: '0' }).map((v) => v.regel),
-    ).toContain('kassenBetrag');
+    expect(validiereBuchung({ ...kasse, person: EINS })).toStrictEqual([]);
+    expect(validiereBuchung({ ...kasse, person: EINS, betrag: '0' }).map((v) => v.regel)).toContain(
+      'kassenBetrag',
+    );
   });
 
   test('verbietet negative Ausgaben und Betrag 0 ohne Tierbezug', () => {
@@ -102,7 +103,7 @@ describe('Buchungsregeln prüfen', () => {
 
   test('prüft die Verknüpfungs-Voraussetzungen nur bei einer gewünschten Verknüpfung', () => {
     const verknuepft = (aenderungen: Partial<Entwurf>): Entwurf =>
-      entwurf({ privatPerson: 'Marlene Diermair', gegenbuchungAuswahl: 'neu', ...aenderungen });
+      entwurf({ privatPerson: EINS, gegenbuchungAuswahl: 'neu', ...aenderungen });
     expect(
       validiereBuchung(verknuepft({ privatPerson: 'Lisa' })).map((v) => v.regel),
     ).toStrictEqual(['verknuepfungPerson']);
@@ -179,7 +180,7 @@ describe('Buchung aus dem Entwurf bauen', () => {
       entwurf({
         art: 'barentnahme',
         bezeichnung: 'Barentnahme',
-        person: ' Jakob Wegenschimmel ',
+        person: ` ${ZWEI} `,
         betrag: '25,5',
         notiz: 'Kiosk',
       }),
@@ -188,7 +189,7 @@ describe('Buchung aus dem Entwurf bauen', () => {
       art: 'barentnahme',
       datum: '2026-05-04',
       bezeichnung: 'Barentnahme',
-      person: 'Jakob Wegenschimmel',
+      person: ZWEI,
       notiz: 'Kiosk',
       betrag: 25.5,
       kassenVerknuepfung: undefined,
@@ -201,19 +202,15 @@ describe('Buchung aus dem Entwurf bauen', () => {
       verknuepfungVonEntwurf(entwurf({ verknuepfungLoesen: true, privatPerson: 'Lisa' })),
     ).toStrictEqual({ loesen: true });
     expect(
-      verknuepfungVonEntwurf(
-        entwurf({ privatPerson: 'Marlene Diermair', gegenbuchungAuswahl: 'neu' }),
-      ),
-    ).toStrictEqual({ person: 'Marlene Diermair', buchungId: null });
+      verknuepfungVonEntwurf(entwurf({ privatPerson: EINS, gegenbuchungAuswahl: 'neu' })),
+    ).toStrictEqual({ person: EINS, buchungId: null });
     expect(
-      verknuepfungVonEntwurf(
-        entwurf({ privatPerson: 'Marlene Diermair', gegenbuchungAuswahl: 'kv-1' }),
-      ),
-    ).toStrictEqual({ person: 'Marlene Diermair', buchungId: 'kv-1' });
+      verknuepfungVonEntwurf(entwurf({ privatPerson: EINS, gegenbuchungAuswahl: 'kv-1' })),
+    ).toStrictEqual({ person: EINS, buchungId: 'kv-1' });
     // Eine Kassenbewegung selbst kann nicht verknüpft werden.
     expect(
       verknuepfungVonEntwurf(
-        entwurf({ art: 'bareinlage', bezeichnung: 'Bareinlage', privatPerson: 'Marlene Diermair' }),
+        entwurf({ art: 'bareinlage', bezeichnung: 'Bareinlage', privatPerson: EINS }),
       ),
     ).toBeUndefined();
   });
@@ -232,22 +229,32 @@ describe('KassenArt-Zuordnung (ADR 0005)', () => {
 });
 
 describe('KassenPersonen (ADR 0004)', () => {
-  test('kennt genau die beiden gültigen Personen', () => {
-    expect([...KASSEN_PERSONEN]).toStrictEqual(['Marlene Diermair', 'Jakob Wegenschimmel']);
+  test('kennt genau die beiden gesetzten Personen', () => {
+    expect([...kassenPersonen()]).toStrictEqual([EINS, ZWEI]);
+  });
+
+  test('kennt ohne Einrichtung keine Person und ordnet Altbestand niemandem zu', () => {
+    setzeKassenPersonen([]);
+    try {
+      expect(istKassenPerson(EINS)).toBe(false);
+      expect(kassenPerson('bareinlage', null)).toBeNull();
+    } finally {
+      setzeKassenPersonen([EINS, ZWEI]);
+    }
   });
 
   test('erkennt gültige Personen getrimmt', () => {
-    expect(istKassenPerson(' Marlene Diermair ')).toBe(true);
-    expect(istKassenPerson('Jakob Wegenschimmel')).toBe(true);
+    expect(istKassenPerson(` ${EINS} `)).toBe(true);
+    expect(istKassenPerson(ZWEI)).toBe(true);
     expect(istKassenPerson(null)).toBe(false);
     expect(istKassenPerson('')).toBe(false);
-    expect(istKassenPerson('Marlene')).toBe(false);
+    expect(istKassenPerson('Person')).toBe(false);
   });
 
-  test('ordnet Altbestand ohne Person beim Lesen Marlene Diermair zu', () => {
-    expect(kassenPerson('bareinlage', null)).toBe('Marlene Diermair');
-    expect(kassenPerson('barentnahme', ' ')).toBe('Marlene Diermair');
-    expect(kassenPerson('barentnahme', 'Jakob Wegenschimmel')).toBe('Jakob Wegenschimmel');
+  test('ordnet Altbestand ohne Person beim Lesen der ersten Person zu', () => {
+    expect(kassenPerson('bareinlage', null)).toBe(EINS);
+    expect(kassenPerson('barentnahme', ' ')).toBe(EINS);
+    expect(kassenPerson('barentnahme', ZWEI)).toBe(ZWEI);
     expect(kassenPerson('einnahme', null)).toBeNull();
     expect(kassenPerson('ausgabe', 'Lisa')).toBe('Lisa');
   });
@@ -263,20 +270,20 @@ describe('Bestehende Zeile in den Entwurf übernehmen', () => {
       betrag: 500,
       notiz: 'Start',
       gegenbuchungId: 'kv-9',
-      privatPerson: 'Marlene Diermair',
+      privatPerson: EINS,
     });
     expect(entwurfVonEintrag(zeile)).toStrictEqual(
       entwurf({
         art: 'bareinlage',
         datum: '2024-03-01',
         bezeichnung: 'Bareinlage',
-        person: 'Marlene Diermair',
+        person: EINS,
         notiz: 'Start',
         anzahl: '1',
         betrag: '500',
         einzelpreis: '0',
         gegenbuchungId: 'kv-9',
-        privatPerson: 'Marlene Diermair',
+        privatPerson: EINS,
         gegenbuchungAuswahl: 'kv-9',
       }),
     );
@@ -290,9 +297,9 @@ describe('Geteilter Regelkatalog', () => {
   );
   const katalog = JSON.parse(readFileSync(katalogPfad, 'utf8'));
 
-  test('liefert Wortlaut und Personen aus der Datei, die auch der Server einbettet', () => {
+  test('liefert den Wortlaut aus der Datei, die auch der Server einbettet', () => {
     expect(regelMeldungen).toStrictEqual(katalog.meldungen);
-    expect(KASSEN_PERSONEN).toStrictEqual(katalog.personen);
+    expect(katalog).not.toHaveProperty('personen');
     const csproj = readFileSync(resolve(katalogPfad, '../../../dashboard-api.csproj'), 'utf8');
     expect(csproj).toContain('<EmbeddedResource Include="features/abrechnung/buchungsregeln.json"');
   });
