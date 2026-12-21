@@ -172,16 +172,64 @@ h6 {
   color: var(--taubenblau);
 }
 
-.form-field input,
-.form-field textarea,
+/* Gleicher Look wie die Felder im Erfassungs-Sheet des Kassenbuchs. */
+.form-field input:not([type='checkbox']):not([type='radio']):not([type='file']),
 .form-field select {
-  padding: 0.75rem 0.85rem;
-  border: 1px solid rgb(var(--tinte) / 0.15);
-  border-radius: 0.5rem;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 2.9rem;
+  box-sizing: border-box;
+  padding: 0 0.75rem;
+  border: 1px solid rgb(var(--tinte) / 0.2);
+  border-radius: 0.6rem;
   font-family: inherit;
   font-size: 1rem;
-  background-color: var(--schurwolle);
+  background-color: var(--weiss);
   color: var(--taubenblau);
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.form-field textarea {
+  box-sizing: border-box;
+  padding: 0.7rem 0.75rem;
+  border: 1px solid rgb(var(--tinte) / 0.2);
+  border-radius: 0.6rem;
+  font-family: inherit;
+  font-size: 1rem;
+  background-color: var(--weiss);
+  color: var(--taubenblau);
+}
+
+.form-field select {
+  padding-right: 2rem;
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    calc(100% - 1.15rem) 1.25rem,
+    calc(100% - 0.8rem) 1.25rem;
+  background-size: 0.35rem 0.35rem;
+  background-repeat: no-repeat;
+}
+
+/* iOS setzt den Text nativer Datumsfelder oben: zentriert wie im Sheet. */
+.form-field input[type='date'] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.form-field input[type='date']::-webkit-date-and-time-value {
+  min-height: 1.5em;
+  margin: 0;
+  text-align: center;
+}
+
+.form-field input[type='date']::-webkit-datetime-edit {
+  padding: 0;
 }
 
 .form-field input:focus,
@@ -434,9 +482,10 @@ h6 {
   width: 100%;
   min-width: 0;
   max-width: 100%;
-  padding: 0.35rem 0.45rem;
+  min-height: 2.5rem;
+  padding: 0.35rem 0.75rem;
   border: 1px solid rgb(var(--tinte) / 0.2);
-  border-radius: 0.4rem;
+  border-radius: 0.6rem;
   font-family: inherit;
   font-size: 0.95rem;
   background: var(--weiss);

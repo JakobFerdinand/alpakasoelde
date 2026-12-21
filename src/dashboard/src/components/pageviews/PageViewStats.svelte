@@ -638,13 +638,14 @@
   }
 
   .date-label input[type='date'] {
-    border: 1px solid rgb(var(--tinte) / 0.15);
-    border-radius: 0.375rem;
-    padding: 0.4rem 0.6rem;
+    border: 1px solid rgb(var(--tinte) / 0.2);
+    border-radius: 0.6rem;
+    min-height: 2.5rem;
+    padding: 0.35rem 0.75rem;
     font-family: inherit;
     font-size: 0.85rem;
     color: var(--taubenblau);
-    background: var(--schurwolle);
+    background: var(--weiss);
   }
 
   .date-label input[type='date']:focus-visible {

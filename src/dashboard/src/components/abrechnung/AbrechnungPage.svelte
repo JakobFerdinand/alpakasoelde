@@ -445,12 +445,13 @@
   }
 
   .jahr-select {
-    padding: 0.5rem 0.75rem;
+    min-height: 2.5rem;
+    padding: 0.35rem 0.75rem;
     border: 1px solid rgb(var(--tinte) / 0.2);
-    border-radius: 0.5rem;
+    border-radius: 0.6rem;
     font-family: inherit;
     font-size: 1rem;
-    background: var(--schurwolle);
+    background: var(--weiss);
     color: var(--taubenblau);
   }
 

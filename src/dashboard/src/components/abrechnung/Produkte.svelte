@@ -302,9 +302,10 @@
     width: 9.5rem;
     min-width: 0;
     max-width: 100%;
-    padding: 0.35rem 0.45rem;
+    min-height: 2.5rem;
+    padding: 0.35rem 0.75rem;
     border: 1px solid rgb(var(--tinte) / 0.2);
-    border-radius: 0.4rem;
+    border-radius: 0.6rem;
     font-family: inherit;
     font-size: 0.9rem;
     background: var(--weiss);

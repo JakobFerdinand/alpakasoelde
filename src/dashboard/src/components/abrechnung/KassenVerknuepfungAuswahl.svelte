@@ -122,9 +122,10 @@
     width: 100%;
     min-width: 0;
     font: inherit;
-    padding: 0.4rem;
+    min-height: 2.5rem;
+    padding: 0.35rem 0.75rem;
     border: 1px solid rgb(var(--tinte) / 0.2);
-    border-radius: 0.4rem;
+    border-radius: 0.6rem;
     background: var(--weiss);
     color: var(--taubenblau);
   }

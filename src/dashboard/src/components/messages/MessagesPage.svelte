@@ -886,8 +886,8 @@
     flex: 1;
     font-family: inherit;
     font-size: 1rem;
-    border-radius: 0.5rem;
-    border: 1px solid rgb(var(--tinte) / 0.15);
+    border-radius: 0.6rem;
+    border: 1px solid rgb(var(--tinte) / 0.2);
     background-color: var(--weiss);
     color: inherit;
     padding: 0 0.5rem;

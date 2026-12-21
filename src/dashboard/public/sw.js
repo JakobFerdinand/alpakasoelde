@@ -9,7 +9,7 @@
  * iOS verlangt, dass jede Push-Nachricht eine sichtbare Mitteilung zeigt.
  */
 
-const VERSION = 'alpakasoelde-dashboard-v11';
+const VERSION = 'alpakasoelde-dashboard-v12';
 const SEITEN = `${VERSION}-seiten`;
 const ASSETS = `${VERSION}-assets`;
 

@@ -492,7 +492,7 @@
   .eingabe textarea {
     flex: 1;
     padding: 0.75rem 0.85rem;
-    border: 1px solid rgb(var(--tinte) / 0.15);
+    border: 1px solid rgb(var(--tinte) / 0.2);
     border-radius: 0.6rem;
     font-family: inherit;
     font-size: 1rem;
