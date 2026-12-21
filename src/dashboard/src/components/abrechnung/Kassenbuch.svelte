@@ -2111,19 +2111,20 @@
     background-repeat: no-repeat !important;
   }
 
-  /* iOS setzt den Text nativer Datumsfelder oben und mittig: hier vertikal
-     zentriert und linksbündig wie die übrigen Felder. */
+  /* iOS setzt den Text nativer Datumsfelder oben: hier horizontal und
+     vertikal zentriert. */
   .sheet :global(input[type='date']) {
     display: flex;
     align-items: center;
+    justify-content: center;
     min-height: 2.9rem;
-    text-align: left;
+    text-align: center;
   }
 
   .sheet :global(input[type='date']::-webkit-date-and-time-value) {
     min-height: 1.5em;
     margin: 0;
-    text-align: left;
+    text-align: center;
   }
 
   .sheet :global(input[type='date']::-webkit-datetime-edit) {
