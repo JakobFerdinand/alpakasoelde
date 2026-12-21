@@ -108,6 +108,7 @@ jobs:
   deploy:
     name: Deploy infrastructure
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    environment: production
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -149,5 +150,9 @@ jobs:
             --template-file infrastructure/main-subscription.bicep \
             --parameters infrastructure/main-subscription.bicepparam
 
-      - name: Sync Static Web App app settings from Key Vault
+      - name: Sync app settings from Key Vault and the GitHub environment
+        env:
+          VAPID_PUBLIC_KEY: ${{ vars.VAPID_PUBLIC_KEY }}
+          VAPID_SUBJECT: ${{ vars.VAPID_SUBJECT }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
         run: bash infrastructure/scripts/sync-swappsettings.sh

@@ -7,4 +7,4 @@
 - `ISpamClassifier` fails open by design: missing config or any OpenAI error classifies as legit; spam is stored with `IsSpam = true` and neither pushed nor emailed.
 - Push goes before the email and neither blocks the other; a device that rejects the push or a failing email makes the handler throw afterwards so that the queue retries, while missing VAPID or email settings are skipped without a retry.
 - Push is `WebPushProtocol.cs` (RFC 8291 aes128gcm, RFC 8292 vapid) without a package, because Apple rejects the `aesgcm` encoding that the `WebPush` package sends; change it only against the RFC test vector in the tests.
-- Push needs `VapidPublicKey`, `VapidPrivateKey` and `VapidSubject` together (`infrastructure/scripts/generate-vapid-keys.sh`); a 404/410 from the push service removes the subscription.
+- Push needs `VapidPublicKey`, `VapidPrivateKey` and `VapidSubject` together from the GitHub environment `production` (`infrastructure/scripts/generate-vapid-keys.sh`); a 404/410 from the push service removes the subscription.

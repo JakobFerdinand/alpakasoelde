@@ -29,12 +29,22 @@ if [[ "$cms_key" == WebsiteGitHubApp || "${1:-}" == --dashboard-only ]]; then
   DASHBOARD_KEYS+=(WebsiteGitHubApp)
 fi
 
-# Web Push stays off until generate-vapid-keys.sh has stored the whole key pair.
-vapid_count=$(az keyvault secret list --vault-name "$KEY_VAULT" --query "length([?name=='VapidPublicKey' || name=='VapidPrivateKey' || name=='VapidSubject'])" -o tsv)
-if [[ "$vapid_count" == 3 ]]; then
-  # The dashboard hands the public key to the browser; only the jobs app signs and sends.
-  DASHBOARD_KEYS+=(VapidPublicKey)
-  JOBS_KEYS+=(VapidPublicKey VapidPrivateKey VapidSubject)
+# Web Push values come from the GitHub environment (VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT),
+# not from Key Vault; see generate-vapid-keys.sh. Without any of them Web Push stays off.
+# The dashboard hands the public key to the browser; only the jobs app signs and sends.
+NO_EXTRA=()
+DASHBOARD_EXTRA=()
+JOBS_EXTRA=()
+vapid_set=0
+for name in VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY VAPID_SUBJECT; do
+  if [[ -n "${!name:-}" ]]; then vapid_set=$((vapid_set + 1)); fi
+done
+if [[ "$vapid_set" == 3 ]]; then
+  DASHBOARD_EXTRA+=("VapidPublicKey=$VAPID_PUBLIC_KEY")
+  JOBS_EXTRA+=("VapidPublicKey=$VAPID_PUBLIC_KEY" "VapidPrivateKey=$VAPID_PRIVATE_KEY" "VapidSubject=$VAPID_SUBJECT")
+elif [[ "$vapid_set" != 0 ]]; then
+  echo "VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT must be set together." >&2
+  exit 1
 fi
 
 # Key Vault secret names only allow alphanumerics and hyphens, so app setting
@@ -53,13 +63,18 @@ fetch_secret() {
 
 apply_to_site() {
   local site="$1"
-  local -a keys=("${@:2}")
+  local -n extra="$2"
+  local -a keys=("${@:3}")
   local -a args=()
   local key value
 
   for key in "${keys[@]}"; do
     value=$(fetch_secret "$key")
     args+=("$key=$value")
+  done
+  for key in "${extra[@]}"; do
+    args+=("$key")
+    keys+=("${key%%=*}")
   done
 
   echo "Applying app settings to $site: ${keys[*]}"
@@ -74,13 +89,18 @@ apply_to_site() {
 # overwrites the given settings, so the platform settings from Bicep stay.
 apply_to_function_app() {
   local app="$1"
-  local -a keys=("${@:2}")
+  local -n extra="$2"
+  local -a keys=("${@:3}")
   local -a args=()
   local key value
 
   for key in "${keys[@]}"; do
     value=$(fetch_secret "$key")
     args+=("$key=$value")
+  done
+  for key in "${extra[@]}"; do
+    args+=("$key")
+    keys+=("${key%%=*}")
   done
 
   echo "Applying app settings to $app: ${keys[*]}"
@@ -92,9 +112,9 @@ apply_to_function_app() {
 }
 
 if [[ "${1:-}" != --dashboard-only ]]; then
-  apply_to_site "$WEBSITE_SITE" "${WEBSITE_KEYS[@]}"
-  apply_to_function_app "$JOBS_APP" "${JOBS_KEYS[@]}"
+  apply_to_site "$WEBSITE_SITE" NO_EXTRA "${WEBSITE_KEYS[@]}"
+  apply_to_function_app "$JOBS_APP" JOBS_EXTRA "${JOBS_KEYS[@]}"
 fi
-apply_to_site "$DASHBOARD_SITE" "${DASHBOARD_KEYS[@]}"
+apply_to_site "$DASHBOARD_SITE" DASHBOARD_EXTRA "${DASHBOARD_KEYS[@]}"
 
-echo "App settings synced from Key Vault."
+echo "App settings synced from Key Vault and the GitHub environment."

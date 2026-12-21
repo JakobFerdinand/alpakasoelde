@@ -1,29 +1,23 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Creates the VAPID key pair for Web Push (new messages as notifications on the
-# installed dashboard app) and stores it in kv-alpakasoelde. Run it once; run
-# sync-swappsettings.sh (or the infra-deploy workflow) afterwards: the message
-# jobs app receives all three values, the dashboard only the public key.
+# Creates a VAPID key pair for Web Push (new messages as notifications on the installed
+# dashboard app) and prints the commands that store it in the GitHub environment
+# `production`. Nothing is written to Azure or GitHub; sync-swappsettings.sh (run by the
+# infra-deploy and website-editor workflows) copies the values into the app settings:
+# the jobs app receives all three, the dashboard only the public key.
 #
 # A new key pair invalidates every existing subscription: each device then has to
 # switch notifications off and on again in the dashboard settings.
 #
 # Usage: generate-vapid-keys.sh mailto:contact@example.at
 #
-# Requirements: az (logged in with write access to the vault), node.
-# The private key is never printed.
+# Requirements: node. The output contains the private key, so do not paste it anywhere else.
 
-KEY_VAULT="${KEY_VAULT:-kv-alpakasoelde}"
 SUBJECT="${1:-}"
 
 if [[ ! "$SUBJECT" =~ ^(mailto:|https://) ]]; then
   echo "Usage: $0 <mailto:address or https://url>  (the push services use it to reach the sender)" >&2
-  exit 1
-fi
-
-if az keyvault secret show --vault-name "$KEY_VAULT" --name VapidPrivateKey >/dev/null 2>&1; then
-  echo "A VAPID key pair already exists in $KEY_VAULT; delete the three Vapid* secrets first to replace it." >&2
   exit 1
 fi
 
@@ -37,9 +31,12 @@ console.log(pub + ' ' + jwk.d);
 public_key="${keys% *}"
 private_key="${keys#* }"
 
-for pair in "VapidPublicKey=$public_key" "VapidPrivateKey=$private_key" "VapidSubject=$SUBJECT"; do
-  az keyvault secret set --vault-name "$KEY_VAULT" --name "${pair%%=*}" --value "${pair#*=}" --only-show-errors >/dev/null
-  echo "Stored ${pair%%=*}"
-done
+cat <<EOF
+Run these commands (gh logged in, inside the repository):
 
-echo "Done. Now run infrastructure/scripts/sync-swappsettings.sh to apply the settings."
+gh variable set VAPID_PUBLIC_KEY --env production --body '$public_key'
+gh variable set VAPID_SUBJECT --env production --body '$SUBJECT'
+gh secret set VAPID_PRIVATE_KEY --env production --body '$private_key'
+
+Then run the "Deploy Infrastructure" workflow so that the settings are synced.
+EOF
