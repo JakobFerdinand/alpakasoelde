@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import {
   ausgabeBezeichnungen,
@@ -281,77 +283,26 @@ describe('Bestehende Zeile in den Entwurf übernehmen', () => {
   });
 });
 
-describe('Parität mit der Server-Validierung', () => {
-  // Server-Katalog, transkribiert aus src/dashboard-api/features/abrechnung/
-  // (AbrechnungValidierung.cs, KassenVerknuepfungen.cs, KassenPersonen.cs).
-  // Die Meldungen werden als Daten gelesen — kein geteilter Code.
-  // `client === server` heißt: der Client übernimmt den Server-Wortlaut;
-  // sonst behält der Client seinen eigenen Text (UX bleibt).
-  const serverRegeln = [
-    {
-      regel: 'einnahmeAnzahl',
-      server: 'Die Anzahl muss größer als 0 sein.',
-      client: 'Die Anzahl muss größer als 0 sein.',
-    },
-    {
-      regel: 'einnahmeEinzelpreis',
-      server: 'Der Einzelpreis muss größer als 0 sein.',
-      client: 'Der Einzelpreis muss größer als 0 sein.',
-    },
-    {
-      regel: 'kassenBetrag',
-      server: 'Der Betrag muss größer als 0 sein.',
-      client: 'Der Betrag muss größer als 0 sein.',
-    },
-    {
-      regel: 'kassenPerson',
-      server: 'Bitte Marlene Diermair oder Jakob Wegenschimmel als Person auswählen.',
-      client: 'Bitte eine Person auswählen.',
-    },
-    {
-      regel: 'ausgabeBetrag',
-      server: 'Der Betrag darf nicht negativ sein.',
-      client: 'Der Betrag darf nicht negativ sein.',
-    },
-    {
-      regel: 'ausgabeEreignis',
-      server: 'Eine Ausgabe ohne Betrag muss mindestens ein Alpaka zugeordnet bekommen.',
-      client: 'Bei Betrag 0 bitte mindestens ein Alpaka auswählen.',
-    },
-    {
-      regel: 'ausgabeKategorie',
-      server: 'Die Kategorie darf nicht leer sein.',
-      client: 'Bitte eine Kategorie angeben.',
-    },
-    {
-      regel: 'verknuepfungOffeneEinnahme',
-      server: 'Eine offene Einnahme kann noch nicht mit einer Barentnahme verknüpft werden.',
-      client: 'Eine offene Einnahme kann noch nicht mit einer Barentnahme verknüpft werden.',
-    },
-    {
-      regel: 'verknuepfungBetrag',
-      server: 'Für eine Verknüpfung muss der Betrag größer als 0 sein.',
-      client: 'Für eine Verknüpfung muss der Betrag größer als 0 sein.',
-    },
-  ] as const;
+describe('Geteilter Regelkatalog', () => {
+  const katalogPfad = resolve(
+    import.meta.dirname,
+    '../../dashboard-api/features/abrechnung/buchungsregeln.json',
+  );
+  const katalog = JSON.parse(readFileSync(katalogPfad, 'utf8'));
 
-  // Reine Eingabe-Führung ohne Server-Gegenstück.
-  const nurClientRegeln = [
-    'datum',
-    'bezeichnung',
-    'verknuepfungPerson',
-    'verknuepfungAuswahl',
-    'gutscheinBetrag',
-  ] as const;
-
-  test('deckt jede Server-Regel mit einer Client-Regel ab und umgekehrt', () => {
-    expect([...Object.keys(regelMeldungen)].sort()).toStrictEqual(
-      [...serverRegeln.map(({ regel }) => regel), ...nurClientRegeln].sort(),
-    );
+  test('liefert Wortlaut und Personen aus der Datei, die auch der Server einbettet', () => {
+    expect(regelMeldungen).toStrictEqual(katalog.meldungen);
+    expect(KASSEN_PERSONEN).toStrictEqual(katalog.personen);
+    const csproj = readFileSync(resolve(katalogPfad, '../../../dashboard-api.csproj'), 'utf8');
+    expect(csproj).toContain('<EmbeddedResource Include="features/abrechnung/buchungsregeln.json"');
   });
 
-  test.each(serverRegeln)('hält bei „$regel“ den gepinnten Wortlaut', ({ regel, client }) => {
-    expect(regelMeldungen[regel]).toBe(client);
+  test('meldet jeden Verstoß mit dem Wortlaut des Katalogs', () => {
+    const verstoesse = validiereBuchung(
+      { ...leererEntwurf('ausgabe'), betrag: '0', alpakaIds: [] },
+      'buchung',
+    );
+    expect(verstoesse.map(({ meldung }) => meldung)).toContain(katalog.meldungen.ausgabeEreignis);
   });
 });
 

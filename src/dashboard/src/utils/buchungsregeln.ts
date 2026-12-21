@@ -2,17 +2,19 @@ import type { AbrechnungBuchung, AbrechnungEintrag } from './abrechnung';
 import { istKassenBuchung, istSystemprodukt, type Buchungsart } from './kassenbuch';
 import { parseGermanNumber as toZahl } from './formatters';
 import type { Produkt } from './produkte';
+import katalog from '../../../dashboard-api/features/abrechnung/buchungsregeln.json';
 
 /**
  * Buchungsregeln des Kassenbuchs an einem Ort.
  *
  * Der Server (`AbrechnungValidierung.cs` mit `KassenVerknuepfungen.cs` und
- * `KassenPersonen.cs`) bleibt die Autorität; dieses Modul spiegelt dieselben
- * Regeln für die sofortige Rückmeldung im Dashboard: die Prüfung
+ * `KassenPersonen.cs`) bleibt die Autorität. Wortlaut und Kassen-Personen
+ * stehen einmal in `dashboard-api/features/abrechnung/buchungsregeln.json`,
+ * das Server und Dashboard laden; dieses Modul spiegelt die Schwellenwerte
+ * für die sofortige Rückmeldung im Dashboard: die Prüfung
  * ({@link validiereBuchung}), die Übersetzung eines Editor-Entwurfs in die
  * API-Payload ({@link buchungVonEntwurf}), die KassenArt-Zuordnung der
  * Verknüpfungen (ADR 0005) und die gültigen Kassen-Personen (ADR 0004).
- * `test/buchungsregeln.test.ts` hält beide Seiten in der Parität.
  */
 
 export type Modus = 'buchung' | 'gutschein';
@@ -82,26 +84,10 @@ export const entwurfVonEintrag = (eintrag: AbrechnungEintrag): Entwurf => ({
 export const rundeBetrag = (anzahl: number, einzelpreis: number): number =>
   Math.round(anzahl * einzelpreis * 100) / 100;
 
-/** Der deutsche Wortlaut jeder Regel; gepinnt im Paritätstest. */
-export const regelMeldungen = {
-  datum: 'Bitte ein Datum angeben.',
-  bezeichnung: 'Bitte eine Bezeichnung angeben.',
-  einnahmeAnzahl: 'Die Anzahl muss größer als 0 sein.',
-  einnahmeEinzelpreis: 'Der Einzelpreis muss größer als 0 sein.',
-  kassenPerson: 'Bitte eine Person auswählen.',
-  kassenBetrag: 'Der Betrag muss größer als 0 sein.',
-  ausgabeBetrag: 'Der Betrag darf nicht negativ sein.',
-  ausgabeEreignis: 'Bei Betrag 0 bitte mindestens ein Alpaka auswählen.',
-  ausgabeKategorie: 'Bitte eine Kategorie angeben.',
-  verknuepfungPerson: 'Bitte eine Person für die Verknüpfung auswählen.',
-  verknuepfungAuswahl: 'Bitte eine vorhandene Kassenbewegung auswählen oder eine neue anlegen.',
-  verknuepfungOffeneEinnahme:
-    'Eine offene Einnahme kann noch nicht mit einer Barentnahme verknüpft werden.',
-  verknuepfungBetrag: 'Für eine Verknüpfung muss der Betrag größer als 0 sein.',
-  gutscheinBetrag: 'Der Betrag muss größer als 0 sein.',
-} as const;
+/** Der deutsche Wortlaut jeder Regel, geteilt mit dem Server. */
+export const regelMeldungen = katalog.meldungen;
 
-export type RegelId = keyof typeof regelMeldungen;
+export type RegelId = keyof typeof katalog.meldungen;
 
 export interface RegelVerstoss {
   regel: RegelId;
@@ -155,7 +141,7 @@ export const validiereBuchung = (entwurf: Entwurf, modus: Modus = 'buchung'): Re
 export const kassenArtVon = (art: AbrechnungEintrag['art']): 'bareinlage' | 'barentnahme' | null =>
   art === 'ausgabe' ? 'bareinlage' : art === 'einnahme' ? 'barentnahme' : null;
 
-export const KASSEN_PERSONEN = ['Marlene Diermair', 'Jakob Wegenschimmel'] as const;
+export const KASSEN_PERSONEN: readonly string[] = katalog.personen;
 
 export const istKassenPerson = (person: string | null | undefined): boolean =>
   KASSEN_PERSONEN.some((name) => name === person?.trim());
