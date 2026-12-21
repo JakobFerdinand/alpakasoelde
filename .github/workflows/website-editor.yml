@@ -46,6 +46,7 @@ jobs:
   # Use the existing main-branch identity to read settings and apply them.
   apply:
     needs: configure
+    environment: production
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -59,4 +60,8 @@ jobs:
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       - name: Apply dashboard settings
+        env:
+          VAPID_PUBLIC_KEY: ${{ vars.VAPID_PUBLIC_KEY }}
+          VAPID_SUBJECT: ${{ vars.VAPID_SUBJECT }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
         run: bash infrastructure/scripts/sync-swappsettings.sh --dashboard-only

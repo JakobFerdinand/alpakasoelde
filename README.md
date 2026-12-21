@@ -50,10 +50,11 @@ rollout: infrastructure first (it creates the queues and the Function App), then
 
 Push stays off until the key pair exists:
 
-1. `bash infrastructure/scripts/generate-vapid-keys.sh mailto:<contact address>` stores `VapidPublicKey`,
-   `VapidPrivateKey` and `VapidSubject` in `kv-alpakasoelde` (the private key is never printed).
-2. `bash infrastructure/scripts/sync-swappsettings.sh` (or the _Deploy Infrastructure_ workflow) applies them: the jobs app
-   gets all three, the dashboard only the public key.
+1. `bash infrastructure/scripts/generate-vapid-keys.sh mailto:<contact address>` prints the key pair and the `gh`
+   commands that store it in the GitHub environment `production` (variables `VAPID_PUBLIC_KEY` and `VAPID_SUBJECT`,
+   secret `VAPID_PRIVATE_KEY`); nothing goes to Key Vault.
+2. Run the _Deploy Infrastructure_ workflow (or `sync-swappsettings.sh` with the three values as environment variables):
+   the jobs app gets all three, the dashboard only the public key. The website editor workflow passes them too.
 3. On each iPhone, in the Homescreen app (iOS 16.4 or newer): _Einstellungen → Mitteilungen einschalten_, then
    _Testmitteilung senden_. iOS offers push only to the installed app, and the permission prompt appears on that tap.
 
