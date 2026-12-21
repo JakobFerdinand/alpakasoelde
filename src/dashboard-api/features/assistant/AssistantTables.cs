@@ -362,7 +362,7 @@ public sealed record AssistantSources(
 	GetPageViewStats.IPageViewReadStore PageViews,
 	GetMessages.IReadStore Messages,
 	IGutscheinStore Gutscheine,
-	GetAlpakas.IAlpakaReadStore Alpakas,
+	IAlpakaStore Alpakas,
 	GetAbrechnung.Handler Abrechnung);
 
 /// <summary>One allowed column of a table: its SQLite type in the generated DDL, its hand-written annotation in

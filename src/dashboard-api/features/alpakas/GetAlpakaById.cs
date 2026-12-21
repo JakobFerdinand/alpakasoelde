@@ -1,13 +1,10 @@
 using System.Net;
 using System.Linq;
-using Azure;
-using Azure.Data.Tables;
 using dashboard_api.shared.entities;
 using DashboardApi.Features.Abrechnung;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Http;
 using Microsoft.Extensions.Logging;
-using IImageUrlSigner = DashboardApi.Features.Alpakas.GetAlpakas.IImageUrlSigner;
 
 namespace DashboardApi.Features.Alpakas;
 
@@ -53,40 +50,14 @@ public sealed class GetAlpakaById
 
     public sealed record EventResult(string Id, string EventType, string EventDate, string? Comment, double? Cost);
 
-    public interface IReadStore
+    public sealed class Handler(IAlpakaStore store, Ereignisse ereignisse)
     {
-        Task<AlpakaEntity?> GetByIdAsync(string id, CancellationToken cancellationToken);
-    }
-
-    public sealed class TableReadStore(TableServiceClient tableServiceClient) : IReadStore
-    {
-        private readonly TableServiceClient _tableServiceClient = tableServiceClient;
-
-        public async Task<AlpakaEntity?> GetByIdAsync(string id, CancellationToken cancellationToken)
-        {
-            TableClient tableClient = _tableServiceClient.GetTableClient("alpakas");
-            try
-            {
-                var entityResponse = await tableClient.GetEntityAsync<AlpakaEntity>("AlpakaPartition", id, cancellationToken: cancellationToken)
-                    .ConfigureAwait(false);
-                return entityResponse.Value;
-            }
-            catch (RequestFailedException ex) when (ex.Status == 404)
-            {
-                return null;
-            }
-        }
-    }
-
-    public sealed class Handler(IReadStore readStore, IImageUrlSigner imageSigner, Ereignisse ereignisse)
-    {
-        private readonly IReadStore _readStore = readStore;
-        private readonly IImageUrlSigner _imageSigner = imageSigner;
+        private readonly IAlpakaStore _store = store;
         private readonly Ereignisse _ereignisse = ereignisse;
 
         public async Task<Result?> HandleAsync(Query query, CancellationToken cancellationToken)
         {
-            AlpakaEntity? alpaka = await _readStore.GetByIdAsync(query.Id, cancellationToken).ConfigureAwait(false);
+            AlpakaEntity? alpaka = await _store.GetByIdAsync(query.Id, cancellationToken).ConfigureAwait(false);
             if (alpaka is null)
             {
                 return null;
@@ -108,7 +79,7 @@ public sealed class GetAlpakaById
                     Ereignisse.Kosten(e.Betrag)))
                 .ToList();
 
-            string? signedUrl = _imageSigner.TrySignReadUrl(alpaka.ImageUrl, TimeSpan.FromMinutes(30));
+            string? signedUrl = _store.SignedImageUrl(alpaka.ImageUrl);
             return new Result(alpaka.RowKey, alpaka.Name, alpaka.Geburtsdatum, signedUrl, eventResults);
         }
     }

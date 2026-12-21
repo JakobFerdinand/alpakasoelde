@@ -100,13 +100,7 @@ var host = new HostBuilder()
                 },
             }));
 
-        services.AddScoped<AddAlpaka.IAlpakaWriteStore, AddAlpaka.TableAlpakaWriteStore>();
-        services.AddScoped<AddAlpaka.IAlpakaImageStore, AddAlpaka.BlobAlpakaImageStore>();
-        services.AddScoped<GetAlpakas.IAlpakaReadStore, GetAlpakas.TableAlpakaReadStore>();
-        services.AddScoped<GetAlpakaById.IReadStore, GetAlpakaById.TableReadStore>();
-        services.AddScoped<GetAlpakas.IImageUrlSigner, GetAlpakas.BlobImageUrlSigner>();
-        services.AddScoped<UpdateAlpaka.IAlpakaUpdateStore, UpdateAlpaka.TableAlpakaUpdateStore>();
-        services.AddScoped<UpdateAlpaka.IAlpakaImageReplacementStore, UpdateAlpaka.BlobAlpakaImageReplacementStore>();
+        services.AddScoped<IAlpakaStore, AzureAlpakaStore>();
         services.AddScoped<GetMessages.IReadStore, GetMessages.TableReadStore>();
         services.AddScoped<GetPageViewStats.IPageViewReadStore, GetPageViewStats.TablePageViewReadStore>();
         services.AddScoped<DeleteMessage.IStore, DeleteMessage.TableStore>();

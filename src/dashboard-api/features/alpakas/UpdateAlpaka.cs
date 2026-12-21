@@ -1,17 +1,10 @@
 using System.Net;
-using Azure;
-using Azure.Data.Tables;
-using Azure.Storage;
-using Azure.Storage.Blobs;
-using Azure.Storage.Blobs.Models;
 using dashboard_api.shared.entities;
 using DashboardApi.Shared;
 using HttpMultipartParser;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Http;
 using Microsoft.Extensions.Logging;
-using AlpakaImagePayload = DashboardApi.Features.Alpakas.AddAlpaka.AlpakaImagePayload;
-using IImageUrlSigner = DashboardApi.Features.Alpakas.GetAlpakas.IImageUrlSigner;
 
 namespace DashboardApi.Features.Alpakas;
 
@@ -78,94 +71,10 @@ public sealed class UpdateAlpaka
 		public bool IsValid => ValidationErrors is null || ValidationErrors.Count == 0;
 	}
 
-	public interface IAlpakaUpdateStore
+	public sealed class Handler(IAlpakaStore store, ILogger<Handler> logger)
 	{
-		Task<AlpakaEntity?> GetAsync(string id, CancellationToken cancellationToken);
-		Task UpdateAsync(AlpakaEntity entity, ETag etag, CancellationToken cancellationToken);
-	}
-
-	public interface IAlpakaImageReplacementStore
-	{
-		Task<string?> ReplaceAsync(string? existingUrl, AlpakaImagePayload newImage, CancellationToken cancellationToken);
-	}
-
-	public sealed class TableAlpakaUpdateStore(TableServiceClient tableServiceClient) : IAlpakaUpdateStore
-	{
-		private readonly TableServiceClient _tableServiceClient = tableServiceClient;
-
-		public async Task<AlpakaEntity?> GetAsync(string id, CancellationToken cancellationToken)
-		{
-			TableClient tableClient = _tableServiceClient.GetTableClient("alpakas");
-			try
-			{
-				var response = await tableClient.GetEntityAsync<AlpakaEntity>("AlpakaPartition", id, cancellationToken: cancellationToken).ConfigureAwait(false);
-				return response.Value;
-			}
-			catch (RequestFailedException ex) when (ex.Status == 404)
-			{
-				return null;
-			}
-		}
-
-		public Task UpdateAsync(AlpakaEntity entity, ETag etag, CancellationToken cancellationToken)
-		{
-			TableClient tableClient = _tableServiceClient.GetTableClient("alpakas");
-			return tableClient.UpdateEntityAsync(entity, etag, TableUpdateMode.Replace, cancellationToken);
-		}
-	}
-
-	public sealed class BlobAlpakaImageReplacementStore(BlobServiceClient blobServiceClient, ILogger<BlobAlpakaImageReplacementStore> logger) : IAlpakaImageReplacementStore
-	{
-		private readonly BlobServiceClient _blobServiceClient = blobServiceClient;
-		private readonly ILogger<BlobAlpakaImageReplacementStore> _logger = logger;
-
-		private const long MaxImageSizeBytes = 15 * 1024 * 1024;
-		private static readonly HashSet<string> AllowedExtensions = [".png", ".jpg", ".jpeg"];
-
-		public async Task<string?> ReplaceAsync(string? existingUrl, AlpakaImagePayload newImage, CancellationToken cancellationToken)
-		{
-			if (newImage.Content.Length > MaxImageSizeBytes)
-			{
-				throw new InvalidOperationException($"Image file exceeds the maximum allowed size of {MaxImageSizeBytes / (1024 * 1024)}MB.");
-			}
-
-			if (!AllowedExtensions.Contains(newImage.Extension))
-			{
-				throw new InvalidOperationException("Unsupported image file type. Only .png, .jpg or .jpeg is allowed.");
-			}
-
-			BlobContainerClient container = _blobServiceClient.GetBlobContainerClient("alpakas");
-			await container.CreateIfNotExistsAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-
-			string newBlobName = $"{Guid.NewGuid()}{newImage.Extension}";
-			BlobClient newBlob = container.GetBlobClient(newBlobName);
-			await newBlob.UploadAsync(newImage.Content, new Azure.Storage.Blobs.Models.BlobHttpHeaders { ContentType = newImage.ContentType }, cancellationToken: cancellationToken)
-				.ConfigureAwait(false);
-
-			if (!string.IsNullOrWhiteSpace(existingUrl))
-			{
-				string existingBlobName = Path.GetFileName(new Uri(existingUrl).AbsolutePath);
-				BlobClient oldBlob = container.GetBlobClient(existingBlobName);
-				try
-				{
-					await oldBlob.DeleteIfExistsAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-				}
-				catch (RequestFailedException ex)
-				{
-					_logger.LogWarning(ex, "Failed to delete old alpaka image blob {BlobName}.", existingBlobName);
-				}
-			}
-
-			return newBlob.Uri.ToString();
-		}
-	}
-
-	public sealed class Handler(IAlpakaUpdateStore alpakaStore, IAlpakaImageReplacementStore imageStore, ILogger<Handler> logger, IImageUrlSigner imageSigner)
-	{
-		private readonly IAlpakaUpdateStore _alpakaStore = alpakaStore;
-		private readonly IAlpakaImageReplacementStore _imageStore = imageStore;
+		private readonly IAlpakaStore _store = store;
 		private readonly ILogger<Handler> _logger = logger;
-		private readonly IImageUrlSigner _imageSigner = imageSigner;
 
 		private const int NameMaxLength = 100;
 
@@ -190,7 +99,7 @@ public sealed class UpdateAlpaka
 				return new Response(ValidationErrors: [$"Name exceeds {NameMaxLength} characters."]);
 			}
 
-			AlpakaEntity? existing = await _alpakaStore.GetAsync(command.Id, cancellationToken).ConfigureAwait(false);
+			AlpakaEntity? existing = await _store.GetByIdAsync(command.Id, cancellationToken).ConfigureAwait(false);
 			if (existing is null)
 			{
 				return new Response(NotFound: true);
@@ -203,7 +112,7 @@ public sealed class UpdateAlpaka
 			{
 				try
 				{
-					existing.ImageUrl = await _imageStore.ReplaceAsync(existing.ImageUrl, command.Image, cancellationToken).ConfigureAwait(false);
+					existing.ImageUrl = await _store.StoreImageAsync(command.Image, existing.ImageUrl, cancellationToken).ConfigureAwait(false);
 				}
 				catch (InvalidOperationException ex)
 				{
@@ -211,8 +120,8 @@ public sealed class UpdateAlpaka
 				}
 			}
 
-			await _alpakaStore.UpdateAsync(existing, existing.ETag, cancellationToken).ConfigureAwait(false);
-			string? signedUrl = _imageSigner.TrySignReadUrl(existing.ImageUrl, TimeSpan.FromMinutes(30));
+			await _store.UpdateAsync(existing, existing.ETag, cancellationToken).ConfigureAwait(false);
+			string? signedUrl = _store.SignedImageUrl(existing.ImageUrl);
 			return new Response(new Result(existing.RowKey, existing.Name, existing.Geburtsdatum, signedUrl));
 		}
 	}

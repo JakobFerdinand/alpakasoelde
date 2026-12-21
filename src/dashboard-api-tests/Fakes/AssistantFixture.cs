@@ -31,14 +31,12 @@ internal sealed class AssistantFixture
 
 	public List<AbrechnungEntity> Buchungen { get; } = [];
 
-	public RecordingImageUrlSigner Signer { get; } = new();
-
 	public AssistantTools BuildTools()
 	{
 		MessageStore messages = new(Messages);
 		PageViewStore pageViews = new(PageViews);
 		InMemoryGutscheinStore gutscheine = new([.. Gutscheine]);
-		AlpakaStore alpakas = new(Alpakas);
+		InMemoryAlpakaStore alpakas = new([.. Alpakas]);
 		InMemoryAbrechnungStore abrechnung = new([.. Buchungen, .. Ereignisse]);
 
 		return new AssistantTools(
@@ -48,8 +46,8 @@ internal sealed class AssistantFixture
 			new GetOldMessageCount.Handler(messages),
 			new GetGutscheine.Handler(gutscheine),
 			new GetAbrechnung.Handler(Kasse.Fuer(abrechnung), gutscheine),
-			new GetAlpakas.Handler(alpakas, Signer),
-			new GetAlpakaById.Handler(alpakas, Signer, new Ereignisse(abrechnung)),
+			new GetAlpakas.Handler(alpakas),
+			new GetAlpakaById.Handler(alpakas, new Ereignisse(abrechnung)),
 			new AssistantDatabase(pageViews, messages, gutscheine, alpakas, new GetAbrechnung.Handler(Kasse.Fuer(abrechnung), gutscheine)));
 	}
 
@@ -123,14 +121,5 @@ internal sealed class AssistantFixture
 	{
 		public Task<IReadOnlyList<MessageEntity>> GetAllAsync(CancellationToken cancellationToken)
 			=> Task.FromResult<IReadOnlyList<MessageEntity>>(entities);
-	}
-
-	private sealed class AlpakaStore(List<AlpakaEntity> entities) : GetAlpakas.IAlpakaReadStore, GetAlpakaById.IReadStore
-	{
-		public Task<IReadOnlyList<AlpakaEntity>> GetAllAsync(CancellationToken cancellationToken)
-			=> Task.FromResult<IReadOnlyList<AlpakaEntity>>(entities);
-
-		public Task<AlpakaEntity?> GetByIdAsync(string id, CancellationToken cancellationToken)
-			=> Task.FromResult(entities.Find(entity => entity.RowKey == id));
 	}
 }
