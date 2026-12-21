@@ -143,6 +143,40 @@
     void tick().then(() => fokusErfassung());
   };
 
+  /**
+   * Das Sheet sitzt über der Bildschirmtastatur: Der visuelle Viewport
+   * schrumpft, sobald sie aufgeht (iOS verschiebt das Layout nicht), daraus
+   * folgen Unterkante und Maximalhöhe des Sheets.
+   */
+  let tastaturHoehe = $state(0);
+  let sichtHoehe = $state(0);
+
+  $effect(() => {
+    const sicht = window.visualViewport;
+    if (!sheetOffen || !sicht) return;
+    const messen = () => {
+      tastaturHoehe = Math.max(0, window.innerHeight - sicht.height - sicht.offsetTop);
+      sichtHoehe = sicht.height;
+    };
+    messen();
+    sicht.addEventListener('resize', messen);
+    sicht.addEventListener('scroll', messen);
+    return () => {
+      sicht.removeEventListener('resize', messen);
+      sicht.removeEventListener('scroll', messen);
+      tastaturHoehe = 0;
+      sichtHoehe = 0;
+    };
+  });
+
+  /** Das fokussierte Feld bleibt über der Tastatur im Sheet sichtbar. */
+  const feldSichtbar = (event: FocusEvent) => {
+    const ziel = event.target;
+    if (ziel instanceof HTMLElement) {
+      setTimeout(() => ziel.scrollIntoView({ block: 'center', behavior: 'smooth' }), 250);
+    }
+  };
+
   const gutscheinVerlassen = () => {
     neuOffen = false;
     neuerModus = 'buchung';
@@ -286,7 +320,10 @@
 
   /** Fokus auf die Bezeichnung der Erfassungszeile — die nächste Buchung beginnt. */
   let erfassungsBezeichnung = $state<null | { fokusieren: () => void }>(null);
-  const fokusErfassung = () => erfassungsBezeichnung?.fokusieren();
+  const fokusErfassung = () => {
+    // Auf Touch-Geräten öffnet ein Fokus sofort die Tastatur und verdeckt das Sheet.
+    if (window.matchMedia('(pointer: fine)').matches) erfassungsBezeichnung?.fokusieren();
+  };
 
   const sheetKeydown = (event: KeyboardEvent) => {
     artWahlKeydown(event);
@@ -1419,7 +1456,10 @@
     aria-modal="true"
     aria-label="Neue Buchung"
     tabindex="-1"
+    style:bottom={tastaturHoehe ? `${tastaturHoehe}px` : undefined}
+    style:max-height={sichtHoehe ? `${sichtHoehe - 8}px` : undefined}
     onkeydown={sheetKeydown}
+    onfocusin={feldSichtbar}
   >
     {@render sheetInhalt(gutscheinModus ? neuerEntwurf : erfassung, gutscheinModus)}
   </div>
