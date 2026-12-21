@@ -3,11 +3,9 @@
   import { onMount } from 'svelte';
   import Logo from '../../images/AS_Symbolik_Backstein.svg?url';
   import DesignUmschalter from './DesignUmschalter.svelte';
-  import SettingsSheet from './SettingsSheet.svelte';
   import { gruppen, istAktiv } from './nav-links';
 
   let userName = $state('');
-  let settings = $state(false);
 
   async function loadUser(): Promise<void> {
     try {
@@ -56,24 +54,17 @@
         </div>
       {/each}
       <DesignUmschalter />
-      <button
-        type="button"
-        class="user-info"
-        aria-label="Einstellungen"
-        onclick={() => (settings = true)}
-      >
+      <a href="/einstellungen" class="user-info" aria-label="Einstellungen">
         <span class="user-name">{userName}</span>
         <img
           class="avatar"
           src={userName ? `https://github.com/${userName}.png` : undefined}
           alt=""
         />
-      </button>
+      </a>
     </div>
   </div>
 </nav>
-
-<SettingsSheet bind:open={settings} {userName} />
 
 <style>
   .navbar {
@@ -137,6 +128,7 @@
     font: inherit;
     color: inherit;
     cursor: pointer;
+    text-decoration: none;
     display: flex;
     align-items: center;
     gap: 0.5rem;

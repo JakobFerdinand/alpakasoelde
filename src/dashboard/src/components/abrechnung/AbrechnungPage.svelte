@@ -13,7 +13,6 @@
   import Kassenbuch from './Kassenbuch.svelte';
   import Kassenbewegungen from './Kassenbewegungen.svelte';
   import Monatsraster from './Monatsraster.svelte';
-  import Produkte from './Produkte.svelte';
   import { devAlpakas, devEintraege, devPersonen, devProdukte } from '../../utils/devdaten';
   import { ANZAHL_KASSEN_PERSONEN, setzeKassenPersonen } from '../../utils/kassenPersonen';
   import PersonenEinrichtung from './PersonenEinrichtung.svelte';
@@ -26,7 +25,6 @@
     { key: 'kassenbuch', label: 'Kassenbuch' },
     { key: 'kassenbewegungen', label: 'Kassenbewegungen' },
     { key: 'monatsraster', label: 'Monatsraster' },
-    { key: 'produkte', label: 'Produkte' },
   ] as const;
 
   const startTab = (): (typeof tabs)[number]['key'] => {
@@ -436,8 +434,6 @@
           onGutscheinVerknuepfung={gutscheinVerknuepfungSpeichern}
           onProduktAnlegen={produktSpeichern}
         />
-      {:else if tab === 'produkte'}
-        <Produkte {produkte} onSpeichern={produktSpeichern} />
       {:else if tab === 'kassenbewegungen'}
         <Kassenbewegungen {jahr} eintraege={alleEintraege ?? []} />
       {:else}

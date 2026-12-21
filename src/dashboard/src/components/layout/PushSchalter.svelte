@@ -1,5 +1,5 @@
 <!--
-  Schalter für Push-Mitteilungen in den Einstellungen: neue Nachrichten aus dem
+  Schalter für Push-Mitteilungen auf der Einstellungsseite: neue Nachrichten aus dem
   Kontaktformular erscheinen als Mitteilung auf dem Gerät. Jedes Gerät meldet
   sich selbst an.
 -->
@@ -43,12 +43,18 @@
 {#if status === null}
   <p class="hinweis">Mitteilungen werden geprüft …</p>
 {:else if status === 'an'}
-  <button type="button" disabled={beschaeftigt} onclick={() => ausfuehren(schaltePushAus)}>
+  <button
+    type="button"
+    class="ghost-button"
+    disabled={beschaeftigt}
+    onclick={() => ausfuehren(schaltePushAus)}
+  >
     <BellOff aria-hidden="true" />
     Mitteilungen ausschalten
   </button>
   <button
     type="button"
+    class="ghost-button"
     disabled={beschaeftigt}
     onclick={() =>
       ausfuehren(
@@ -60,7 +66,12 @@
     Testmitteilung senden
   </button>
 {:else if status === 'aus'}
-  <button type="button" disabled={beschaeftigt} onclick={() => ausfuehren(schaltePushEin)}>
+  <button
+    type="button"
+    class="ghost-button"
+    disabled={beschaeftigt}
+    onclick={() => ausfuehren(schaltePushEin)}
+  >
     <Bell aria-hidden="true" />
     Mitteilungen einschalten
   </button>
@@ -72,32 +83,13 @@
 {/if}
 
 <style>
-  button {
-    display: flex;
+  .ghost-button {
+    display: inline-flex;
     align-items: center;
-    gap: 0.75rem;
-    width: 100%;
-    padding: 0.8rem 0.75rem;
-    background: none;
-    border: none;
-    border-radius: 0.9rem;
-    color: var(--taubenblau);
-    font: inherit;
-    font-weight: 600;
-    cursor: pointer;
-    text-align: left;
-  }
-  button:hover:not(:disabled) {
-    background: var(--weiss);
-  }
-  button:disabled {
-    opacity: 0.6;
-    cursor: default;
+    gap: 0.5rem;
+    margin: 0 0.5rem 0.5rem 0;
   }
   .hinweis {
-    margin: 0;
-    padding: 0.5rem 0.75rem;
-    font-size: 0.9rem;
-    color: var(--taubenblau);
+    margin: 0 0 0.5rem;
   }
 </style>

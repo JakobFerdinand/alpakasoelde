@@ -15,11 +15,9 @@
   import Logo from '../../images/AS_Symbolik_Backstein.svg?url';
   import { istAktiv, titelFür, gruppen } from './nav-links';
   import DesignUmschalter from './DesignUmschalter.svelte';
-  import SettingsSheet from './SettingsSheet.svelte';
   import { istInstalliert } from '../../utils/pwa';
 
   let offen = $state(false);
-  let settings = $state(false);
   let userName = $state('');
 
   let pfad = $state(window.location.pathname);
@@ -165,7 +163,6 @@
   onkeydown={(e) => {
     if (e.key === 'Escape') {
       offen = false;
-      settings = false;
     }
   }}
 />
@@ -181,18 +178,13 @@
     <Menu aria-hidden="true" />
   </button>
   <span class="titel">{titelFür(pfad)}</span>
-  <button
-    type="button"
-    class="icon-btn"
-    aria-label="Einstellungen"
-    onclick={() => (settings = true)}
-  >
+  <a class="icon-btn" href="/einstellungen" aria-label="Einstellungen">
     {#if userName}
       <img class="avatar" src={`https://github.com/${userName}.png`} alt="" />
     {:else}
       <span class="avatar leer"></span>
     {/if}
-  </button>
+  </a>
 </header>
 
 {#if offen || zieh > 0}
@@ -278,8 +270,6 @@
   </nav>
 {/if}
 
-<SettingsSheet bind:open={settings} {userName} />
-
 <style>
   .leiste {
     position: sticky;
@@ -299,6 +289,7 @@
     color: var(--schwarz);
   }
   .icon-btn {
+    text-decoration: none;
     display: grid;
     place-items: center;
     width: 2.25rem;

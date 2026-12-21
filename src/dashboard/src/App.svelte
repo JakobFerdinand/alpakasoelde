@@ -5,6 +5,8 @@
   import Alpakas from './components/alpakas/Alpakas.svelte';
   import AlpakaDetail from './components/alpakas/AlpakaDetail.svelte';
   import AssistantChat from './components/assistant/AssistantChat.svelte';
+  import EinstellungenPage from './components/einstellungen/EinstellungenPage.svelte';
+  import ProduktePage from './components/abrechnung/ProduktePage.svelte';
   import GutscheinePage from './components/gutscheine/GutscheinePage.svelte';
   import MessagesPage from './components/messages/MessagesPage.svelte';
   import MessageStatsChart from './components/messages/MessageStatsChart.svelte';
@@ -106,6 +108,8 @@
     {:else if pfad === '/alpakas'}<Alpakas />
     {:else if pfad === '/alpakas/detail'}<AlpakaDetail />
     {:else if pfad === '/assistent'}<AssistantChat />
+    {:else if pfad === '/einstellungen'}<EinstellungenPage />
+    {:else if pfad === '/produkte'}<ProduktePage />
     {:else if pfad === '/gutscheine'}<GutscheinePage />
     {:else if pfad === '/website/messages'}<MessageStatsChart /><MessagesPage />
     {:else if pfad === '/website/pageviews'}<PageViewStats />

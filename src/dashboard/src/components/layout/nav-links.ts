@@ -21,6 +21,7 @@ export const gruppen: NavGruppe[] = [
       { href: '/alpakas', label: 'Alpakas' },
       { href: '/gutscheine', label: 'Gutscheine' },
       { href: '/abrechnung', label: 'Abrechnung' },
+      { href: '/produkte', label: 'Produkte' },
       { href: '/assistent', label: 'Assistent' },
     ],
   },
@@ -46,6 +47,7 @@ export function istAktiv(href: string, pfad: string): boolean {
 
 /** Titel der aktuellen Seite, für die kompakte Leiste auf dem Handy. */
 export function titelFür(pfad: string): string {
+  if (istAktiv('/einstellungen', pfad)) return 'Einstellungen';
   return (
     gruppen.flatMap((gruppe) => gruppe.links).find((link) => istAktiv(link.href, pfad))?.label ??
     'Alpakasölde'
