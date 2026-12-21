@@ -1,5 +1,4 @@
 using System.Net;
-using dashboard_api.shared.entities;
 using DashboardApi.Shared;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Http;
@@ -49,38 +48,17 @@ public sealed class UpdateAbrechnungEintrag
 	}
 
 	public sealed record Command(string Id);
-	public sealed class Handler(IAbrechnungStore store, ILogger<Handler> logger)
+	public sealed class Handler(KassenVerknuepfungen kasse, ILogger<Handler> logger)
 	{
 		internal const string NichtGefunden = "Die Buchung wurde nicht gefunden.";
 
-		private readonly IAbrechnungStore _store = store;
-		private readonly ILogger<Handler> _logger = logger;
-
 		public async Task<(EintragResult? Result, string? Error)> HandleAsync(Command command, BuchungsCommand buchung, CancellationToken cancellationToken)
 		{
-			AbrechnungEntity? existing = await _store.GetByIdAsync(command.Id, cancellationToken).ConfigureAwait(false);
-			if (existing is null)
-			{
-				return (null, NichtGefunden);
-			}
-			if (existing.GutscheinNummer is not null)
-				return (null, "Gutscheindaten sind schreibgeschützt. Bitte die Barentnahme über den Gutschein zuordnen.");
-
-			var (entity, fehler) = AbrechnungValidierung.Erstelle(buchung);
-			if (fehler is not null || entity is null)
-			{
-				return (null, fehler);
-			}
-
-			entity.PartitionKey = existing.PartitionKey;
-			entity.RowKey = existing.RowKey;
-			entity.Timestamp = existing.Timestamp;
-			entity.ETag = existing.ETag;
-
-			fehler = await KassenVerknuepfungen.SpeichernAsync(_store, entity, existing, buchung.KassenVerknuepfung, cancellationToken).ConfigureAwait(false);
-			if (fehler is not null) return (null, fehler);
-			_logger.LogInformation("Abrechnungsbuchung {Id} aktualisiert", command.Id);
-			return (AbrechnungProjektion.VonBuchung(entity), null);
+			var ergebnis = await kasse.AendernAsync(command.Id, buchung, cancellationToken).ConfigureAwait(false);
+			if (ergebnis.Status == VerknuepfungsStatus.NichtGefunden) return (null, NichtGefunden);
+			if (!ergebnis.Erfolg) return (null, ergebnis.Meldung);
+			logger.LogInformation("Abrechnungsbuchung {Id} aktualisiert", command.Id);
+			return (AbrechnungProjektion.VonBuchung(ergebnis.Entity!), null);
 		}
 	}
 }

@@ -9,16 +9,16 @@ namespace DashboardApi.Tests;
 public sealed class AbrechnungHandlerTests
 {
 	private static AddAbrechnungEintrag.Handler AddHandler(InMemoryAbrechnungStore store)
-		=> new(store, NullLogger<AddAbrechnungEintrag.Handler>.Instance);
+		=> new(Kasse.Fuer(store), NullLogger<AddAbrechnungEintrag.Handler>.Instance);
 
 	private static UpdateAbrechnungEintrag.Handler UpdateHandler(InMemoryAbrechnungStore store)
-		=> new(store, NullLogger<UpdateAbrechnungEintrag.Handler>.Instance);
+		=> new(Kasse.Fuer(store), NullLogger<UpdateAbrechnungEintrag.Handler>.Instance);
 
 	private static DeleteAbrechnungEintrag.Handler DeleteHandler(InMemoryAbrechnungStore store)
-		=> new(store, NullLogger<DeleteAbrechnungEintrag.Handler>.Instance);
+		=> new(Kasse.Fuer(store));
 
 	private static GetAbrechnung.Handler GetHandler(InMemoryAbrechnungStore store, InMemoryGutscheinStore gutscheine)
-		=> new(store, gutscheine);
+		=> new(Kasse.Fuer(store), gutscheine);
 
 	[Fact]
 	public async Task Eine_Einnahme_berechnet_den_Betrag_aus_Anzahl_und_Einzelpreis()

@@ -45,23 +45,14 @@ public sealed class AddAbrechnungEintrag
 		return created;
 	}
 
-	public sealed class Handler(IAbrechnungStore store, ILogger<Handler> logger)
+	public sealed class Handler(KassenVerknuepfungen kasse, ILogger<Handler> logger)
 	{
-		private readonly IAbrechnungStore _store = store;
-		private readonly ILogger<Handler> _logger = logger;
-
 		public async Task<(EintragResult? Result, string? Error)> HandleAsync(BuchungsCommand command, CancellationToken cancellationToken)
 		{
-			var (entity, fehler) = AbrechnungValidierung.Erstelle(command);
-			if (fehler is not null || entity is null)
-			{
-				return (null, fehler);
-			}
-
-			fehler = await KassenVerknuepfungen.SpeichernAsync(_store, entity, null, command.KassenVerknuepfung, cancellationToken).ConfigureAwait(false);
-			if (fehler is not null) return (null, fehler);
-			_logger.LogInformation("Abrechnungsbuchung {Bezeichnung} gespeichert", entity.Bezeichnung);
-			return (AbrechnungProjektion.VonBuchung(entity), null);
+			var ergebnis = await kasse.AnlegenAsync(command, cancellationToken).ConfigureAwait(false);
+			if (!ergebnis.Erfolg) return (null, ergebnis.Meldung);
+			logger.LogInformation("Abrechnungsbuchung {Bezeichnung} gespeichert", ergebnis.Entity!.Bezeichnung);
+			return (AbrechnungProjektion.VonBuchung(ergebnis.Entity), null);
 		}
 	}
 }

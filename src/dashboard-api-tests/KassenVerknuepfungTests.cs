@@ -9,9 +9,9 @@ namespace DashboardApi.Tests;
 public sealed class KassenVerknuepfungTests
 {
 	private static CancellationToken Ct => TestContext.Current.CancellationToken;
-	private static AddAbrechnungEintrag.Handler Add(InMemoryAbrechnungStore store) => new(store, NullLogger<AddAbrechnungEintrag.Handler>.Instance);
-	private static UpdateAbrechnungEintrag.Handler Update(InMemoryAbrechnungStore store) => new(store, NullLogger<UpdateAbrechnungEintrag.Handler>.Instance);
-	private static DeleteAbrechnungEintrag.Handler Delete(InMemoryAbrechnungStore store) => new(store, NullLogger<DeleteAbrechnungEintrag.Handler>.Instance);
+	private static AddAbrechnungEintrag.Handler Add(InMemoryAbrechnungStore store) => new(Kasse.Fuer(store), NullLogger<AddAbrechnungEintrag.Handler>.Instance);
+	private static UpdateAbrechnungEintrag.Handler Update(InMemoryAbrechnungStore store) => new(Kasse.Fuer(store), NullLogger<UpdateAbrechnungEintrag.Handler>.Instance);
+	private static DeleteAbrechnungEintrag.Handler Delete(InMemoryAbrechnungStore store) => new(Kasse.Fuer(store));
 	private static BuchungsCommand Buchung(string art, KassenVerknuepfungCommand? link = null, double betrag = 2000) =>
 		new(art, "2026-12-13", "Decken", "Produkte", art == "einnahme" ? "Kundin" : null, 2, betrag / 2, betrag, true, null, "Beleg 42", link);
 
@@ -111,7 +111,7 @@ public sealed class KassenVerknuepfungTests
 		store.FailNextTransaction = true;
 		var (failed, conflict) = await Delete(store).HandleAsync(new(basis.Id, true), Ct);
 		Assert.False(failed);
-		Assert.Equal(KassenVerknuepfungen.Konflikt, conflict);
+		Assert.Equal("Eine Buchung wurde zwischenzeitlich geändert oder bereits verknüpft. Bitte neu laden.", conflict);
 		Assert.Equal(2, store.Entities.Count);
 		var (success, lastError) = await Delete(store).HandleAsync(new(basis.GegenbuchungId!, true), Ct);
 		Assert.True(success);
@@ -125,7 +125,7 @@ public sealed class KassenVerknuepfungTests
 		var kasse = InMemoryAbrechnungStore.Buchung("kasse", "bareinlage", DateTimeOffset.UtcNow, 2000);
 		InMemoryAbrechnungStore store = new(kasse) { FailNextTransaction = true };
 		var (_, error) = await Add(store).HandleAsync(Buchung("ausgabe", new(KassenPersonen.Marlene, "kasse")), Ct);
-		Assert.Equal(KassenVerknuepfungen.Konflikt, error);
+		Assert.Equal("Eine Buchung wurde zwischenzeitlich geändert oder bereits verknüpft. Bitte neu laden.", error);
 		Assert.Null(Assert.Single(store.Entities).GegenbuchungId);
 		Assert.Null(kasse.Person);
 		Assert.Equal(0, store.TransactionCount);
@@ -155,7 +155,7 @@ public sealed class KassenVerknuepfungTests
 		Assert.NotNull(doppelt);
 		var cashCommand = new BuchungsCommand("bareinlage", "2026-12-13", "Einlage", null, KassenPersonen.Marlene, null, null, 1000, true, null, null);
 		var (_, falsch) = await Update(store).HandleAsync(new(basis.GegenbuchungId!), cashCommand, Ct);
-		Assert.Equal(KassenVerknuepfungen.GegenbuchungBearbeiten, falsch);
+		Assert.Equal("Betrag und Person bitte über die verknüpfte Einnahme oder Ausgabe ändern.", falsch);
 		Assert.Equal(2, store.Entities.Count);
 		Assert.All(store.Entities, e => Assert.Equal(2000, e.Betrag));
 		var (_, loesen) = await Update(store).HandleAsync(new(basis.GegenbuchungId!), cashCommand with { Betrag = 2000, KassenVerknuepfung = new(Loesen: true) }, Ct);
@@ -181,7 +181,7 @@ public sealed class KassenVerknuepfungTests
 	{
 		InMemoryAbrechnungStore store = new();
 		await Add(store).HandleAsync(Buchung("einnahme", new(KassenPersonen.Jakob)), Ct);
-		var liste = await new GetAbrechnung.Handler(store, new InMemoryGutscheinStore()).HandleAlleAsync(Ct);
+		var liste = await new GetAbrechnung.Handler(Kasse.Fuer(store), new InMemoryGutscheinStore()).HandleAlleAsync(Ct);
 		Assert.All(liste, b => Assert.NotNull(b.GegenbuchungId));
 		string json = JsonSerializer.Serialize(AssistantTables.Abrechnung.Liste(liste, 2026));
 		Assert.DoesNotContain("Jakob", json);

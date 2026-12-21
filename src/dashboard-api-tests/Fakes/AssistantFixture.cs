@@ -47,10 +47,10 @@ internal sealed class AssistantFixture
 			new GetMessageStats.Handler(messages),
 			new GetOldMessageCount.Handler(messages),
 			new GetGutscheine.Handler(gutscheine),
-			new GetAbrechnung.Handler(abrechnung, gutscheine),
+			new GetAbrechnung.Handler(Kasse.Fuer(abrechnung), gutscheine),
 			new GetAlpakas.Handler(alpakas, Signer),
 			new GetAlpakaById.Handler(alpakas, Signer, new EreignisReadStore(abrechnung)),
-			new AssistantDatabase(pageViews, messages, gutscheine, alpakas, new GetAbrechnung.Handler(abrechnung, gutscheine)));
+			new AssistantDatabase(pageViews, messages, gutscheine, alpakas, new GetAbrechnung.Handler(Kasse.Fuer(abrechnung), gutscheine)));
 	}
 
 	/// <summary>Mirrors the registration in <c>Program.cs</c>, including the iteration cap and its guard.</summary>

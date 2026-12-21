@@ -1,5 +1,4 @@
 using System.Net;
-using dashboard_api.shared.entities;
 using DashboardApi.Features.Gutscheine;
 using DashboardApi.Shared;
 using Microsoft.Azure.Functions.Worker;
@@ -28,7 +27,7 @@ public sealed class SetGutscheinBarentnahme(SetGutscheinBarentnahme.Handler hand
 		return response;
 	}
 
-	public sealed class Handler(IAbrechnungStore store, IGutscheinStore gutscheine)
+	public sealed class Handler(KassenVerknuepfungen kasse, IGutscheinStore gutscheine)
 	{
 		internal const string NichtGefunden = "Der Gutschein wurde nicht gefunden.";
 
@@ -37,28 +36,11 @@ public sealed class SetGutscheinBarentnahme(SetGutscheinBarentnahme.Handler hand
 		{
 			var gutschein = await gutscheine.GetByGutscheinnummerAsync(nummer, cancellationToken).ConfigureAwait(false);
 			if (gutschein is null) return (null, NichtGefunden);
-			string id = $"g:{gutschein.Gutscheinnummer}";
-			var bestand = await store.GetByIdAsync(id, cancellationToken).ConfigureAwait(false);
-			// Der eindeutige Anker liegt mit der Barentnahme in derselben Table-Partition.
-			// So sind auch konkurrierende Zuordnungen verschiedener vorhandener Entnahmen atomisch.
-			var anker = new AbrechnungEntity
-			{
-				RowKey = id,
-				GutscheinNummer = gutschein.Gutscheinnummer,
-				Art = AbrechnungValidierung.ArtEinnahme,
-				Datum = GutscheinDates.ToDay(gutschein.Kaufdatum),
-				Bezeichnung = "Gutschein",
-				Betrag = gutschein.Betrag,
-				Einzelpreis = gutschein.Betrag,
-				ETag = bestand?.ETag ?? default,
-			};
-			if (bestand is not null || !wunsch.Loesen)
-			{
-				string? fehler = await KassenVerknuepfungen.SpeichernAsync(store, anker, bestand, wunsch, cancellationToken).ConfigureAwait(false);
-				if (fehler is not null) return (null, fehler);
-			}
-			return (AbrechnungProjektion.VonGutschein(gutschein.Gutscheinnummer, anker.Datum, gutschein.Betrag,
-				gutschein.VerkauftAn, anker.GegenbuchungId, anker.PrivatPerson), null);
+			var ergebnis = await kasse.GutscheinZuordnenAsync(gutschein, wunsch, cancellationToken).ConfigureAwait(false);
+			if (!ergebnis.Erfolg) return (null, ergebnis.Meldung);
+			var verbindung = ergebnis.Entity!;
+			return (AbrechnungProjektion.VonGutschein(gutschein.Gutscheinnummer, GutscheinDates.ToDay(gutschein.Kaufdatum), gutschein.Betrag,
+				gutschein.VerkauftAn, verbindung.GegenbuchungId, verbindung.PrivatPerson), null);
 		}
 	}
 }

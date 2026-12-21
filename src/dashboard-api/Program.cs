@@ -118,6 +118,7 @@ var host = new HostBuilder()
         services.AddSingleton(_ => new QueueServiceClient(connectionString, new QueueClientOptions { MessageEncoding = QueueMessageEncoding.Base64 }));
         services.AddScoped<SendTestPush.IPushTestQueue, StoragePushTestQueue>();
         services.AddScoped<IGutscheinStore, TableGutscheinStore>();
+        services.AddScoped<KassenVerknuepfungen>();
         services.AddScoped<GetAbrechnung.Handler>();
         services.AddScoped<AddAbrechnungEintrag.Handler>();
         services.AddScoped<UpdateAbrechnungEintrag.Handler>();

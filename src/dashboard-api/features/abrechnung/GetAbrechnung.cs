@@ -44,9 +44,8 @@ public sealed class GetAbrechnung
 
 	public sealed record Query(int Jahr);
 
-	public sealed class Handler(IAbrechnungStore store, IGutscheinStore gutscheinStore)
+	public sealed class Handler(KassenVerknuepfungen kasse, IGutscheinStore gutscheinStore)
 	{
-		private readonly IAbrechnungStore _store = store;
 		private readonly IGutscheinStore _gutscheinStore = gutscheinStore;
 
 		/// <summary>
@@ -84,21 +83,17 @@ public sealed class GetAbrechnung
 		internal async Task<IReadOnlyList<EintragResult>> HandleAlleAsync(CancellationToken cancellationToken)
 		{
 			List<EintragResult> eintraege = [];
-			var buchungen = await _store.GetAllAsync(cancellationToken).ConfigureAwait(false);
-			var anker = buchungen.Where(buchung => buchung.GutscheinNummer is not null)
-				.ToDictionary(buchung => buchung.RowKey, StringComparer.Ordinal);
+			var bestand = await kasse.LeseAsync(cancellationToken).ConfigureAwait(false);
 
-			eintraege.AddRange(
-				buchungen.Where(buchung => buchung.GutscheinNummer is null)
-				.Select(AbrechnungProjektion.VonBuchung));
+			eintraege.AddRange(bestand.Buchungen.Select(AbrechnungProjektion.VonBuchung));
 
 			eintraege.AddRange(
 				(await _gutscheinStore.GetAllAsync(cancellationToken).ConfigureAwait(false))
 				.Select(gutschein =>
 				{
-					anker.TryGetValue($"g:{gutschein.Gutscheinnummer}", out var verbindung);
+					var verbindung = bestand.VerbindungFuer(gutschein.Gutscheinnummer);
 					return AbrechnungProjektion.VonGutschein(gutschein.Gutscheinnummer, GutscheinDates.ToDay(gutschein.Kaufdatum),
-						gutschein.Betrag, gutschein.VerkauftAn, verbindung?.GegenbuchungId, verbindung?.PrivatPerson);
+						gutschein.Betrag, gutschein.VerkauftAn, verbindung?.BarentnahmeId, verbindung?.PrivatPerson);
 				}));
 
 			return [.. eintraege.OrderBy(eintrag => eintrag.Datum).ThenBy(eintrag => eintrag.Art, StringComparer.Ordinal).ThenBy(eintrag => eintrag.Bezeichnung, StringComparer.Ordinal)];
