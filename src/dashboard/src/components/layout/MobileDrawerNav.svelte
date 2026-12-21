@@ -1,13 +1,16 @@
 <!--
   Mobile Navigation als Drawer (Claude-App-Stil): kompakte Leiste mit
   Hamburger, Seitentitel und Avatar, Drawer mit gruppierten Bereichen und
-  Nutzer-Fuß. In der installierten App öffnet zusätzlich ein Wisch von der
-  linken Kante den Drawer; im Browser gehört die Kante der Safari-Zurück-
-  Geste, dort bleibt es beim Hamburger-Button.
+  Nutzer-Fuß. In der installierten App öffnet zusätzlich ein Wisch nach
+  rechts den Drawer, auch vom linken Rand (dafür legt App.svelte dort keine
+  History-Einträge an, sonst übernimmt iOS den Rand als Zurück-Geste); im
+  Browser gehört der Rand der Safari-Zurück-Geste, dort bleibt es beim
+  Hamburger-Button. Ein Wisch nach links schließt den Drawer.
 -->
 <script lang="ts">
   import { ungelesen } from '../../utils/ungelesen';
   import { onMount } from 'svelte';
+  import { cubicOut } from 'svelte/easing';
   import { ChevronRight, Globe, Menu, RotateCw, X } from '@lucide/svelte';
   import Logo from '../../images/AS_Symbolik_Backstein.svg?url';
   import { istAktiv, titelFür, gruppen } from './nav-links';
@@ -28,54 +31,119 @@
     };
   });
 
-  // Kantenwisch: Finger am linken Rand nach rechts ziehen, Drawer folgt live
+  // Wisch nach rechts (irgendwo auf der Seite, nicht nur am Rand), Drawer folgt live
   // und öffnet ab einem Viertel der Drawer-Breite, sonst schließt er wieder.
   const breite = Math.min(320, window.innerWidth * 0.84);
-  const kantenZone = 28; // Startzone am linken Rand in px
   let startX = 0;
+  let startImInhalt = false; // Wisch beginnt auf Inhalt mit eigener Wischgeste
   let startY = 0;
-  let zieht = $state(false); // horizontaler Kanten-Drag erkannt
+  let zieht = $state(false); // horizontaler Öffnen-Drag erkannt
   let zieh = $state(0); // gezogene Strecke in px
-  let geradeGezogen = false; // Hintergrund-Klick direkt nach dem Wisch schlucken
+  let gezogenUm = 0; // Hintergrund-Klick direkt nach einem Wisch schlucken
+
+  // Im offenen Drawer schließt ein Wisch nach links: der Drawer folgt dem Finger
+  // und schließt ab einem Viertel der Breite, sonst springt er zurück.
+  let schliesst = $state(false); // horizontaler Schließ-Drag erkannt
+  let schliessZieh = $state(0); // nach links gezogene Strecke in px
+
+  // Der Wisch zum Öffnen darf überall starten, außer dort, wo ein Wisch nach
+  // rechts schon etwas anderes tut: in einer waagrecht gescrollten Tabelle
+  // (die würde zurückscrollen), auf Schiebereglern, Eingabefeldern und
+  // ziehbaren Elementen.
+  function wischGehoertInhalt(ziel: EventTarget | null): boolean {
+    let el = ziel instanceof Element ? ziel : null;
+    while (el && el !== document.body) {
+      if (el.matches('input, textarea, select, [draggable="true"], [contenteditable]')) return true;
+      if (el.scrollLeft > 0 && el.scrollWidth > el.clientWidth) {
+        const overflowX = getComputedStyle(el).overflowX;
+        if (overflowX === 'auto' || overflowX === 'scroll') return true;
+      }
+      el = el.parentElement;
+    }
+    return false;
+  }
 
   function touchStart(e: TouchEvent): void {
-    if (offen) return;
-    startX = e.touches[0].clientX;
-    startY = e.touches[0].clientY;
+    const finger = e.touches[0];
+    if (!finger) return;
+    startX = finger.clientX;
+    startY = finger.clientY;
+    startImInhalt = !offen && wischGehoertInhalt(e.target);
     zieht = false;
     zieh = 0;
+    schliesst = false;
+    schliessZieh = 0;
   }
 
   function touchMove(e: TouchEvent): void {
-    if (offen) return;
-    const dx = e.touches[0].clientX - startX;
-    const dy = e.touches[0].clientY - startY;
-    if (!zieht && startX <= kantenZone && dx > 18 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-      zieht = true;
+    const finger = e.touches[0];
+    if (!finger) return;
+    const dx = finger.clientX - startX;
+    const dy = finger.clientY - startY;
+    const waagrecht = Math.abs(dx) > Math.abs(dy) * 1.4;
+    if (offen) {
+      if (!schliesst && dx < -12 && waagrecht) schliesst = true;
+      if (schliesst) schliessZieh = Math.max(0, Math.min(-dx, breite));
+      return;
     }
+    // Der Wisch zum Öffnen nur in der Homescreen-App (siehe oben).
+    if (!istInstalliert) return;
+    if (!zieht && !startImInhalt && dx > 18 && waagrecht) zieht = true;
     if (zieht) zieh = Math.max(0, Math.min(dx, breite));
   }
+
+  // Beim Schließen gleiten Drawer und Hintergrund von dort weg, wo der Finger
+  // sie losgelassen hat (ohne Wisch: vom offenen Zustand).
+  let ausgangX = 0;
+  let ausgangDeckung = 1;
+  $effect(() => {
+    if (offen) {
+      ausgangX = 0;
+      ausgangDeckung = 1;
+    }
+  });
+  const rausGleiten = (_node: Element) => ({
+    duration: 200,
+    easing: cubicOut,
+    css: (t: number) => `transform: translateX(${-breite + (ausgangX + breite) * t}px)`,
+  });
+  const ausblenden = (_node: Element) => ({
+    duration: 200,
+    easing: cubicOut,
+    css: (t: number) => `opacity: ${ausgangDeckung * t}`,
+  });
 
   function touchEnd(): void {
     if (zieht) {
       offen = zieh > breite * 0.25;
-      geradeGezogen = true;
+      ausgangX = zieh - breite;
+      ausgangDeckung = (0.85 * zieh) / breite;
+      gezogenUm = Date.now();
+    }
+    if (schliesst) {
+      offen = schliessZieh <= breite * 0.25;
+      ausgangX = -schliessZieh;
+      ausgangDeckung = 1 - schliessZieh / breite;
+      gezogenUm = Date.now();
     }
     zieh = 0;
     zieht = false;
+    schliessZieh = 0;
+    schliesst = false;
   }
 
   onMount(() => {
     const aktualisierePfad = () => (pfad = window.location.pathname);
     window.addEventListener('popstate', aktualisierePfad);
-    if (!istInstalliert) return () => window.removeEventListener('popstate', aktualisierePfad);
     window.addEventListener('touchstart', touchStart, { passive: true });
     window.addEventListener('touchmove', touchMove, { passive: true });
     window.addEventListener('touchend', touchEnd, { passive: true });
+    window.addEventListener('touchcancel', touchEnd, { passive: true });
     return () => {
       window.removeEventListener('touchstart', touchStart);
       window.removeEventListener('touchmove', touchMove);
       window.removeEventListener('touchend', touchEnd);
+      window.removeEventListener('touchcancel', touchEnd);
       window.removeEventListener('popstate', aktualisierePfad);
     };
   });
@@ -131,21 +199,20 @@
   <button
     type="button"
     class="hintergrund"
+    out:ausblenden
     class:zieht={zieht && !offen}
-    style={`opacity:${offen ? 1 : (0.85 * zieh) / breite}`}
+    style={`opacity:${offen ? 1 - schliessZieh / breite : (0.85 * zieh) / breite}`}
     aria-label="Menü schließen"
     onclick={() => {
-      if (geradeGezogen) {
-        geradeGezogen = false;
-        return;
-      }
+      if (Date.now() - gezogenUm < 400) return;
       offen = false;
     }}
   ></button>
   <nav
     class="drawer"
-    class:ohne-uebergang={zieht}
-    style={`transform: translateX(${offen ? 0 : zieh - breite}px)`}
+    out:rausGleiten
+    class:ohne-uebergang={zieht || schliesst}
+    style={`transform: translateX(${offen ? -schliessZieh : zieh - breite}px)`}
     aria-label="Hauptnavigation"
   >
     <div class="kopf">

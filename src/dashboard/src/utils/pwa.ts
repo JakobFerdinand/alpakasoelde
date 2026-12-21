@@ -1,7 +1,9 @@
 /**
  * Die installierte Homescreen-App läuft ohne Browserleiste: es gibt kein
- * Neuladen über die Adresse und die Safari-Zurück-Geste an der linken Kante
- * entfällt, dort ist Platz für eigene Gesten.
+ * Neuladen über die Adresse. Die Zurück-Geste an der linken Kante gibt es
+ * auch dort, aber nur, wenn die History einen früheren Eintrag hat. Deshalb
+ * legt die App dort keine History-Einträge an, und die Kante bleibt frei für
+ * den Drawer.
  */
 export const istInstalliert: boolean =
   typeof window !== 'undefined' &&

@@ -15,7 +15,7 @@
   import DashboardNavbar from './components/layout/DashboardNavbar.svelte';
   import MobileDrawerNav from './components/layout/MobileDrawerNav.svelte';
   import { sollSpaNavigationÜbernehmen, titelFürPfad } from './router';
-  import { beiRueckkehr } from './utils/pwa';
+  import { beiRueckkehr, istInstalliert } from './utils/pwa';
   import { ladeUngelesen, uebernimmUngelesen } from './utils/ungelesen';
 
   let pfad = $state(window.location.pathname);
@@ -57,7 +57,11 @@
       if (!sollSpaNavigationÜbernehmen(new URL(window.location.href), url)) return;
 
       event.preventDefault();
-      window.history.pushState({}, '', url);
+      // In der Homescreen-App keine History-Einträge anlegen: Gibt es eine
+      // frühere Seite, übernimmt iOS den Wisch von der linken Kante als
+      // Zurück-Geste, und der Drawer öffnet nicht zuverlässig.
+      if (istInstalliert) window.history.replaceState({}, '', url);
+      else window.history.pushState({}, '', url);
       aktualisiereRoute();
       // Navbar und Mobile-Drawer verwenden popstate für ihren aktiven Zustand.
       window.dispatchEvent(new PopStateEvent('popstate'));

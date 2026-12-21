@@ -4,7 +4,7 @@
   import Modal from '../ui/Modal.svelte';
   import { calculateAge } from '../../utils/formatters';
   import { apiRequest, RequestGate } from '../../utils/api';
-  import { beiRueckkehr } from '../../utils/pwa';
+  import { beiRueckkehr, istInstalliert } from '../../utils/pwa';
 
   type Alpaka = {
     id: string;
@@ -40,7 +40,10 @@
   const sortedAlpacas = $derived(alpacas.toSorted((a, b) => a.name.localeCompare(b.name)));
 
   function navigateToAlpaka(id: string) {
-    window.location.href = `/alpakas/detail?id=${encodeURIComponent(id)}`;
+    const ziel = `/alpakas/detail?id=${encodeURIComponent(id)}`;
+    // In der Homescreen-App ohne History-Eintrag, damit die linke Kante dem Drawer bleibt.
+    if (istInstalliert) window.location.replace(ziel);
+    else window.location.href = ziel;
   }
 
   function ensureAlpakaSelection() {
