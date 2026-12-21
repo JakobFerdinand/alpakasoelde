@@ -284,7 +284,7 @@
     display: flex;
     align-items: center;
     gap: 0.6rem;
-    padding: 0.6rem 1rem;
+    padding: calc(0.6rem + env(safe-area-inset-top, 0px)) 1rem 0.6rem;
     background: var(--schurwolle);
     border-bottom: 1px solid color-mix(in srgb, var(--taubenblau) 14%, transparent);
   }
