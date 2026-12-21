@@ -5,19 +5,16 @@
   // enthält neben eigenen Buchungen (Ereignisse sind Ausgaben mit Alpaka-
   // Bezug darunter) die verknüpften verkauften Gutscheine als Einnahmen.
   import { onMount } from 'svelte';
-  import { apiRequest, RequestGate, type ApiResult } from '../../utils/api';
-  import type { Gutschein } from '../../utils/gutschein';
-  import type { AbrechnungBuchung, AbrechnungEintrag } from '../../utils/abrechnung';
+  import { apiRequest, type ApiResult } from '../../utils/api';
+  import type { AbrechnungEintrag } from '../../utils/abrechnung';
+  import { erstelleAbrechnungSitzung } from '../../utils/abrechnungSitzung';
   import { sortProdukte, type Produkt, type ProduktBuchung } from '../../utils/produkte';
   import Jahresabschluss from './Jahresabschluss.svelte';
   import Kassenbuch from './Kassenbuch.svelte';
   import Kassenbewegungen from './Kassenbewegungen.svelte';
   import Monatsraster from './Monatsraster.svelte';
   import Produkte from './Produkte.svelte';
-  import { devAlpakas, devEintraege, devProdukte } from '../../utils/devdaten';
-  import { sortiereBuchungen as sortieren } from '../../utils/verknuepfungen';
-
-  const gate = new RequestGate();
+  import { devAlpakas, devProdukte } from '../../utils/devdaten';
 
   const tabs = [
     { key: 'jahresabschluss', label: 'Jahresabschluss' },
@@ -52,6 +49,15 @@
     statusIstFehler = istFehler;
   };
 
+  const sitzung = erstelleAbrechnungSitzung({
+    request: apiRequest,
+    dev: !import.meta.env.PROD,
+    jahr: () => jahr,
+    onChange: () => (alleEintraege = sitzung.eintraege),
+    onStatus: statusAnzeigen,
+    onJahre: () => jahreLaden(),
+  });
+
   const tabSetzen = (key: (typeof tabs)[number]['key']) => {
     tab = key;
     const url = new URL(window.location.href);
@@ -60,37 +66,8 @@
   };
 
   async function laden() {
-    alleEintraege = null;
     fehler = '';
-    await eintraegeLaden();
-  }
-
-  /**
-   * Lädt alle Jahre für die Rückzahlungsrechnung; die anderen Ansichten
-   * filtern dieselben Daten auf das gewählte Jahr.
-   */
-  async function eintraegeLaden(): Promise<boolean> {
-    const signal = gate.start();
-    const outcome = await apiRequest<AbrechnungEintrag[]>('/api/abrechnung?jahr=alle', {
-      signal,
-      fallback: 'Die Abrechnung konnte nicht geladen werden.',
-    });
-    if (!gate.isCurrent(signal)) return false;
-    if (outcome.ok && Array.isArray(outcome.data)) {
-      alleEintraege = sortieren(outcome.data);
-      return true;
-    } else if (outcome.ok || outcome.kind !== 'aborted') {
-      console.error(outcome.ok ? 'Ungültige Abrechnungsdaten.' : outcome.message);
-      if (!import.meta.env.PROD) {
-        // Dev ohne API: Beispieldaten, damit die Seite bedienbar bleibt;
-        // in Production-Builds bleibt es bei der Fehlermeldung.
-        alleEintraege = devEintraege(jahr);
-        statusAnzeigen('Beispieldaten — die API ist im Dev-Server nicht erreichbar.');
-        return true;
-      }
-      fehler = 'Die Abrechnung konnte nicht geladen werden.';
-    }
-    return false;
+    fehler = (await sitzung.laden()) ?? '';
   }
 
   /**
@@ -106,111 +83,12 @@
     return outcome.message;
   }
 
-  /**
-   * Speichert eine neue oder geänderte eigene Buchung; meldet im Erfolgsfall
-   * null und aktualisiert die Liste lokal, sonst die Fehlermeldung der API.
-   */
-  async function buchungSpeichern(buchung: AbrechnungBuchung, id?: string): Promise<string | null> {
-    const vorher = alleEintraege?.find((eintrag) => eintrag.id === id);
-    const outcome = await apiRequest<unknown>(
-      id ? `/api/abrechnung/${encodeURIComponent(id)}` : '/api/abrechnung',
-      {
-        method: id ? 'PUT' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(buchung),
-        fallback: 'Die Buchung konnte nicht gespeichert werden.',
-      },
-    );
-    if (!outcome.ok) {
-      if (!import.meta.env.PROD && !buchung.kassenVerknuepfung && !vorher?.gegenbuchungId) {
-        // Dev ohne API: lokal behalten, damit der Erfassungsfluss testbar bleibt.
-        const lokal: AbrechnungEintrag = {
-          id: id ?? crypto.randomUUID(),
-          quelle: 'buchung',
-          art: buchung.art,
-          datum: buchung.datum,
-          bezeichnung: buchung.bezeichnung,
-          kategorie: buchung.kategorie ?? null,
-          person: buchung.person ?? null,
-          notiz: buchung.notiz ?? null,
-          alpakaIds: buchung.alpakaIds ?? [],
-          anzahl: buchung.anzahl ?? 1,
-          einzelpreis: buchung.einzelpreis ?? 0,
-          betrag: buchung.betrag ?? 0,
-          bezahlt: buchung.bezahlt ?? true,
-          gegenbuchungId: null,
-          privatPerson: null,
-        };
-        alleEintraege = sortieren(
-          id
-            ? (alleEintraege ?? []).map((eintrag) => (eintrag.id === id ? lokal : eintrag))
-            : [...(alleEintraege ?? []), lokal],
-        );
-        statusAnzeigen('Nur lokal (Dev ohne API) gespeichert — die API antwortet nicht.', true);
-        return null;
-      }
-      return anfrageFehlgeschlagen(outcome);
-    }
-
-    const gespeichert = outcome.data as AbrechnungEintrag;
-    if (gespeichert.gegenbuchungId || vorher?.gegenbuchungId) {
-      if (!(await eintraegeLaden())) {
-        alleEintraege = null;
-        statusAnzeigen('Buchungen gespeichert. Bitte die Abrechnung erneut laden.', true);
-        return null;
-      }
-      jahreLaden();
-    } else if (id && alleEintraege) {
-      alleEintraege = sortieren(
-        alleEintraege.map((eintrag) => (eintrag.id === id ? gespeichert : eintrag)),
-      );
-    } else {
-      alleEintraege = sortieren([...(alleEintraege ?? []), gespeichert]);
-      jahreLaden();
-    }
-    statusAnzeigen(
-      id
-        ? 'Buchung wurde aktualisiert.'
-        : `Buchung "${gespeichert.bezeichnung}" wurde gespeichert.`,
-    );
-    return null;
-  }
-
-  async function buchungLoeschen(id: string, mitGegenbuchung = false): Promise<string | null> {
-    const vorher = alleEintraege?.find((eintrag) => eintrag.id === id);
-    const outcome = await apiRequest(
-      `/api/abrechnung/${encodeURIComponent(id)}${mitGegenbuchung ? '?mitGegenbuchung=true' : ''}`,
-      {
-        method: 'DELETE',
-        fallback: 'Die Buchung konnte nicht gelöscht werden.',
-      },
-    );
-    if (!outcome.ok) {
-      if (!import.meta.env.PROD && !vorher?.gegenbuchungId) {
-        // Dev ohne API: lokal löschen, damit der Erfassungsfluss testbar bleibt.
-        alleEintraege = (alleEintraege ?? []).filter((eintrag) => eintrag.id !== id);
-        statusAnzeigen('Nur lokal (Dev ohne API) gelöscht — die API antwortet nicht.', true);
-        return null;
-      }
-      return anfrageFehlgeschlagen(outcome);
-    }
-    if (vorher?.gegenbuchungId) {
-      if (!(await eintraegeLaden())) {
-        alleEintraege = null;
-        statusAnzeigen('Buchungen gelöscht. Bitte die Abrechnung erneut laden.', true);
-        return null;
-      }
-    } else alleEintraege = (alleEintraege ?? []).filter((eintrag) => eintrag.id !== id);
-    statusAnzeigen('Buchung wurde gelöscht.');
-    return null;
-  }
-
   onMount(() => {
     laden();
     jahreLaden();
     alpakasLaden();
     produkteLaden();
-    return () => gate.dispose();
+    return () => sitzung.dispose();
   });
 
   /**
@@ -291,72 +169,6 @@
       alpakas = devAlpakas;
     }
   }
-
-  /**
-   * Erfasst einen neuen Gutschein direkt aus dem Kassenbuch über die
-   * bestehende Gutscheine-API; die verknüpfte Zeile liefert danach der Server.
-   */
-  async function gutscheinSpeichern(gutschein: {
-    datum: string;
-    betrag: number;
-    verkauftAn: string;
-    kassenVerknuepfung?: AbrechnungBuchung['kassenVerknuepfung'];
-  }): Promise<{ id?: string; fehler?: string }> {
-    const outcome = await apiRequest<Gutschein>('/api/gutscheine', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        kaufdatum: gutschein.datum,
-        betrag: gutschein.betrag,
-        eingeloestAm: null,
-        verkauftAn: gutschein.verkauftAn,
-      }),
-      fallback: 'Der Gutschein konnte nicht gespeichert werden.',
-    });
-    if (!outcome.ok) return { fehler: anfrageFehlgeschlagen(outcome) };
-
-    const nummer = outcome.data.gutscheinnummer;
-    const id = `g:${nummer}`;
-    jahreLaden();
-    if (gutschein.kassenVerknuepfung) {
-      const error = await gutscheinVerknuepfungSpeichern(id, gutschein.kassenVerknuepfung);
-      if (error) {
-        const fehler = `Gutschein ${nummer} wurde gespeichert. Die Barentnahme konnte nicht zugeordnet werden: ${error}`;
-        if (!(await eintraegeLaden())) alleEintraege = null;
-        statusAnzeigen(fehler, true);
-        return { id, fehler };
-      }
-    } else if (!(await eintraegeLaden())) {
-      alleEintraege = null;
-      statusAnzeigen(`Gutschein ${nummer} gespeichert. Bitte die Abrechnung erneut laden.`, true);
-    }
-    if (alleEintraege) statusAnzeigen(`Gutschein ${nummer} wurde gespeichert.`);
-    return { id };
-  }
-
-  async function gutscheinVerknuepfungSpeichern(
-    id: string,
-    verknuepfung: NonNullable<AbrechnungBuchung['kassenVerknuepfung']>,
-  ): Promise<string | null> {
-    const outcome = await apiRequest<unknown>(
-      `/api/gutscheine/${encodeURIComponent(id.slice(2))}/barentnahme`,
-      {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(verknuepfung),
-        fallback: 'Die Barentnahme konnte nicht zugeordnet werden.',
-      },
-    );
-    if (!outcome.ok) return anfrageFehlgeschlagen(outcome);
-    if (!(await eintraegeLaden())) {
-      alleEintraege = null;
-      statusAnzeigen('Verknüpfung gespeichert. Bitte die Abrechnung erneut laden.', true);
-      return null;
-    }
-    jahreLaden();
-    statusAnzeigen('Gutschein-Verknüpfung wurde aktualisiert.');
-    return null;
-  }
 </script>
 
 <section class="section">
@@ -405,10 +217,10 @@
           onJahrWechsel={(auswahl) => (jahr = auswahl)}
           {alpakas}
           {produkte}
-          onSpeichern={buchungSpeichern}
-          onLoeschen={buchungLoeschen}
-          onGutscheinSpeichern={gutscheinSpeichern}
-          onGutscheinVerknuepfung={gutscheinVerknuepfungSpeichern}
+          onSpeichern={sitzung.speichern}
+          onLoeschen={sitzung.loeschen}
+          onGutscheinSpeichern={sitzung.gutscheinSpeichern}
+          onGutscheinVerknuepfung={sitzung.gutscheinVerknuepfen}
           onProduktAnlegen={produktSpeichern}
         />
       {:else if tab === 'produkte'}
