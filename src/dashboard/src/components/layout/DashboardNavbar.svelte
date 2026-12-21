@@ -64,7 +64,7 @@
     top: 0;
     z-index: 1000;
     background-color: var(--schurwolle);
-    padding: 0.5rem 0;
+    padding: calc(0.5rem + env(safe-area-inset-top, 0px)) 0 0.5rem;
   }
   .navbar .container {
     display: flex;
