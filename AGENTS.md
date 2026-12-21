@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Alpakasölde: a public Astro site and an internal Astro+Svelte dashboard, each with its own .NET 10 isolated Azure Functions API in an Azure Static Web App, plus the queue-triggered `src/message-worker`, all data in Azure Table/Blob Storage.
+Alpakasölde: a public Astro site and an internal Astro+Svelte dashboard, each with its own .NET 10 isolated Azure Functions API in an Azure Static Web App, plus `src/message-worker`, all data in Azure Table/Blob Storage.
 
 ## Commands
 
@@ -18,7 +18,7 @@ Alpakasölde: a public Astro site and an internal Astro+Svelte dashboard, each w
 - Format only what you touched with `pnpm exec prettier --write <paths>`; never `pnpm run format`, because the tree is not fully formatted and CI does not check it.
 - C# indentation is mixed, so match the file you are editing.
 - Never renormalize API namespaces on one side alone: entities use `<api>_api.shared.entities`, slices use `<Api>Api.Features.X`.
-- Both `local.settings.json` files are committed with empty placeholder values; never paste real connection strings or keys into them.
+- Every `local.settings.json` is committed with empty placeholder values; never paste real connection strings or keys into them.
 - Commits and PR titles follow `<type>(<scope>): <subject>` with a lowercase imperative subject, no trailing period and an area scope; the PR title becomes the squash-merge message.
 
 ## Traps
@@ -28,7 +28,7 @@ Alpakasölde: a public Astro site and an internal Astro+Svelte dashboard, each w
 - Alpaka images are served as SAS URLs signed with `AZURE_STORAGE_ACCOUNT_NAME`/`AZURE_STORAGE_ACCOUNT_KEY`, so a storage-key rotation must be followed by `sync-swappsettings.sh`.
 - `seed-keyvault.sh` overwrites vault secrets with the SWAs' current settings, so run it only for the initial seed.
 - Always query `pageviews` with a `PartitionKey ge 'Pv|…' and le 'Pv|…'` range, because the table also holds a `Cleanup`/`last` marker row.
-- Declare a new table in `infrastructure/main.bicepparam` as well as in its store: stores call `CreateIfNotExistsAsync`, so a missing entry works at runtime but keeps the table out of the infrastructure.
+- Declare a new table in `infrastructure/main.bicepparam` as well as in its store: stores call `CreateIfNotExistsAsync`, so a missing entry works at runtime but keeps the table out of the infrastructure (`pageviews` is).
 - `main.bicep` adopts every existing resource in `RG-Alpakasoelde` in place, with secrets in Key Vault `kv-alpakasoelde`; `infra-deploy.yml` refuses a what-if with Delete or Replace, so reshape such a change.
 - Never push to a Dependabot branch under the repo token: `github.actor` becomes you and the deploy workflows' `dependabot[bot]` guard is bypassed; let Dependabot rebase or merge.
 

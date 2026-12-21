@@ -83,15 +83,40 @@ public sealed class WebPushSenderTests
 	}
 
 	[Fact]
-	public async Task A_message_goes_to_every_device_and_revoked_ones_are_removed()
+	public async Task A_message_goes_to_every_device_and_revoked_ones_are_removed_without_counting_as_failed()
 	{
 		StubHandler handler = new(HttpStatusCode.Gone);
 		InMemoryPushAboStore store = new(Abo("abo-1"), Abo("abo-2"));
 
-		await Sender(handler, store).SendeAnAlleAsync(Nachricht, TestContext.Current.CancellationToken);
+		PushErgebnis result = await Sender(handler, store).SendeAnAlleAsync(Nachricht, TestContext.Current.CancellationToken);
 
+		Assert.Equal(PushErgebnis.Gesendet, result);
 		Assert.Equal(2, handler.Requests.Count);
 		Assert.Empty(store.Abos);
+	}
+
+	[Fact]
+	public async Task One_device_that_is_rejected_makes_the_whole_push_failed_but_the_others_still_get_it()
+	{
+		StubHandler handler = new(HttpStatusCode.ServiceUnavailable);
+		InMemoryPushAboStore store = new(Abo("abo-1"), Abo("abo-2"));
+
+		PushErgebnis result = await Sender(handler, store).SendeAnAlleAsync(Nachricht, TestContext.Current.CancellationToken);
+
+		Assert.Equal(PushErgebnis.Fehlgeschlagen, result);
+		Assert.Equal(2, handler.Requests.Count);
+		Assert.Equal(2, store.Abos.Count);
+	}
+
+	[Fact]
+	public async Task Without_any_device_the_push_counts_as_delivered()
+	{
+		StubHandler handler = new(HttpStatusCode.Created);
+
+		PushErgebnis result = await Sender(handler, new InMemoryPushAboStore()).SendeAnAlleAsync(Nachricht, TestContext.Current.CancellationToken);
+
+		Assert.Equal(PushErgebnis.Gesendet, result);
+		Assert.Empty(handler.Requests);
 	}
 
 	[Fact]
@@ -112,9 +137,10 @@ public sealed class WebPushSenderTests
 		InMemoryPushAboStore store = new(Abo());
 		WebPushSender sender = Sender(handler, store, Vapid(configured: false));
 
-		await sender.SendeAnAlleAsync(Nachricht, TestContext.Current.CancellationToken);
+		PushErgebnis all = await sender.SendeAnAlleAsync(Nachricht, TestContext.Current.CancellationToken);
 		PushErgebnis single = await sender.SendeAnAboAsync("abo-1", Nachricht, TestContext.Current.CancellationToken);
 
+		Assert.Equal(PushErgebnis.NichtEingerichtet, all);
 		Assert.Equal(PushErgebnis.NichtEingerichtet, single);
 		Assert.Empty(handler.Requests);
 		Assert.Single(store.Abos);

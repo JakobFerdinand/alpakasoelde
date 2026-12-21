@@ -14,7 +14,9 @@ namespace MessageWorker.Features.Messages;
 
 /// <summary>
 /// Verarbeitet eine Kontaktanfrage aus der Queue <c>new-message</c>: Spam prüfen, speichern, Push und E-Mail senden.
-/// Die Queue liefert mindestens einmal; deshalb ist jeder Schritt wiederholbar (gleiche Id = gleiche Zeile, Push nur einmal).
+/// Die Queue liefert mindestens einmal; deshalb ist jeder Schritt wiederholbar (gleiche Id = gleiche Zeile, Push und E-Mail
+/// je einmal dank <c>PushSent</c>/<c>EmailSent</c>). Scheitert ein Kanal, wirft der Handler erst nach dem anderen Kanal, damit
+/// die Queue wiederholt und der Rest nicht doppelt rausgeht.
 /// </summary>
 public sealed class ProcessNewMessage(ProcessNewMessage.Handler handler)
 {
@@ -41,6 +43,8 @@ public sealed class ProcessNewMessage(ProcessNewMessage.Handler handler)
 		Task<MessageEntity> AddAsync(MessageEntity entity, CancellationToken cancellationToken);
 
 		Task MarkPushSentAsync(string id, CancellationToken cancellationToken);
+
+		Task MarkEmailSentAsync(string id, CancellationToken cancellationToken);
 
 		/// <summary>Anzahl der ungelesenen Nachrichten ohne Spam, für das Badge in der Push-Mitteilung.</summary>
 		Task<int> CountUnreadAsync(CancellationToken cancellationToken);
@@ -75,6 +79,9 @@ public sealed class ProcessNewMessage(ProcessNewMessage.Handler handler)
 
 		public Task MarkPushSentAsync(string id, CancellationToken cancellationToken)
 			=> Table.UpdateEntityAsync(new TableEntity(Partition, id) { ["PushSent"] = true }, ETag.All, TableUpdateMode.Merge, cancellationToken);
+
+		public Task MarkEmailSentAsync(string id, CancellationToken cancellationToken)
+			=> Table.UpdateEntityAsync(new TableEntity(Partition, id) { ["EmailSent"] = true }, ETag.All, TableUpdateMode.Merge, cancellationToken);
 
 		public async Task<int> CountUnreadAsync(CancellationToken cancellationToken)
 		{
@@ -122,14 +129,26 @@ public sealed class ProcessNewMessage(ProcessNewMessage.Handler handler)
 				return;
 			}
 
-			// Push zuerst und best-effort: er darf weder die E-Mail noch die Verarbeitung scheitern lassen.
-			if (!entity.PushSent && await NotifyByPushAsync(entity, cancellationToken).ConfigureAwait(false))
+			// Push zuerst: seine Fehler dürfen die E-Mail nicht aufhalten, und die E-Mail nicht den Push.
+			bool pushFailed = false;
+			if (!entity.PushSent)
 			{
-				await store.MarkPushSentAsync(entity.RowKey, cancellationToken).ConfigureAwait(false);
+				PushErgebnis push = await NotifyByPushAsync(entity, cancellationToken).ConfigureAwait(false);
+				if (push == PushErgebnis.Fehlgeschlagen) pushFailed = true;
+				// Ohne VAPID-Einstellungen gibt es nichts zu wiederholen; ein Gerät, das gerade nicht antwortet, wird wiederholt.
+				else await store.MarkPushSentAsync(entity.RowKey, cancellationToken).ConfigureAwait(false);
 			}
 
 			// Ein Fehler hier wirft: die Queue wiederholt die Nachricht, der Push geht dank PushSent nicht doppelt raus.
-			await SendEmailAsync(entity, cancellationToken).ConfigureAwait(false);
+			if (!entity.EmailSent && await SendEmailAsync(entity, cancellationToken).ConfigureAwait(false))
+			{
+				await store.MarkEmailSentAsync(entity.RowKey, cancellationToken).ConfigureAwait(false);
+			}
+
+			if (pushFailed)
+			{
+				throw new InvalidOperationException($"Push for message {entity.RowKey} was not accepted by every device; the queue retries.");
+			}
 		}
 
 		private async Task<MessageEntity> StoreAsync(NewMessage message, CancellationToken cancellationToken)
@@ -146,24 +165,24 @@ public sealed class ProcessNewMessage(ProcessNewMessage.Handler handler)
 			return await store.AddAsync(entity, cancellationToken).ConfigureAwait(false);
 		}
 
-		private async Task<bool> NotifyByPushAsync(MessageEntity message, CancellationToken cancellationToken)
+		private async Task<PushErgebnis> NotifyByPushAsync(MessageEntity message, CancellationToken cancellationToken)
 		{
 			try
 			{
 				int unread = await store.CountUnreadAsync(cancellationToken).ConfigureAwait(false);
 				string text = string.Join(' ', message.Message.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 				if (text.Length > PushTextMaxLength) text = text[..PushTextMaxLength].TrimEnd() + "…";
-				await pushSender.SendeAnAlleAsync(new PushNachricht($"Neue Nachricht von {message.Name}", text, "/website/messages", unread), cancellationToken).ConfigureAwait(false);
-				return true;
+				return await pushSender.SendeAnAlleAsync(new PushNachricht($"Neue Nachricht von {message.Name}", text, "/website/messages", unread), cancellationToken).ConfigureAwait(false);
 			}
 			catch (Exception ex) when (ex is not OperationCanceledException)
 			{
 				logger.LogWarning(ex, "Push notification for message {Id} failed.", message.RowKey);
-				return false;
+				return PushErgebnis.Fehlgeschlagen;
 			}
 		}
 
-		private async Task SendEmailAsync(MessageEntity message, CancellationToken cancellationToken)
+		/// <summary>Liefert <c>false</c>, wenn keine E-Mail-Einstellungen da sind und deshalb nichts gesendet wurde.</summary>
+		private async Task<bool> SendEmailAsync(MessageEntity message, CancellationToken cancellationToken)
 		{
 			string? senderEmail = configuration[EnvironmentVariables.EmailSenderAddress];
 			string[] receiverEmails = (configuration[EnvironmentVariables.ReceiverEmailAddresses] ?? string.Empty)
@@ -171,7 +190,7 @@ public sealed class ProcessNewMessage(ProcessNewMessage.Handler handler)
 			if (string.IsNullOrWhiteSpace(senderEmail) || receiverEmails.Length == 0)
 			{
 				logger.LogInformation("Email settings are not configured; no email sent for message {Id}.", message.RowKey);
-				return;
+				return false;
 			}
 
 			string phoneLine = string.IsNullOrEmpty(message.Phone) ? string.Empty : $"Telefon: {message.Phone}{Environment.NewLine}";
@@ -196,6 +215,7 @@ public sealed class ProcessNewMessage(ProcessNewMessage.Handler handler)
             """;
 
 			await emailSender.SendAsync(senderEmail, receiverEmails, "Neue Kontaktanfrage über alpakasoelde.at", plainTextContent, htmlContent, cancellationToken).ConfigureAwait(false);
+			return true;
 		}
 	}
 }

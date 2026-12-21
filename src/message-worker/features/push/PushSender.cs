@@ -22,8 +22,12 @@ public enum PushErgebnis
 
 public interface IPushSender
 {
-	/// <summary>Schickt an alle Abos. Ohne VAPID-Einstellungen oder ohne Abos passiert nichts; ein widerrufenes Abo wird entfernt.</summary>
-	Task SendeAnAlleAsync(PushNachricht nachricht, CancellationToken cancellationToken);
+	/// <summary>
+	/// Schickt an alle Abos; ein widerrufenes Abo wird entfernt. <see cref="PushErgebnis.Gesendet"/> heißt: jedes Gerät hat die
+	/// Mitteilung bekommen oder es gibt keins. <see cref="PushErgebnis.Fehlgeschlagen"/> heißt: mindestens ein Push-Dienst hat
+	/// sie nicht angenommen. <see cref="PushErgebnis.NichtEingerichtet"/> heißt: es fehlen die VAPID-Einstellungen.
+	/// </summary>
+	Task<PushErgebnis> SendeAnAlleAsync(PushNachricht nachricht, CancellationToken cancellationToken);
 
 	/// <summary>Schickt an ein einzelnes Gerät (Testmitteilung); ein widerrufenes Abo wird entfernt.</summary>
 	Task<PushErgebnis> SendeAnAboAsync(string rowKey, PushNachricht nachricht, CancellationToken cancellationToken);
@@ -89,18 +93,24 @@ public sealed class WebPushSender(HttpClient httpClient, IPushAboStore store, IC
 	private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 	private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(8);
 
-	public async Task SendeAnAlleAsync(PushNachricht nachricht, CancellationToken cancellationToken)
+	public async Task<PushErgebnis> SendeAnAlleAsync(PushNachricht nachricht, CancellationToken cancellationToken)
 	{
 		if (ReadVapid() is null)
 		{
 			logger.LogInformation("VAPID settings are not configured; push notification skipped.");
-			return;
+			return PushErgebnis.NichtEingerichtet;
 		}
 
+		PushErgebnis gesamt = PushErgebnis.Gesendet;
 		foreach (PushAboEntity abo in await store.ListAsync(cancellationToken).ConfigureAwait(false))
 		{
-			await SendeAsync(abo, nachricht, cancellationToken).ConfigureAwait(false);
+			// Jedes Gerät bekommt seinen Versuch, auch wenn ein früheres fehlgeschlagen ist.
+			if (await SendeAsync(abo, nachricht, cancellationToken).ConfigureAwait(false) == PushErgebnis.Fehlgeschlagen)
+			{
+				gesamt = PushErgebnis.Fehlgeschlagen;
+			}
 		}
+		return gesamt;
 	}
 
 	public async Task<PushErgebnis> SendeAnAboAsync(string rowKey, PushNachricht nachricht, CancellationToken cancellationToken)

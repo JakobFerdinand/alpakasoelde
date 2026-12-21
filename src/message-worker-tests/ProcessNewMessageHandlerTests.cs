@@ -27,6 +27,12 @@ public sealed class ProcessNewMessageHandlerTests
 			return Task.CompletedTask;
 		}
 
+		public Task MarkEmailSentAsync(string id, CancellationToken cancellationToken)
+		{
+			Rows[id].EmailSent = true;
+			return Task.CompletedTask;
+		}
+
 		public Task<int> CountUnreadAsync(CancellationToken cancellationToken) => Task.FromResult(Unread);
 	}
 
@@ -56,11 +62,14 @@ public sealed class ProcessNewMessageHandlerTests
 
 		public bool Throws { get; init; }
 
-		public Task SendeAnAlleAsync(PushNachricht nachricht, CancellationToken cancellationToken)
+		/// <summary>The outcomes of the next calls; once used up, every call is delivered.</summary>
+		public Queue<PushErgebnis> Outcomes { get; } = [];
+
+		public Task<PushErgebnis> SendeAnAlleAsync(PushNachricht nachricht, CancellationToken cancellationToken)
 		{
 			if (Throws) throw new InvalidOperationException("push down");
 			Sent.Add(nachricht);
-			return Task.CompletedTask;
+			return Task.FromResult(Outcomes.TryDequeue(out PushErgebnis outcome) ? outcome : PushErgebnis.Gesendet);
 		}
 
 		public Task<PushErgebnis> SendeAnAboAsync(string rowKey, PushNachricht nachricht, CancellationToken cancellationToken)
@@ -193,14 +202,33 @@ public sealed class ProcessNewMessageHandlerTests
 	}
 
 	[Fact]
-	public async Task A_failing_push_does_not_stop_the_email_and_is_retried_later()
+	public async Task A_push_that_throws_does_not_stop_the_email_and_the_queue_retries_it()
 	{
 		var f = Create(pushThrows: true);
 
-		await f.Handler.HandleAsync(Message(), TestContext.Current.CancellationToken);
+		await Assert.ThrowsAsync<InvalidOperationException>(() => f.Handler.HandleAsync(Message(), TestContext.Current.CancellationToken));
 
+		MessageEntity row = Assert.Single(f.Store.Rows).Value;
 		Assert.Single(f.Emails.Sent);
+		Assert.True(row.EmailSent);
+		Assert.False(row.PushSent);
+	}
+
+	[Fact]
+	public async Task A_push_that_a_device_did_not_accept_is_retried_and_the_email_is_not_sent_twice()
+	{
+		var f = Create();
+		f.Push.Outcomes.Enqueue(PushErgebnis.Fehlgeschlagen);
+
+		await Assert.ThrowsAsync<InvalidOperationException>(() => f.Handler.HandleAsync(Message(), TestContext.Current.CancellationToken));
 		Assert.False(Assert.Single(f.Store.Rows).Value.PushSent);
+
+		await f.Handler.HandleAsync(Message(), TestContext.Current.CancellationToken); // the retry
+
+		Assert.True(f.Store.Rows["m-1"].PushSent);
+		Assert.Equal(2, f.Push.Sent.Count);
+		Assert.Single(f.Emails.Sent);
+		Assert.Equal(1, f.Spam.Calls);
 	}
 
 	[Fact]
@@ -216,6 +244,30 @@ public sealed class ProcessNewMessageHandlerTests
 		Assert.Single(f.Push.Sent);
 		Assert.Single(f.Emails.Sent);
 		Assert.Equal(1, f.Spam.Calls);
+	}
+
+	[Fact]
+	public async Task Missing_vapid_settings_are_no_reason_to_retry()
+	{
+		var f = Create();
+		f.Push.Outcomes.Enqueue(PushErgebnis.NichtEingerichtet);
+
+		await f.Handler.HandleAsync(Message(), TestContext.Current.CancellationToken);
+
+		Assert.True(Assert.Single(f.Store.Rows).Value.PushSent);
+		Assert.Single(f.Emails.Sent);
+	}
+
+	[Fact]
+	public async Task A_message_that_is_completely_done_is_not_sent_again()
+	{
+		var f = Create();
+
+		await f.Handler.HandleAsync(Message(), TestContext.Current.CancellationToken);
+		await f.Handler.HandleAsync(Message(), TestContext.Current.CancellationToken); // a duplicate delivery of the queue message
+
+		Assert.Single(f.Push.Sent);
+		Assert.Single(f.Emails.Sent);
 	}
 
 	[Fact]

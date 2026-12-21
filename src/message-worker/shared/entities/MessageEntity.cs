@@ -13,8 +13,11 @@ public sealed class MessageEntity : ITableEntity
 	public bool IsSpam { get; set; }
 	public bool IsRead { get; set; }
 
-	/// <summary>Set once the push went out, so a retry of the queue message (after a failed email) does not push twice.</summary>
+	/// <summary>Set once every device got the push, so a retry of the queue message does not push again.</summary>
 	public bool PushSent { get; set; }
+
+	/// <summary>Set once the email went out, so a retry (after a failed push) does not email again.</summary>
+	public bool EmailSent { get; set; }
 
 	public DateTimeOffset? Timestamp { get; set; }
 	public ETag ETag { get; set; }

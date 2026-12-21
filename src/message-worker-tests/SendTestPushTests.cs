@@ -9,7 +9,7 @@ public sealed class SendTestPushTests
 	{
 		public List<(string RowKey, PushNachricht Nachricht)> Sent { get; } = [];
 
-		public Task SendeAnAlleAsync(PushNachricht nachricht, CancellationToken cancellationToken) => throw new NotSupportedException();
+		public Task<PushErgebnis> SendeAnAlleAsync(PushNachricht nachricht, CancellationToken cancellationToken) => throw new NotSupportedException();
 
 		public Task<PushErgebnis> SendeAnAboAsync(string rowKey, PushNachricht nachricht, CancellationToken cancellationToken)
 		{

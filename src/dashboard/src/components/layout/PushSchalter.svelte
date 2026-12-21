@@ -51,7 +51,10 @@
     type="button"
     disabled={beschaeftigt}
     onclick={() =>
-      ausfuehren(sendeTestmitteilung, 'Testmitteilung angefordert. Sie kommt in wenigen Sekunden.')}
+      ausfuehren(
+        sendeTestmitteilung,
+        'Testmitteilung angefordert. Kommt nach einigen Sekunden nichts an, ist Push noch nicht eingerichtet.',
+      )}
   >
     <Send aria-hidden="true" />
     Testmitteilung senden
