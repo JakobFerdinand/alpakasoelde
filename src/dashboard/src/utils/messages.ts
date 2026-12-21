@@ -75,3 +75,21 @@ export const normalizeMessageStats = (raw: unknown): MessageStats => {
     series: Array.isArray(payload?.series) ? payload.series.map(normalizeBucket) : [],
   };
 };
+
+/** mailto:-Link für eine Absenderadresse, leer wenn sie nicht nutzbar aussieht. */
+export const mailHref = (email: string): string => {
+  const value = email.trim();
+  return /^[^\s@]+@[^\s@]+$/.test(value) ? `mailto:${value}` : '';
+};
+
+/** tel:-Link für eine Telefonnummer, leer wenn keine Ziffern enthalten sind. */
+export const telHref = (phone: string): string => {
+  const value = phone.trim();
+  const digits = value.replace(/\D/g, '');
+  if (digits.length < 3) return '';
+  return `tel:${value.startsWith('+') ? '+' : ''}${digits}`;
+};
+
+/** Absendername für Karten: leer wird zu einem Platzhalter, Whitespace wird verdichtet. */
+export const anzeigeName = (name: string): string =>
+  name.replace(/\s+/g, ' ').trim() || 'Unbekannt';

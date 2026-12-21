@@ -15,7 +15,14 @@
   import { formatTimestamp } from '../../utils/formatters';
   import { apiRequest, RequestGate } from '../../utils/api';
   import { beiRueckkehr } from '../../utils/pwa';
-  import { istUngelesen, normalizeMessages, type Message } from '../../utils/messages';
+  import {
+    anzeigeName,
+    istUngelesen,
+    mailHref,
+    normalizeMessages,
+    telHref,
+    type Message,
+  } from '../../utils/messages';
   import { uebernimmUngelesen } from '../../utils/ungelesen';
 
   type FilterKey = 'all' | 'unread' | 'legit' | 'spam';
@@ -32,6 +39,21 @@
   let filter = $state<FilterKey>('all');
   let sortKey = $state<SortKey>('timestamp');
   let sortDir = $state<SortDir>('desc');
+  let offen = $state<Record<string, boolean>>({});
+
+  const sortOptions: { key: SortKey; label: string }[] = [
+    { key: 'timestamp', label: 'Zeitpunkt' },
+    { key: 'name', label: 'Name' },
+    { key: 'message', label: 'Nachricht' },
+    { key: 'email', label: 'Email' },
+    { key: 'phone', label: 'Telefon' },
+  ];
+
+  function onSortSelect(event: Event) {
+    const key = (event.currentTarget as HTMLSelectElement).value as SortKey;
+    sortKey = key;
+    sortDir = key === 'timestamp' ? 'desc' : 'asc';
+  }
 
   const isOldMessage = (message: Message): boolean =>
     new Date(message.timestamp).getTime() < Date.now() - oldMessageAgeMs;
@@ -212,6 +234,118 @@
         </button>
       {/if}
     </div>
+    <div class="sort-bar">
+      <label for="message-sort">Sortieren nach</label>
+      <select id="message-sort" value={sortKey} onchange={onSortSelect}>
+        {#each sortOptions as option (option.key)}
+          <option value={option.key}>{option.label}</option>
+        {/each}
+      </select>
+      <button
+        type="button"
+        class="icon-button"
+        aria-label={sortDir === 'asc' ? 'Aufsteigend sortiert' : 'Absteigend sortiert'}
+        title={sortDir === 'asc' ? 'Aufsteigend' : 'Absteigend'}
+        onclick={() => (sortDir = sortDir === 'asc' ? 'desc' : 'asc')}
+      >
+        {#if sortDir === 'asc'}
+          <ArrowUp class="delete-icon" aria-hidden="true" />
+        {:else}
+          <ArrowDown class="delete-icon" aria-hidden="true" />
+        {/if}
+      </button>
+    </div>
+    <div class="message-cards">
+      {#if loading}
+        <p class="cards-status">Lade Nachrichten...</p>
+      {:else if error}
+        <p class="cards-status error">{error}</p>
+      {:else if visible.length === 0}
+        <p class="cards-status">{emptyText}</p>
+      {:else}
+        <ul class="card-list">
+          {#each visible as message (message.id)}
+            {@const mail = mailHref(message.email)}
+            {@const tel = telHref(message.phone)}
+            <li
+              class="message-card"
+              class:is-spam={message.isSpam}
+              class:is-old={isOldMessage(message)}
+              class:is-unread={istUngelesen(message)}
+              class:is-open={offen[message.id]}
+            >
+              <button
+                type="button"
+                class="card-main"
+                aria-expanded={offen[message.id] === true}
+                onclick={() => (offen[message.id] = !offen[message.id])}
+              >
+                <span class="card-head">
+                  <span class="card-name">{anzeigeName(message.name)}</span>
+                  <span class="card-markers">
+                    {#if istUngelesen(message)}
+                      <span class="marker marker-unread" role="img" aria-label="Ungelesen">
+                        <Mail class="marker-svg" aria-hidden="true" />
+                      </span>
+                    {/if}
+                    {#if message.isSpam}
+                      <span class="marker marker-spam" role="img" aria-label="Als Spam eingestuft">
+                        <ShieldAlert class="marker-svg" aria-hidden="true" />
+                      </span>
+                    {/if}
+                    {#if isOldMessage(message)}
+                      <span class="marker marker-old" role="img" aria-label="Älter als 6 Monate">
+                        <MailX class="marker-svg" aria-hidden="true" />
+                      </span>
+                    {/if}
+                  </span>
+                </span>
+                <span class="card-time">{formatTimestamp(message.timestamp)}</span>
+                <span class="card-text">{message.message || '–'}</span>
+              </button>
+              <div class="card-foot">
+                <div class="card-contacts">
+                  {#if mail}
+                    <a href={mail}>{message.email}</a>
+                  {:else if message.email}
+                    <span>{message.email}</span>
+                  {/if}
+                  {#if tel}
+                    <a href={tel}>{message.phone}</a>
+                  {:else if message.phone}
+                    <span>{message.phone}</span>
+                  {/if}
+                </div>
+                <div class="card-actions">
+                  <button
+                    type="button"
+                    class="icon-button"
+                    aria-label={message.isRead
+                      ? 'Als ungelesen markieren'
+                      : 'Als gelesen markieren'}
+                    onclick={() => setRead(message, !message.isRead)}
+                  >
+                    {#if message.isRead}
+                      <Mail class="delete-icon" aria-hidden="true" />
+                    {:else}
+                      <MailOpen class="delete-icon" aria-hidden="true" />
+                    {/if}
+                  </button>
+                  <button
+                    type="button"
+                    class="icon-button"
+                    aria-label="Nachricht löschen"
+                    onclick={() => deleteMessage(message.id)}
+                  >
+                    <Trash2 class="delete-icon" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </div>
     <div class="table-wrapper">
       <table class="message-table data-table">
         <thead>
@@ -352,7 +486,7 @@
                     </span>
                   {/if}
                 </td>
-                <td>{message.name}</td>
+                <td class="name-cell">{message.name}</td>
                 <td class="message-cell">
                   <MessageCell message={message.message} />
                 </td>
@@ -483,6 +617,11 @@
     max-width: 22rem;
   }
 
+  .name-cell {
+    max-width: 16rem;
+    overflow-wrap: anywhere;
+  }
+
   .nowrap {
     white-space: nowrap;
   }
@@ -588,14 +727,203 @@
     font-weight: 600;
   }
 
-  @media (max-width: 600px) {
-    .message-table th,
-    .message-table td {
-      font-size: 0.875rem;
+  .message-cards,
+  .sort-bar {
+    display: none;
+  }
+
+  .card-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+  }
+
+  .message-card {
+    background-color: var(--weiss);
+    border: 1px solid rgb(var(--tinte) / 0.15);
+    border-left: 5px solid transparent;
+    border-radius: 0.6rem;
+    overflow: hidden;
+  }
+
+  .message-card.is-unread {
+    border-left-color: var(--weidegruen);
+  }
+
+  .message-card.is-spam {
+    opacity: 0.7;
+    background-color: color-mix(in srgb, var(--backstein) 12%, var(--weiss));
+  }
+
+  .message-card.is-old {
+    border-left-color: var(--fehler);
+  }
+
+  .card-main {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    width: 100%;
+    padding: 0.75rem 0.85rem 0.4rem;
+    border: none;
+    background: none;
+    font-family: inherit;
+    font-size: 0.95rem;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    min-height: 44px;
+  }
+
+  .card-main:focus-visible {
+    outline: 2px solid var(--taubenblau);
+    outline-offset: -2px;
+  }
+
+  .card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .card-name {
+    min-width: 0;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    line-clamp: 2;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .is-unread .card-name {
+    font-weight: 800;
+  }
+
+  .card-markers {
+    display: inline-flex;
+    flex-shrink: 0;
+    gap: 0.35rem;
+  }
+
+  .card-time {
+    font-size: 0.8rem;
+    opacity: 0.75;
+  }
+
+  .card-text {
+    margin-top: 0.2rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    line-clamp: 3;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .is-open .card-name,
+  .is-open .card-text {
+    line-clamp: unset;
+    -webkit-line-clamp: unset;
+    display: block;
+  }
+
+  .card-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0 0.4rem 0.4rem 0.85rem;
+  }
+
+  .card-contacts {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+  }
+
+  .card-contacts a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: inherit;
+    text-decoration: underline;
+  }
+
+  .card-actions {
+    display: flex;
+    flex-shrink: 0;
+  }
+
+  .card-actions .icon-button,
+  .sort-bar .icon-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .cards-status {
+    margin: 0.5rem 0;
+  }
+
+  .sort-bar {
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+
+  .sort-bar select {
+    min-height: 44px;
+    flex: 1;
+    font-family: inherit;
+    font-size: 1rem;
+    border-radius: 0.5rem;
+    border: 1px solid rgb(var(--tinte) / 0.15);
+    background-color: var(--weiss);
+    color: inherit;
+    padding: 0 0.5rem;
+  }
+
+  @media (max-width: 700px) {
+    .table-wrapper {
+      display: none;
     }
 
-    .message-cell {
-      max-width: 16rem;
+    .message-cards {
+      display: block;
+    }
+
+    .sort-bar {
+      display: flex;
+    }
+
+    .message-cards {
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    .filter-group {
+      display: flex;
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    .filter-group .filter-button {
+      flex: 1;
+      min-height: 44px;
+      white-space: nowrap;
+    }
+
+    .read-all {
+      min-height: 44px;
     }
   }
 </style>
