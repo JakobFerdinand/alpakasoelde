@@ -259,6 +259,7 @@
       <label class="sr-only" for="assistent-frage">Frage an den Assistenten</label>
       <textarea
         id="assistent-frage"
+        class="feld"
         bind:this={eingabe}
         bind:value={frage}
         onkeydown={onKeydown}
@@ -491,19 +492,7 @@
 
   .eingabe textarea {
     flex: 1;
-    padding: 0.75rem 0.85rem;
-    border: 1px solid rgb(var(--tinte) / 0.2);
-    border-radius: 0.6rem;
-    font-family: inherit;
-    font-size: 1rem;
-    background-color: var(--weiss);
-    color: var(--taubenblau);
     resize: vertical;
-  }
-
-  .eingabe textarea:focus {
-    outline: 2px solid var(--taubenblau);
-    outline-offset: 1px;
   }
 
   .eingabe textarea:disabled {

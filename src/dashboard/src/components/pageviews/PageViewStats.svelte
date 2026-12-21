@@ -276,11 +276,11 @@
           <div class="custom-date-range">
             <label class="date-label">
               Von
-              <input type="date" bind:value={fromDate} max={toDate || todayIso} />
+              <input type="date" class="feld" bind:value={fromDate} max={toDate || todayIso} />
             </label>
             <label class="date-label">
               Bis
-              <input type="date" bind:value={toDate} min={fromDate} max={todayIso} />
+              <input type="date" class="feld" bind:value={toDate} min={fromDate} max={todayIso} />
             </label>
             <button
               type="button"
@@ -635,22 +635,6 @@
     font-size: 0.9rem;
     font-weight: 600;
     color: var(--taubenblau);
-  }
-
-  .date-label input[type='date'] {
-    border: 1px solid rgb(var(--tinte) / 0.2);
-    border-radius: 0.6rem;
-    min-height: 2.5rem;
-    padding: 0.35rem 0.75rem;
-    font-family: inherit;
-    font-size: 0.85rem;
-    color: var(--taubenblau);
-    background: var(--weiss);
-  }
-
-  .date-label input[type='date']:focus-visible {
-    outline: 2px solid var(--taubenblau);
-    outline-offset: -1px;
   }
 
   :global(.zoom-reset-icon) {

@@ -49,6 +49,7 @@
       <label>
         <span>{art === 'ausgabe' ? 'Privat bezahlt von' : 'Direkte Barentnahme durch'}</span>
         <select
+          class="feld"
           bind:value={person}
           aria-label={art === 'ausgabe' ? 'Privat bezahlt von' : 'Direkte Barentnahme durch'}
         >
@@ -59,7 +60,7 @@
       {#if person && !gegenbuchungId}
         <label>
           <span>{label}</span>
-          <select bind:value={auswahl} aria-label={`${label} zuordnen`}>
+          <select class="feld" bind:value={auswahl} aria-label={`${label} zuordnen`}>
             <option value="" disabled>Bitte auswählen</option>
             <option value="neu">Neue {label} automatisch anlegen</option>
             {#each passend as buchung (buchung.id)}
@@ -120,14 +121,6 @@
   }
   select {
     width: 100%;
-    min-width: 0;
-    font: inherit;
-    min-height: 2.5rem;
-    padding: 0.35rem 0.75rem;
-    border: 1px solid rgb(var(--tinte) / 0.2);
-    border-radius: 0.6rem;
-    background: var(--weiss);
-    color: var(--taubenblau);
   }
   .loesen {
     display: flex;

@@ -364,7 +364,7 @@
     <header class="kopf">
       <h2>Abrechnung {jahr}</h2>
       <div class="steuerung">
-        <select class="jahr-select" bind:value={jahr} aria-label="Jahr wählen">
+        <select class="feld jahr-select" bind:value={jahr} aria-label="Jahr wählen">
           {#each jahre ?? [jahr] as option (option)}
             <option value={option}>{option}</option>
           {/each}
@@ -444,17 +444,6 @@
     flex-wrap: wrap;
   }
 
-  .jahr-select {
-    min-height: 2.5rem;
-    padding: 0.35rem 0.75rem;
-    border: 1px solid rgb(var(--tinte) / 0.2);
-    border-radius: 0.6rem;
-    font-family: inherit;
-    font-size: 1rem;
-    background: var(--weiss);
-    color: var(--taubenblau);
-  }
-
   .tabs {
     display: inline-flex;
     max-width: 100%;
@@ -495,7 +484,6 @@
       width: 100%;
     }
 
-    .jahr-select,
     .tabs button {
       padding: 0.45rem 0.6rem;
       font-size: 0.9rem;

@@ -236,7 +236,7 @@
     </div>
     <div class="sort-bar">
       <label for="message-sort">Sortieren nach</label>
-      <select id="message-sort" value={sortKey} onchange={onSortSelect}>
+      <select id="message-sort" class="feld" value={sortKey} onchange={onSortSelect}>
         {#each sortOptions as option (option.key)}
           <option value={option.key}>{option.label}</option>
         {/each}
@@ -882,15 +882,7 @@
   }
 
   .sort-bar select {
-    min-height: 44px;
     flex: 1;
-    font-family: inherit;
-    font-size: 1rem;
-    border-radius: 0.6rem;
-    border: 1px solid rgb(var(--tinte) / 0.2);
-    background-color: var(--weiss);
-    color: inherit;
-    padding: 0 0.5rem;
   }
 
   @media (max-width: 700px) {

@@ -209,6 +209,7 @@
   bind:this={feld}
   bind:value={wert}
   type="text"
+  class="feld"
   class:klein
   {placeholder}
   aria-label={ariaLabel}
@@ -273,26 +274,9 @@
 {/if}
 
 <style>
-  /* Gleicher Look wie die übrigen Editor-Eingaben im Kassenbuch; min-width: 0
-     hält die intrinsische Mindestbreite von Formularfeldern im Zaum. */
   input {
     width: 100%;
-    min-width: 0;
     max-width: 100%;
-    min-height: 2.5rem;
-    box-sizing: border-box;
-    padding: 0.35rem 0.75rem;
-    border: 1px solid rgb(var(--tinte) / 0.2);
-    border-radius: 0.6rem;
-    font-family: inherit;
-    font-size: 0.95rem;
-    background: var(--weiss);
-    color: var(--taubenblau);
-  }
-
-  input:focus {
-    outline: 2px solid var(--taubenblau);
-    outline-offset: 1px;
   }
 
   input.klein {
