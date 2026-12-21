@@ -2079,7 +2079,7 @@
      (Vorschlagsfelder, Alpaka-Auswahl); die Kinder setzen ihre Größen selbst,
      daher !important. */
   .sheet :global(input:not([type='checkbox'])),
-  .sheet select,
+  .sheet :global(select),
   .sheet-feld :global(button) {
     display: block;
     width: 100%;
@@ -2099,16 +2099,16 @@
     appearance: none;
   }
 
-  .sheet select {
+  .sheet :global(select) {
     padding-right: 2rem !important;
     background-image:
       linear-gradient(45deg, transparent 50%, currentColor 50%),
-      linear-gradient(135deg, currentColor 50%, transparent 50%);
+      linear-gradient(135deg, currentColor 50%, transparent 50%) !important;
     background-position:
       calc(100% - 1.15rem) 1.25rem,
-      calc(100% - 0.8rem) 1.25rem;
-    background-size: 0.35rem 0.35rem;
-    background-repeat: no-repeat;
+      calc(100% - 0.8rem) 1.25rem !important;
+    background-size: 0.35rem 0.35rem !important;
+    background-repeat: no-repeat !important;
   }
 
   .sheet :global(input[type='date']) {
@@ -2116,7 +2116,7 @@
   }
 
   .sheet :global(input:focus),
-  .sheet select:focus,
+  .sheet :global(select:focus),
   .sheet-feld :global(button:focus) {
     outline: 2px solid var(--taubenblau);
     outline-offset: 1px;
