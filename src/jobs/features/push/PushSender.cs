@@ -71,7 +71,8 @@ public sealed class TablePushAboStore(TableServiceClient tableServiceClient) : I
 	{
 		try
 		{
-			return (await tableServiceClient.GetTableClient("pushabos").GetEntityIfExistsAsync<PushAboEntity>(Partition, rowKey, cancellationToken: cancellationToken).ConfigureAwait(false)).Value;
+			var result = await tableServiceClient.GetTableClient("pushabos").GetEntityIfExistsAsync<PushAboEntity>(Partition, rowKey, cancellationToken: cancellationToken).ConfigureAwait(false);
+			return result.HasValue ? result.Value : null;
 		}
 		catch (RequestFailedException ex) when (ex.Status == (int)HttpStatusCode.NotFound)
 		{

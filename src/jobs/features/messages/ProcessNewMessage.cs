@@ -62,7 +62,11 @@ public sealed class ProcessNewMessage(ProcessNewMessage.Handler handler)
 		private TableClient Table => tableServiceClient.GetTableClient("messages");
 
 		public async Task<MessageEntity?> GetAsync(string id, CancellationToken cancellationToken)
-			=> (await Table.GetEntityIfExistsAsync<MessageEntity>(Partition, id, cancellationToken: cancellationToken).ConfigureAwait(false)).Value;
+		{
+			// NullableResponse.Value wirft, wenn die Zeile fehlt; HasValue prüfen.
+			var result = await Table.GetEntityIfExistsAsync<MessageEntity>(Partition, id, cancellationToken: cancellationToken).ConfigureAwait(false);
+			return result.HasValue ? result.Value : null;
+		}
 
 		public async Task<MessageEntity> AddAsync(MessageEntity entity, CancellationToken cancellationToken)
 		{
