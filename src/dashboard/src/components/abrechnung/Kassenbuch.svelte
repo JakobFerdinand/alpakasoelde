@@ -52,6 +52,7 @@
   import AlpakaAuswahl from './AlpakaAuswahl.svelte';
   import KassenVerknuepfungAuswahl from './KassenVerknuepfungAuswahl.svelte';
   import KassenbuchVorschau from './KassenbuchVorschau.svelte';
+  import ErfassungPrototype from './ErfassungPrototype.svelte';
   import { kassenbuchZeilen } from '../../utils/verknuepfungen';
   import { onEditorRowKeydown } from '../../utils/tableEditor';
   import { tick, type Snippet } from 'svelte';
@@ -101,6 +102,8 @@
     preisProduktId: findeProdukt(eintrag.bezeichnung, false)?.id ?? null,
   });
 
+  // PROTOTYPE: ?proto=1 ersetzt Erfassungszeilen und Summen durch Varianten.
+  const proto = new URLSearchParams(window.location.search).has('variant');
   let neuOffen = $state(false);
   let neuerModus = $state<'buchung' | 'gutschein'>('buchung');
   let neuerEntwurf = $state<Entwurf>(leererEntwurf('einnahme'));
@@ -868,7 +871,7 @@
   {#if hatKontext}Buchungen aus anderen Jahren sind markiert und zählen nicht zur Jahressumme.{/if}
 </p>
 <div class="table-wrapper" bind:this={tabelle}>
-  <table class="data-table karten-tabelle buchungen">
+  <table class="data-table karten-tabelle buchungen" class:proto-aus={proto}>
     <thead>
       <tr>
         <th class="art-th"><span class="visually-hidden">Einnahme oder Ausgabe</span></th>
@@ -1383,6 +1386,10 @@
   </table>
 </div>
 
+{#if proto}
+  <ErfassungPrototype {jahr} {einnahmen} {ausgaben} {saldo} />
+{/if}
+
 {#if !erfassungSichtbar}
   <button type="button" class="nach-unten" onclick={nachUnten}>
     <ArrowDown /> Nach unten
@@ -1390,6 +1397,13 @@
 {/if}
 
 <style>
+  .proto-aus :global(.erfassungs-zeile),
+  .proto-aus :global(.gutschein-zeile),
+  .proto-aus :global(.verknuepfung-zeile),
+  .proto-aus :global(tfoot) {
+    display: none !important;
+  }
+
   .sortier-hinweis {
     margin: 0 0 0.75rem;
     font-size: 0.85rem;
