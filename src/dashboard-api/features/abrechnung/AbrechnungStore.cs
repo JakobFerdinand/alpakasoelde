@@ -22,13 +22,13 @@ public sealed class TableAbrechnungStore(TableServiceClient tableServiceClient) 
 	private const string TableName = "abrechnung";
 	private readonly TableServiceClient _tableServiceClient = tableServiceClient;
 
-	public Task<IReadOnlyList<AbrechnungEntity>> GetAllAsync(CancellationToken cancellationToken)
+	public async Task<IReadOnlyList<AbrechnungEntity>> GetAllAsync(CancellationToken cancellationToken)
 	{
 		TableClient tableClient = _tableServiceClient.GetTableClient(TableName);
-		var entities = tableClient
-			.Query<AbrechnungEntity>()
+		await tableClient.CreateIfNotExistsAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+		return tableClient
+			.Query<AbrechnungEntity>(cancellationToken: cancellationToken)
 			.ToList();
-		return Task.FromResult<IReadOnlyList<AbrechnungEntity>>(entities);
 	}
 
 	public async Task<AbrechnungEntity?> GetByIdAsync(string id, CancellationToken cancellationToken)
