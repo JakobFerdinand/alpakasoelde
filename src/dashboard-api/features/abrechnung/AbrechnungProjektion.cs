@@ -33,14 +33,14 @@ public static class AbrechnungProjektion
 	internal static List<string> AlpakaIdListe(string alpakaIds) =>
 		[.. alpakaIds.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
 
-	internal static EintragResult VonBuchung(AbrechnungEntity entity) => new(
+	internal static EintragResult VonBuchung(AbrechnungEntity entity, IReadOnlyList<string> personen) => new(
 		entity.RowKey,
 		"buchung",
 		entity.Art,
 		entity.Datum.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
 		entity.Bezeichnung,
 		entity.Kategorie,
-		KassenPersonen.FuerBestand(entity.Art, entity.Person),
+		KassenPersonen.FuerBestand(personen, entity.Art, entity.Person),
 		entity.Notiz,
 		AlpakaIdListe(entity.AlpakaIds),
 		entity.Anzahl,

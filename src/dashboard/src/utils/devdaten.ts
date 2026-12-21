@@ -14,6 +14,9 @@ export const devAlpakas = [
   { id: 'a4', name: 'Churro' },
 ];
 
+/** Beispielnamen für den Dev-Server ohne API. */
+export const devPersonen = ['Person Eins', 'Person Zwei'];
+
 export const devProdukte: Produkt[] = [
   { id: 'p1', name: 'Führung', preis: 12, sortimentAus: null },
   { id: 'p2', name: 'Wolle 100 g', preis: 9.5, sortimentAus: null },

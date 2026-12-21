@@ -1,3 +1,4 @@
+import { EINS, ZWEI } from './fixtures/personen';
 import { describe, expect, test } from 'vitest';
 import {
   ausgabenSumme,
@@ -73,7 +74,7 @@ describe('buchungVonEintrag', () => {
         datum: '2026-07-12',
         bezeichnung: 'Kasse aufgefüllt',
         notiz: 'Von der Bank',
-        person: 'Marlene Diermair',
+        person: EINS,
         anzahl: 1,
         einzelpreis: 200,
         betrag: 200,
@@ -84,7 +85,7 @@ describe('buchungVonEintrag', () => {
         datum: '2026-07-12',
         bezeichnung: 'Kasse aufgefüllt',
         kategorie: null,
-        person: 'Marlene Diermair',
+        person: EINS,
         notiz: 'Von der Bank',
         alpakaIds: [],
         anzahl: 1,
@@ -127,21 +128,21 @@ describe('Getrennte Auswertungen', () => {
       art: 'bareinlage',
       datum: '2026-03-03',
       betrag: 200,
-      person: 'Jakob Wegenschimmel',
+      person: ZWEI,
     }),
     eintrag({
       id: 'j2',
       art: 'barentnahme',
       datum: '2026-03-04',
       betrag: 70,
-      person: 'Jakob Wegenschimmel',
+      person: ZWEI,
     }),
     eintrag({
       id: 'e',
       art: 'einnahme',
       bezeichnung: 'Wolle',
       betrag: 12,
-      person: 'Marlene Diermair',
+      person: EINS,
     }),
     eintrag({ id: 'a', art: 'ausgabe', kategorie: 'Futter', betrag: 5 }),
     eintrag({ id: 'g:1', quelle: 'gutschein', art: 'einnahme', betrag: 30 }),
@@ -158,14 +159,14 @@ describe('Getrennte Auswertungen', () => {
   test('gruppiert ausschließlich Kassenbewegungen nach der zugeordneten Person', () => {
     const [marlene, jakob] = kassenbewegungenNachPerson([...eintraege].reverse());
     expect(marlene).toMatchObject({
-      person: 'Marlene Diermair',
+      person: EINS,
       bareinlagen: 100,
       barentnahmen: 40,
       saldo: 60,
     });
     expect(marlene.buchungen.map((b) => b.id)).toEqual(['m1', 'm2']);
     expect(jakob).toMatchObject({
-      person: 'Jakob Wegenschimmel',
+      person: ZWEI,
       bareinlagen: 200,
       barentnahmen: 70,
       saldo: 130,
@@ -175,23 +176,26 @@ describe('Getrennte Auswertungen', () => {
 
   test('zeigt beide Personen auch ohne Kassenbewegungen', () => {
     expect(kassenbewegungenNachPerson([]).map(({ person, saldo }) => ({ person, saldo }))).toEqual([
-      { person: 'Marlene Diermair', saldo: 0 },
-      { person: 'Jakob Wegenschimmel', saldo: 0 },
+      { person: EINS, saldo: 0 },
+      { person: ZWEI, saldo: 0 },
     ]);
   });
 });
 
 describe('Personenzuordnung bestehender Kassenbewegungen', () => {
-  test.each(['bareinlage', 'barentnahme'] as const)('ordnet alte %s Marlene zu', (art) => {
-    // Die API ordnet den Altbestand beim Lesen Marlene zu; die Auswertung
-    // fällt darüber hinaus über kassenPerson auf dieselbe Zuordnung zurück.
-    const altbestand = [eintrag({ id: 'alt', art, person: null })];
-    expect(kassenbewegungenNachPerson(altbestand)[0].buchungen.map((b) => b.id)).toEqual(['alt']);
-    const altbestandFrei = [eintrag({ id: 'frei', art, person: '   ' })];
-    expect(kassenbewegungenNachPerson(altbestandFrei)[0].buchungen.map((b) => b.id)).toEqual([
-      'frei',
-    ]);
-  });
+  test.each(['bareinlage', 'barentnahme'] as const)(
+    'ordnet alte %s der ersten Person zu',
+    (art) => {
+      // Die API ordnet den Altbestand beim Lesen der ersten Person zu; die Auswertung
+      // fällt darüber hinaus über kassenPerson auf dieselbe Zuordnung zurück.
+      const altbestand = [eintrag({ id: 'alt', art, person: null })];
+      expect(kassenbewegungenNachPerson(altbestand)[0].buchungen.map((b) => b.id)).toEqual(['alt']);
+      const altbestandFrei = [eintrag({ id: 'frei', art, person: '   ' })];
+      expect(kassenbewegungenNachPerson(altbestandFrei)[0].buchungen.map((b) => b.id)).toEqual([
+        'frei',
+      ]);
+    },
+  );
 
   test('weist normalen Einnahmen und Ausgaben keine Person zu', () => {
     expect(eintrag({ art: 'einnahme', person: null }).person).toBeNull();

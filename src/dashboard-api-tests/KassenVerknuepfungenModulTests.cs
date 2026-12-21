@@ -15,7 +15,7 @@ public sealed class KassenVerknuepfungenModulTests
 	public async Task Anlegen_mit_Verknuepfung_liefert_Gespeichert_mit_der_Gegenbuchung()
 	{
 		InMemoryAbrechnungStore store = new();
-		var ergebnis = await Kasse.Fuer(store).AnlegenAsync(Ausgabe(new(KassenPersonen.Jakob)), Ct);
+		var ergebnis = await Kasse.Fuer(store).AnlegenAsync(Ausgabe(new(TestPersonen.Zwei)), Ct);
 		Assert.Equal(VerknuepfungsStatus.Gespeichert, ergebnis.Status);
 		Assert.Equal(store.Entities.Single(e => e.Art == "bareinlage").RowKey, ergebnis.Entity!.GegenbuchungId);
 	}
@@ -34,7 +34,7 @@ public sealed class KassenVerknuepfungenModulTests
 	public async Task Gleichzeitige_Aenderung_ist_ein_Konflikt()
 	{
 		InMemoryAbrechnungStore store = new() { FailNextTransaction = true };
-		var ergebnis = await Kasse.Fuer(store).AnlegenAsync(Ausgabe(new(KassenPersonen.Jakob)), Ct);
+		var ergebnis = await Kasse.Fuer(store).AnlegenAsync(Ausgabe(new(TestPersonen.Zwei)), Ct);
 		Assert.Equal(VerknuepfungsStatus.Konflikt, ergebnis.Status);
 		Assert.Equal(KassenVerknuepfungen.KonfliktMeldung, ergebnis.Meldung);
 	}
@@ -53,7 +53,7 @@ public sealed class KassenVerknuepfungenModulTests
 		InMemoryAbrechnungStore store = new();
 		var kasse = Kasse.Fuer(store);
 		var gutschein = new GutscheinEntity { Gutscheinnummer = "202601", Kaufdatum = new(2026, 1, 5, 0, 0, 0, TimeSpan.Zero), Betrag = 50 };
-		var zugeordnet = await kasse.GutscheinZuordnenAsync(gutschein, new(KassenPersonen.Marlene), Ct);
+		var zugeordnet = await kasse.GutscheinZuordnenAsync(gutschein, new(TestPersonen.Eins), Ct);
 		Assert.Equal(VerknuepfungsStatus.Gespeichert, zugeordnet.Status);
 
 		var bestand = await kasse.LeseAsync(Ct);

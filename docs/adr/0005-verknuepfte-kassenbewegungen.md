@@ -1,6 +1,6 @@
 # Verknüpfte Kassenbewegungen
 
-Einer bezahlten Einnahme kann eine Barentnahme, einer Ausgabe eine Bareinlage zugeordnet werden. Beide Buchungen haben denselben Betrag und eine feste Privatperson (Marlene Diermair oder Jakob Wegenschimmel). Der Käufer einer Einnahme bleibt im getrennten Feld `Person`. Die Rückzahlungsrechnung zählt unverändert die Kassenbewegungen, nicht zusätzlich die Verknüpfung.
+Einer bezahlten Einnahme kann eine Barentnahme, einer Ausgabe eine Bareinlage zugeordnet werden. Beide Buchungen haben denselben Betrag und eine feste Privatperson (eine der beiden Personen der Tabelle `personen`). Der Käufer einer Einnahme bleibt im getrennten Feld `Person`. Die Rückzahlungsrechnung zählt unverändert die Kassenbewegungen, nicht zusätzlich die Verknüpfung.
 
 Neue und bestehende Einnahmen/Ausgaben können eine neue Kassenbewegung erzeugen oder eine freie vorhandene mit gleichem Betrag und derselben Person verwenden, auch aus anderen Jahren. Es erfolgt keine automatische Zuordnung aufgrund gleicher Beträge. `GegenbuchungId` wird auf beiden Buchungen gespeichert, `PrivatPerson` auf der Einnahme/Ausgabe. Das Speichern beider Seiten erfolgt in einer Azure-Table-Transaktion mit ETag-Prüfung; parallele Zuordnungen oder Teilschreibvorgänge sind damit ausgeschlossen.
 

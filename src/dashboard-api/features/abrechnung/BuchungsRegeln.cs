@@ -4,17 +4,15 @@ using System.Text.Json;
 namespace DashboardApi.Features.Abrechnung;
 
 /// <summary>
-/// Der Regelkatalog der Buchungen (Kassen-Personen und deutscher Wortlaut jeder Regel),
+/// Der Regelkatalog der Buchungen (deutscher Wortlaut jeder Regel),
 /// geladen aus <c>buchungsregeln.json</c>. Das Dashboard importiert dieselbe Datei für
 /// seine sofortige Rückmeldung, darum gibt es den Wortlaut nur dort.
 /// </summary>
 public static class BuchungsRegeln
 {
-	private sealed record Katalog(string[] Personen, Dictionary<string, string> Meldungen);
+	private sealed record Katalog(Dictionary<string, string> Meldungen);
 
 	private static readonly Katalog Daten = Lade();
-
-	public static IReadOnlyList<string> Personen => Daten.Personen;
 
 	public static IReadOnlyCollection<string> Regeln => Daten.Meldungen.Keys;
 

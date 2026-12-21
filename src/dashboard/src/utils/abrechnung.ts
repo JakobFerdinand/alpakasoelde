@@ -1,5 +1,6 @@
 import { istKassenBuchung } from './kassenbuch';
-import { kassenPerson, KASSEN_PERSONEN } from './buchungsregeln';
+import { kassenPerson } from './buchungsregeln';
+import { kassenPersonen } from './kassenPersonen';
 
 /**
  * Abrechnung type definitions.
@@ -144,7 +145,7 @@ export const monatsSummen = (eintraege: AbrechnungEintrag[]): MonatsSummen[] => 
 };
 
 export const kassenbewegungenNachPerson = (eintraege: AbrechnungEintrag[]) =>
-  KASSEN_PERSONEN.map((person) => {
+  kassenPersonen().map((person) => {
     const buchungen = eintraege
       .filter(
         (eintrag) =>

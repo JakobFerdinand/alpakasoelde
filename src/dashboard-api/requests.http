@@ -225,11 +225,24 @@ Content-Type: application/json
 
 @gutscheinnummer=202501
 
+# Personen der Kasse: leer, bis sie einmalig eingerichtet sind.
+GET {{devbase}}/api/personen
+
+###
+
+# Richtet genau zwei Personen einmalig ein; danach antwortet die API mit 409.
+PUT {{devbase}}/api/personen
+Content-Type: application/json
+
+{ "namen": ["ERSTE-PERSON", "ZWEITE-PERSON"] }
+
+###
+
 # Neue Barentnahme zu einem bestehenden Gutschein; Person ist verpflichtend.
 PUT {{devbase}}/api/gutscheine/{{gutscheinnummer}}/barentnahme
 Content-Type: application/json
 
-{ "person": "Marlene Diermair" }
+{ "person": "ERSTE-PERSON" }
 
 ###
 
@@ -237,7 +250,7 @@ Content-Type: application/json
 PUT {{devbase}}/api/gutscheine/{{gutscheinnummer}}/barentnahme
 Content-Type: application/json
 
-{ "person": "Jakob Wegenschimmel", "buchungId": "BESTEHENDE-BARENTNAHME-ID" }
+{ "person": "ZWEITE-PERSON", "buchungId": "BESTEHENDE-BARENTNAHME-ID" }
 
 ###
 
@@ -317,7 +330,7 @@ DELETE {{devbase}}/api/abrechnung/{{buchungsId}}
 
 ###
 
-# Kassenbewegungen: Person ist Pflicht (Marlene Diermair oder Jakob Wegenschimmel).
+# Kassenbewegungen: Person ist Pflicht (ein Name aus GET /api/personen).
 POST {{devbase}}/api/abrechnung
 Content-Type: application/json
 
@@ -325,7 +338,7 @@ Content-Type: application/json
   "art": "bareinlage",
   "datum": "2026-12-12",
   "bezeichnung": "Bareinlage",
-  "person": "Marlene Diermair",
+  "person": "ERSTE-PERSON",
   "betrag": 200
 }
 
@@ -338,7 +351,7 @@ Content-Type: application/json
   "art": "barentnahme",
   "datum": "2026-12-12",
   "bezeichnung": "Barentnahme",
-  "person": "Jakob Wegenschimmel",
+  "person": "ZWEITE-PERSON",
   "betrag": 50
 }
 
@@ -350,7 +363,7 @@ Content-Type: application/json
 
 {
   "art": "ausgabe", "datum": "2026-12-13", "bezeichnung": "Decken", "kategorie": "Produkte", "betrag": 2000,
-  "kassenVerknuepfung": { "person": "Marlene Diermair" }
+  "kassenVerknuepfung": { "person": "ERSTE-PERSON" }
 }
 
 ###
@@ -361,7 +374,7 @@ Content-Type: application/json
 
 {
   "art": "einnahme", "datum": "2026-12-13", "bezeichnung": "Decken", "person": "Kundin", "anzahl": 2, "einzelpreis": 100, "bezahlt": true,
-  "kassenVerknuepfung": { "person": "Jakob Wegenschimmel", "buchungId": "BESTEHENDE-BARENTNAHME-ID" }
+  "kassenVerknuepfung": { "person": "ZWEITE-PERSON", "buchungId": "BESTEHENDE-BARENTNAHME-ID" }
 }
 
 ###

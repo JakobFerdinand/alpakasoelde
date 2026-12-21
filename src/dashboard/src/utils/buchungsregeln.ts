@@ -2,19 +2,21 @@ import type { AbrechnungBuchung, AbrechnungEintrag } from './abrechnung';
 import { istKassenBuchung, istSystemprodukt, type Buchungsart } from './kassenbuch';
 import { parseGermanNumber as toZahl } from './formatters';
 import type { Produkt } from './produkte';
+import { kassenPersonen } from './kassenPersonen';
 import katalog from '../../../dashboard-api/features/abrechnung/buchungsregeln.json';
 
 /**
  * Buchungsregeln des Kassenbuchs an einem Ort.
  *
  * Der Server (`AbrechnungValidierung.cs` mit `KassenVerknuepfungen.cs` und
- * `KassenPersonen.cs`) bleibt die Autorität. Wortlaut und Kassen-Personen
- * stehen einmal in `dashboard-api/features/abrechnung/buchungsregeln.json`,
+ * `KassenPersonen.cs`) bleibt die Autorität. Der Wortlaut
+ * steht einmal in `dashboard-api/features/abrechnung/buchungsregeln.json`,
  * das Server und Dashboard laden; dieses Modul spiegelt die Schwellenwerte
  * für die sofortige Rückmeldung im Dashboard: die Prüfung
  * ({@link validiereBuchung}), die Übersetzung eines Editor-Entwurfs in die
  * API-Payload ({@link buchungVonEntwurf}), die KassenArt-Zuordnung der
- * Verknüpfungen (ADR 0005) und die gültigen Kassen-Personen (ADR 0004).
+ * Verknüpfungen (ADR 0005) und die gültigen Kassen-Personen (ADR 0004), deren Namen aus der Tabelle
+ * `personen` kommen (siehe `kassenPersonen.ts`).
  */
 
 export type Modus = 'buchung' | 'gutschein';
@@ -141,15 +143,13 @@ export const validiereBuchung = (entwurf: Entwurf, modus: Modus = 'buchung'): Re
 export const kassenArtVon = (art: AbrechnungEintrag['art']): 'bareinlage' | 'barentnahme' | null =>
   art === 'ausgabe' ? 'bareinlage' : art === 'einnahme' ? 'barentnahme' : null;
 
-export const KASSEN_PERSONEN: readonly string[] = katalog.personen;
-
 export const istKassenPerson = (person: string | null | undefined): boolean =>
-  KASSEN_PERSONEN.some((name) => name === person?.trim());
+  kassenPersonen().some((name) => name === person?.trim());
 
-/** Alle Kassenbewegungen vor Einführung der Personenzuordnung stammen von Marlene. */
+/** Alle Kassenbewegungen vor Einführung der Personenzuordnung gehören der ersten Person. */
 export const kassenPerson = (art: string, person: string | null | undefined): string | null =>
   (art === 'bareinlage' || art === 'barentnahme') && !person?.trim()
-    ? KASSEN_PERSONEN[0]
+    ? (kassenPersonen()[0] ?? null)
     : (person ?? null);
 
 /** Übersetzt den Verknüpfungswunsch des Entwurfs in die API-Payload. */

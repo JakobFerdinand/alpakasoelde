@@ -1,6 +1,7 @@
 using Azure;
 using dashboard_api.shared.entities;
 using DashboardApi.Features.Gutscheine;
+using DashboardApi.Features.Personen;
 using Microsoft.Extensions.Logging;
 
 namespace DashboardApi.Features.Abrechnung;
@@ -23,7 +24,7 @@ public sealed record VerknuepfungsErgebnis(VerknuepfungsStatus Status, Abrechnun
 public sealed record GutscheinVerbindung(string? BarentnahmeId, string? PrivatPerson);
 
 /// <summary>Alle Geldbuchungen sowie die Barentnahme-Zuordnungen der Gutscheine, getrennt nach Gutscheinnummer.</summary>
-public sealed record Kassenbestand(IReadOnlyList<AbrechnungEntity> Buchungen, IReadOnlyDictionary<string, GutscheinVerbindung> Gutscheine)
+public sealed record Kassenbestand(IReadOnlyList<AbrechnungEntity> Buchungen, IReadOnlyDictionary<string, GutscheinVerbindung> Gutscheine, IReadOnlyList<string> Personen)
 {
 	public GutscheinVerbindung? VerbindungFuer(string gutscheinnummer) => Gutscheine.GetValueOrDefault(gutscheinnummer);
 }
@@ -33,7 +34,7 @@ public sealed record Kassenbestand(IReadOnlyList<AbrechnungEntity> Buchungen, IR
 /// geschehen stets atomisch mit ETags. Gutscheine werden über einen internen Anker in dieselbe Partition gepaart
 /// (ADR 0005); der Anker ist keine Geldbuchung und bleibt hinter dieser Schnittstelle verborgen.
 /// </summary>
-public sealed class KassenVerknuepfungen(IAbrechnungStore store, ILogger<KassenVerknuepfungen> logger)
+public sealed class KassenVerknuepfungen(IAbrechnungStore store, IPersonenStore personenStore, ILogger<KassenVerknuepfungen> logger)
 {
 	public const string KonfliktMeldung = "Eine Buchung wurde zwischenzeitlich geändert oder bereits verknüpft. Bitte neu laden.";
 	private const string ErstLoesen = "Bitte zuerst die Verknüpfung lösen. Beide Buchungen bleiben dabei erhalten.";
@@ -51,12 +52,16 @@ public sealed class KassenVerknuepfungen(IAbrechnungStore store, ILogger<KassenV
 
 	private static string GutscheinId(string nummer) => $"g:{nummer}";
 
+	/// <summary>Die Namen der Kassen-Personen in fester Reihenfolge; leer, solange sie nicht eingerichtet sind.</summary>
+	public Task<IReadOnlyList<string>> PersonenAsync(CancellationToken cancellationToken) => personenStore.GetNamenAsync(cancellationToken);
+
 	/// <summary>Legt eine Buchung an, optional gemeinsam mit einer neuen oder vorhandenen Kassenbewegung.</summary>
 	public async Task<VerknuepfungsErgebnis> AnlegenAsync(BuchungsCommand buchung, CancellationToken cancellationToken)
 	{
-		var (entity, fehler) = AbrechnungValidierung.Erstelle(buchung);
+		var personen = await PersonenAsync(cancellationToken).ConfigureAwait(false);
+		var (entity, fehler) = AbrechnungValidierung.Erstelle(buchung, personen);
 		if (entity is null) return VerknuepfungsErgebnis.Abgelehnt(fehler ?? "Ungültige Buchung.");
-		return await SpeichernAsync(entity, null, buchung.KassenVerknuepfung, cancellationToken).ConfigureAwait(false);
+		return await SpeichernAsync(entity, null, buchung.KassenVerknuepfung, personen, cancellationToken).ConfigureAwait(false);
 	}
 
 	/// <summary>Ändert eine Buchung; fehlendes <c>KassenVerknuepfung</c> erhält die Paarung, <c>Loesen</c> trennt sie.</summary>
@@ -66,14 +71,15 @@ public sealed class KassenVerknuepfungen(IAbrechnungStore store, ILogger<KassenV
 		if (bestand is null) return VerknuepfungsErgebnis.NichtGefunden;
 		if (bestand.GutscheinNummer is not null) return VerknuepfungsErgebnis.Abgelehnt(GutscheinSchreibschutz);
 
-		var (entity, fehler) = AbrechnungValidierung.Erstelle(buchung);
+		var personen = await PersonenAsync(cancellationToken).ConfigureAwait(false);
+		var (entity, fehler) = AbrechnungValidierung.Erstelle(buchung, personen);
 		if (entity is null) return VerknuepfungsErgebnis.Abgelehnt(fehler ?? "Ungültige Buchung.");
 
 		entity.PartitionKey = bestand.PartitionKey;
 		entity.RowKey = bestand.RowKey;
 		entity.Timestamp = bestand.Timestamp;
 		entity.ETag = bestand.ETag;
-		return await SpeichernAsync(entity, bestand, buchung.KassenVerknuepfung, cancellationToken).ConfigureAwait(false);
+		return await SpeichernAsync(entity, bestand, buchung.KassenVerknuepfung, personen, cancellationToken).ConfigureAwait(false);
 	}
 
 	/// <summary>Löscht eine Buchung; ist sie verknüpft, nur gemeinsam mit ihrer Gegenbuchung und nie einen Gutschein.</summary>
@@ -123,24 +129,26 @@ public sealed class KassenVerknuepfungen(IAbrechnungStore store, ILogger<KassenV
 			ETag = bestand?.ETag ?? default,
 		};
 		if (bestand is null && wunsch.Loesen) return VerknuepfungsErgebnis.Gespeichert(anker);
-		return await SpeichernAsync(anker, bestand, wunsch, cancellationToken).ConfigureAwait(false);
+		var personen = await PersonenAsync(cancellationToken).ConfigureAwait(false);
+		return await SpeichernAsync(anker, bestand, wunsch, personen, cancellationToken).ConfigureAwait(false);
 	}
 
 	/// <summary>Alle Geldbuchungen (ohne Anker) und die Gutschein-Zuordnungen für die gemeinsame Leseprojektion.</summary>
 	public async Task<Kassenbestand> LeseAsync(CancellationToken cancellationToken)
 	{
 		var alle = await store.GetAllAsync(cancellationToken).ConfigureAwait(false);
+		var personen = await PersonenAsync(cancellationToken).ConfigureAwait(false);
 		var gutscheine = alle.Where(buchung => buchung.GutscheinNummer is not null)
 			.ToDictionary(buchung => buchung.GutscheinNummer!, buchung => new GutscheinVerbindung(buchung.GegenbuchungId, buchung.PrivatPerson), StringComparer.Ordinal);
-		return new Kassenbestand([.. alle.Where(buchung => buchung.GutscheinNummer is null)], gutscheine);
+		return new Kassenbestand([.. alle.Where(buchung => buchung.GutscheinNummer is null)], gutscheine, personen);
 	}
 
 	private async Task<VerknuepfungsErgebnis> SpeichernAsync(AbrechnungEntity entity, AbrechnungEntity? bestand,
-		KassenVerknuepfungCommand? wunsch, CancellationToken cancellationToken)
+		KassenVerknuepfungCommand? wunsch, IReadOnlyList<string> personen, CancellationToken cancellationToken)
 	{
 		try
 		{
-			var plan = await PlaneAsync(entity, bestand, wunsch, cancellationToken).ConfigureAwait(false);
+			var plan = await PlaneAsync(entity, bestand, wunsch, personen, cancellationToken).ConfigureAwait(false);
 			if (plan.Ablehnung is not null) return plan.Ablehnung;
 			if (plan.Partner is null)
 			{
@@ -167,15 +175,15 @@ public sealed class KassenVerknuepfungen(IAbrechnungStore store, ILogger<KassenV
 		public static Plan Ab(string meldung) => new(Ablehnung: VerknuepfungsErgebnis.Abgelehnt(meldung));
 	}
 
-	private Task<Plan> PlaneAsync(AbrechnungEntity entity, AbrechnungEntity? bestand, KassenVerknuepfungCommand? wunsch, CancellationToken ct)
+	private Task<Plan> PlaneAsync(AbrechnungEntity entity, AbrechnungEntity? bestand, KassenVerknuepfungCommand? wunsch, IReadOnlyList<string> personen, CancellationToken ct)
 	{
-		if (bestand?.GegenbuchungId is { } gegenId) return PlaneBestehendeAsync(entity, bestand, gegenId, wunsch, ct);
-		if (wunsch is not null && !wunsch.Loesen) return PlaneNeueAsync(entity, wunsch, ct);
+		if (bestand?.GegenbuchungId is { } gegenId) return PlaneBestehendeAsync(entity, bestand, gegenId, wunsch, personen, ct);
+		if (wunsch is not null && !wunsch.Loesen) return PlaneNeueAsync(entity, wunsch, personen, ct);
 		return Task.FromResult(new Plan());
 	}
 
 	private async Task<Plan> PlaneBestehendeAsync(AbrechnungEntity entity, AbrechnungEntity bestand, string gegenId,
-		KassenVerknuepfungCommand? wunsch, CancellationToken ct)
+		KassenVerknuepfungCommand? wunsch, IReadOnlyList<string> personen, CancellationToken ct)
 	{
 		var partner = await store.GetByIdAsync(gegenId, ct).ConfigureAwait(false);
 		if (partner is null || partner.GegenbuchungId != bestand.RowKey) return new Plan(Ablehnung: VerknuepfungsErgebnis.Konflikt);
@@ -197,7 +205,7 @@ public sealed class KassenVerknuepfungen(IAbrechnungStore store, ILogger<KassenV
 		}
 		if (KassenArt(entity.Art) != partner.Art) return Plan.Ab(ErstLoesen);
 		string? person = wunsch?.Person?.Trim() ?? bestand.PrivatPerson;
-		string? fehler = Pruefe(entity, person);
+		string? fehler = Pruefe(entity, person, personen);
 		if (fehler is not null) return Plan.Ab(fehler);
 		entity.PrivatPerson = person;
 		partner.Person = person;
@@ -206,10 +214,10 @@ public sealed class KassenVerknuepfungen(IAbrechnungStore store, ILogger<KassenV
 		return new Plan(partner);
 	}
 
-	private async Task<Plan> PlaneNeueAsync(AbrechnungEntity entity, KassenVerknuepfungCommand wunsch, CancellationToken ct)
+	private async Task<Plan> PlaneNeueAsync(AbrechnungEntity entity, KassenVerknuepfungCommand wunsch, IReadOnlyList<string> personen, CancellationToken ct)
 	{
 		string? person = wunsch.Person?.Trim();
-		string? fehler = Pruefe(entity, person);
+		string? fehler = Pruefe(entity, person, personen);
 		if (fehler is not null) return Plan.Ab(fehler);
 		string kassenArt = KassenArt(entity.Art)!;
 		AbrechnungEntity partner;
@@ -222,7 +230,7 @@ public sealed class KassenVerknuepfungen(IAbrechnungStore store, ILogger<KassenV
 				return Plan.Ab("Die Kassenbewegung passt nicht zur Buchungsart.");
 			if (vorhanden.GegenbuchungId is not null) return new Plan(Ablehnung: VerknuepfungsErgebnis.Konflikt);
 			if (vorhanden.Betrag != entity.Betrag) return Plan.Ab("Die verknüpften Buchungen müssen denselben Betrag haben.");
-			if (KassenPersonen.FuerBestand(vorhanden.Art, vorhanden.Person) != person)
+			if (KassenPersonen.FuerBestand(personen, vorhanden.Art, vorhanden.Person) != person)
 				return Plan.Ab("Die ausgewählte Kassenbewegung gehört einer anderen Person.");
 			partner = vorhanden.Kopie();
 			partner.Person = person;
@@ -246,10 +254,10 @@ public sealed class KassenVerknuepfungen(IAbrechnungStore store, ILogger<KassenV
 		return new Plan(partner, neu);
 	}
 
-	private static string? Pruefe(AbrechnungEntity entity, string? person)
+	private static string? Pruefe(AbrechnungEntity entity, string? person, IReadOnlyList<string> personen)
 	{
 		if (KassenArt(entity.Art) is null) return "Nur Einnahmen und Ausgaben können eine Kassenbewegung zuordnen.";
-		if (!KassenPersonen.IstGueltig(person)) return KassenPersonen.AuswahlFehler;
+		if (!KassenPersonen.IstGueltig(personen, person)) return KassenPersonen.AuswahlFehler;
 		if (!entity.Bezahlt) return BuchungsRegeln.Meldung("verknuepfungOffeneEinnahme");
 		if (!double.IsFinite(entity.Betrag) || entity.Betrag <= 0) return BuchungsRegeln.Meldung("verknuepfungBetrag");
 		return null;

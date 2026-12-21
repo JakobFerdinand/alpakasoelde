@@ -10,6 +10,7 @@ param tables = [
   'abrechnung'
   'websiteentwuerfe'
   'pushabos'
+  'personen'
 ]
 param containers = [
   'alpakas'

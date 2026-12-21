@@ -1,3 +1,4 @@
+import { EINS, ZWEI } from './fixtures/personen';
 import { describe, expect, test } from 'vitest';
 import { eintrag as vollstaendig } from './fixtures/eintrag';
 import { rueckzahlungsrechnung, rueckzahlungsStichtag } from '../src/utils/rueckzahlung';
@@ -27,8 +28,8 @@ describe('Jahresübergreifende Rückzahlungsrechnung', () => {
       eintrag({ art: 'ausgabe', datum: '2024-06-02', betrag: 100 }),
       eintrag({ id: 'm1', art: 'bareinlage', datum: '2025-12-31', betrag: 2000 }),
       eintrag({ id: 'm2', art: 'barentnahme', betrag: 500 }),
-      eintrag({ art: 'bareinlage', person: 'Jakob Wegenschimmel', betrag: 300 }),
-      eintrag({ art: 'barentnahme', person: 'Jakob Wegenschimmel', betrag: 50 }),
+      eintrag({ art: 'bareinlage', person: ZWEI, betrag: 300 }),
+      eintrag({ art: 'barentnahme', person: ZWEI, betrag: 50 }),
       eintrag({ art: 'einnahme', betrag: 400 }),
       eintrag({ art: 'ausgabe', betrag: 1800 }),
       eintrag({ art: 'bareinlage', datum: '2027-01-01', betrag: 9999 }),
@@ -41,7 +42,7 @@ describe('Jahresübergreifende Rückzahlungsrechnung', () => {
       fehlbetrag: 900,
     });
     expect(rechnung.personen[0]).toMatchObject({
-      person: 'Marlene Diermair',
+      person: EINS,
       bareinlagen: 2000,
       barentnahmen: 500,
       nochEingelegt: 1500,
@@ -104,7 +105,7 @@ describe('Jahresübergreifende Rückzahlungsrechnung', () => {
       [
         eintrag({ art: 'bareinlage', betrag: 100 }),
         eintrag({ art: 'barentnahme', betrag: 150 }),
-        eintrag({ art: 'bareinlage', person: 'Jakob Wegenschimmel', betrag: 200 }),
+        eintrag({ art: 'bareinlage', person: ZWEI, betrag: 200 }),
       ],
       '2026-12-13',
     );
@@ -153,8 +154,8 @@ describe('Jahresübergreifende Rückzahlungsrechnung', () => {
     expect(
       rechnung.personen.map((person) => ({ name: person.person, offen: person.nochEingelegt })),
     ).toEqual([
-      { name: 'Marlene Diermair', offen: 0 },
-      { name: 'Jakob Wegenschimmel', offen: 0 },
+      { name: EINS, offen: 0 },
+      { name: ZWEI, offen: 0 },
     ]);
   });
 });

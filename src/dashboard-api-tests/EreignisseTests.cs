@@ -56,7 +56,7 @@ public sealed class EreignisseTests
 		AbrechnungEntity entity = Buchung("x", art, alpakaIds);
 
 		Assert.Equal(erwartet, Ereignisse.IstEreignis(entity));
-		Assert.Equal(erwartet, Ereignisse.IstEreignis(AbrechnungProjektion.VonBuchung(entity)));
+		Assert.Equal(erwartet, Ereignisse.IstEreignis(AbrechnungProjektion.VonBuchung(entity, [TestPersonen.Eins, TestPersonen.Zwei])));
 	}
 
 	[Theory]
