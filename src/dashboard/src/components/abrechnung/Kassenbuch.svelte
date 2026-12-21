@@ -143,32 +143,6 @@
     void tick().then(() => fokusErfassung());
   };
 
-  /**
-   * Das Sheet sitzt über der Bildschirmtastatur: Der visuelle Viewport
-   * schrumpft, sobald sie aufgeht (iOS verschiebt das Layout nicht), daraus
-   * folgen Unterkante und Maximalhöhe des Sheets.
-   */
-  let tastaturHoehe = $state(0);
-  let sichtHoehe = $state(0);
-
-  $effect(() => {
-    const sicht = window.visualViewport;
-    if (!sheetOffen || !sicht) return;
-    const messen = () => {
-      tastaturHoehe = Math.max(0, window.innerHeight - sicht.height - sicht.offsetTop);
-      sichtHoehe = sicht.height;
-    };
-    messen();
-    sicht.addEventListener('resize', messen);
-    sicht.addEventListener('scroll', messen);
-    return () => {
-      sicht.removeEventListener('resize', messen);
-      sicht.removeEventListener('scroll', messen);
-      tastaturHoehe = 0;
-      sichtHoehe = 0;
-    };
-  });
-
   /** Das fokussierte Feld bleibt über der Tastatur im Sheet sichtbar. */
   const feldSichtbar = (event: FocusEvent) => {
     const ziel = event.target;
@@ -1090,12 +1064,14 @@
   </div>
 
   {#if entwurf.art === 'ausgabe'}
-    <AlpakaAuswahl
-      bind:wert={entwurf.alpakaIds}
-      alpakas={alpakas ?? []}
-      placeholder="Alpaka (optional)"
-      ariaLabel="Alpakas, Mehrfachauswahl für Ereignisse"
-    />
+    <div class="sheet-feld">
+      <AlpakaAuswahl
+        bind:wert={entwurf.alpakaIds}
+        alpakas={alpakas ?? []}
+        placeholder="Alpaka (optional)"
+        ariaLabel="Alpakas, Mehrfachauswahl für Ereignisse"
+      />
+    </div>
   {/if}
   {#if entwurf.art === 'ausgabe' || istKassenBuchung(entwurf.art)}
     <input
@@ -1456,8 +1432,6 @@
     aria-modal="true"
     aria-label="Neue Buchung"
     tabindex="-1"
-    style:bottom={tastaturHoehe ? `${tastaturHoehe}px` : undefined}
-    style:max-height={sichtHoehe ? `${sichtHoehe - 8}px` : undefined}
     onkeydown={sheetKeydown}
     onfocusin={feldSichtbar}
   >
@@ -2091,6 +2065,7 @@
     gap: 0.6rem;
     width: min(100%, 34rem);
     max-height: 92dvh;
+    overflow-x: hidden;
     overflow-y: auto;
     box-sizing: border-box;
     padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom));
@@ -2100,24 +2075,56 @@
     box-shadow: 0 -6px 24px rgb(0 0 0 / 0.25);
   }
 
-  .sheet input:not([type='checkbox']),
-  .sheet select {
+  /* Alle Felder gleich hoch und breit, auch die der Kind-Komponenten
+     (Vorschlagsfelder, Alpaka-Auswahl); die Kinder setzen ihre Größen selbst,
+     daher !important. */
+  .sheet :global(input:not([type='checkbox'])),
+  .sheet select,
+  .sheet-feld :global(button) {
+    display: block;
     width: 100%;
     min-width: 0;
+    max-width: 100%;
+    height: 2.9rem !important;
+    margin: 0 !important;
     box-sizing: border-box;
-    padding: 0.6rem 0.75rem;
+    padding: 0 0.75rem !important;
     border: 1px solid rgb(var(--tinte) / 0.2);
-    border-radius: 0.6rem;
+    border-radius: 0.6rem !important;
     font-family: inherit;
-    font-size: 1rem;
     background: var(--weiss);
     color: var(--taubenblau);
+    text-align: left;
+    -webkit-appearance: none;
+    appearance: none;
   }
 
-  .sheet input:focus,
-  .sheet select:focus {
+  .sheet select {
+    padding-right: 2rem !important;
+    background-image:
+      linear-gradient(45deg, transparent 50%, currentColor 50%),
+      linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position:
+      calc(100% - 1.15rem) 1.25rem,
+      calc(100% - 0.8rem) 1.25rem;
+    background-size: 0.35rem 0.35rem;
+    background-repeat: no-repeat;
+  }
+
+  .sheet :global(input[type='date']) {
+    min-height: 2.9rem;
+  }
+
+  .sheet :global(input:focus),
+  .sheet select:focus,
+  .sheet-feld :global(button:focus) {
     outline: 2px solid var(--taubenblau);
     outline-offset: 1px;
+  }
+
+  .sheet > :global(*) {
+    min-width: 0;
+    max-width: 100%;
   }
 
   .sheet-kopf {
@@ -2145,12 +2152,14 @@
     font-weight: 700;
   }
 
+  /* Der Betrag bleibt groß: überstimmt die globale 16-px-Regel für Touch-Geräte. */
   .sheet .sheet-betrag input:not([type='checkbox']) {
     width: 9rem;
-    padding: 0;
+    height: auto !important;
+    padding: 0 !important;
     border: none;
     background: none;
-    font-size: 2.4rem;
+    font-size: 2.4rem !important;
     font-weight: 700;
     text-align: center;
     color: inherit;
@@ -2174,11 +2183,12 @@
     font-size: 1.25rem;
   }
 
-  .sheet .stepper .eingabe-stueck {
+  .sheet .stepper :global(.eingabe-stueck) {
     width: 2.75rem !important;
-    padding: 0.5rem 0;
+    height: 2.5rem !important;
+    padding: 0 !important;
     border: none;
-    border-radius: 0;
+    border-radius: 0 !important;
     text-align: center;
   }
 
@@ -2189,6 +2199,7 @@
   .sheet-chips {
     display: flex;
     gap: 0.4rem;
+    padding-bottom: 0.2rem;
     overflow-x: auto;
   }
 
@@ -2211,7 +2222,7 @@
 
   .sheet-zeile {
     display: grid;
-    grid-template-columns: 9.5rem minmax(0, 1fr);
+    grid-template-columns: 10.5rem minmax(0, 1fr);
     gap: 0.5rem;
     align-items: start;
   }
