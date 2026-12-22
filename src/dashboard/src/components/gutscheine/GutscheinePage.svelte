@@ -5,11 +5,25 @@
   import GutscheinListe from './GutscheinListe.svelte';
   import { apiRequest, RequestGate } from '../../utils/api';
   import { beiRueckkehr } from '../../utils/pwa';
+  import VorschlagsEingabe from '../abrechnung/VorschlagsEingabe.svelte';
+  import { kundenVorschlaege } from '../../utils/buchungsregeln';
+  import type { AbrechnungEintrag } from '../../utils/abrechnung';
   import type { Gutschein } from '../../utils/gutschein';
 
   const listGate = new RequestGate();
 
   let gutscheine = $state<Gutschein[] | null>(null);
+  let buchungen = $state<AbrechnungEintrag[]>([]);
+
+  // Wie in den Buchungen: Käufer aus den Einnahmen, dazu die bisherigen Gutschein-Käufer.
+  const personenVorschlaege = $derived.by(() => {
+    const namen = new Set(kundenVorschlaege(buchungen));
+    for (const gutschein of gutscheine ?? []) {
+      const name = gutschein.verkauftAn?.trim();
+      if (name) namen.add(name);
+    }
+    return [...namen].sort((x, y) => x.localeCompare(y, 'de'));
+  });
   let listFehler = $state('');
   let status = $state('');
   let statusIsError = $state(false);
@@ -74,6 +88,13 @@
       console.error(outcome.message);
       if (!leise) listFehler = 'Gutscheine konnten nicht geladen werden.';
     }
+  }
+
+  async function buchungenLaden() {
+    const outcome = await apiRequest<AbrechnungEintrag[]>('/api/abrechnung?jahr=alle', {
+      fallback: 'Personenvorschläge konnten nicht geladen werden.',
+    });
+    if (outcome.ok && Array.isArray(outcome.data)) buchungen = outcome.data;
   }
 
   async function onGutscheinSubmit(event: SubmitEvent) {
@@ -179,6 +200,7 @@
 
   onMount(() => {
     gutscheineLaden();
+    buchungenLaden();
     const abmelden = beiRueckkehr(() => gutscheineLaden(true));
     return () => {
       abmelden();
@@ -230,12 +252,10 @@
             id="verkauftAn"
             hint="Optional: Name oder Kontakt des Käufers."
           >
-            <input
-              id="verkauftAn"
-              name="verkauftAn"
-              type="text"
-              inputmode="text"
-              bind:value={verkauftAn}
+            <VorschlagsEingabe
+              bind:wert={verkauftAn}
+              vorschlaege={personenVorschlaege}
+              ariaLabel="Verkauft an"
             />
           </FormField>
           <FormField
