@@ -62,4 +62,47 @@ public sealed class KassenVerknuepfungenModulTests
 		Assert.Equal(VerknuepfungsStatus.Abgelehnt, (await kasse.AendernAsync("g:202601", Ausgabe(), Ct)).Status);
 		Assert.Equal(VerknuepfungsStatus.Abgelehnt, (await kasse.LoeschenAsync("g:202601", true, Ct)).Status);
 	}
+
+	[Fact]
+	public async Task Einzelne_Buchung_ohne_Gegenbuchung_wird_bei_gleichzeitiger_Aenderung_nicht_ueberschrieben()
+	{
+		InMemoryAbrechnungStore inner = new(InMemoryAbrechnungStore.Buchung("a", "ausgabe", new DateTimeOffset(2026, 12, 13, 0, 0, 0, TimeSpan.Zero), 100));
+		// Eine zweite Bedienerin speichert, nachdem die erste gelesen hat und bevor sie schreibt.
+		var store = new NachDemLesenGeaendert(inner, async () =>
+		{
+			var fremd = (await inner.GetByIdAsync("a", Ct))!;
+			fremd.Notiz = "von der anderen Bedienerin";
+			await inner.UpdateAsync(fremd, Ct);
+		});
+
+		var ergebnis = await Kasse.Fuer(store).AendernAsync("a", Ausgabe() with { Bezeichnung = "Heu neu" }, Ct);
+
+		Assert.Equal(VerknuepfungsStatus.Konflikt, ergebnis.Status);
+		Assert.Equal(KassenVerknuepfungen.KonfliktMeldung, ergebnis.Meldung);
+		var gespeichert = inner.Entities.Single();
+		Assert.Equal("von der anderen Bedienerin", gespeichert.Notiz);
+		Assert.NotEqual("Heu neu", gespeichert.Bezeichnung);
+	}
+
+	/// <summary>Führt nach dem ersten Lesen einmal eine fremde Änderung aus, um eine Schreibkollision zu erzeugen.</summary>
+	private sealed class NachDemLesenGeaendert(InMemoryAbrechnungStore inner, Func<Task> fremdeAenderung) : IAbrechnungStore
+	{
+		private Func<Task>? _offen = fremdeAenderung;
+
+		public Task<IReadOnlyList<AbrechnungEntity>> GetAllAsync(CancellationToken ct) => inner.GetAllAsync(ct);
+
+		public async Task<AbrechnungEntity?> GetByIdAsync(string id, CancellationToken ct)
+		{
+			var gelesen = await inner.GetByIdAsync(id, ct);
+			var aenderung = _offen;
+			_offen = null;
+			if (aenderung is not null) await aenderung();
+			return gelesen;
+		}
+
+		public Task AddAsync(AbrechnungEntity entity, CancellationToken ct) => inner.AddAsync(entity, ct);
+		public Task UpdateAsync(AbrechnungEntity entity, CancellationToken ct) => inner.UpdateAsync(entity, ct);
+		public Task DeleteAsync(string id, CancellationToken ct) => inner.DeleteAsync(id, ct);
+		public Task SchreibeGemeinsamAsync(IReadOnlyList<AbrechnungSchreibvorgang> vorgaenge, CancellationToken ct) => inner.SchreibeGemeinsamAsync(vorgaenge, ct);
+	}
 }

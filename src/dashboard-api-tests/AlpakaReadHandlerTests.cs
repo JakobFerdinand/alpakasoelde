@@ -7,25 +7,6 @@ namespace DashboardApi.Tests;
 
 public sealed class AlpakaReadHandlerTests
 {
-	private sealed class StubListStore(params AlpakaEntity[] entities) : GetAlpakas.IAlpakaReadStore
-	{
-		public Task<IReadOnlyList<AlpakaEntity>> GetAllAsync(CancellationToken cancellationToken)
-			=> Task.FromResult<IReadOnlyList<AlpakaEntity>>(entities);
-	}
-
-	private sealed class StubByIdStore(AlpakaEntity? entity) : GetAlpakaById.IReadStore
-	{
-		public Task<AlpakaEntity?> GetByIdAsync(string id, CancellationToken cancellationToken)
-			=> Task.FromResult(entity is not null && entity.RowKey == id ? entity : null);
-	}
-
-	private sealed class StubEventReadStore(params AbrechnungEntity[] events) : GetAlpakaById.IEventReadStore
-	{
-		public Task<IReadOnlyList<AbrechnungEntity>> GetByAlpakaIdAsync(string alpakaId, CancellationToken cancellationToken)
-			=> Task.FromResult<IReadOnlyList<AbrechnungEntity>>([.. events
-				.Where(e => AbrechnungProjektion.AlpakaIdListe(e.AlpakaIds).Contains(alpakaId, StringComparer.OrdinalIgnoreCase))]);
-	}
-
 	private static AlpakaEntity Alpaka(string id, string name, string? imageUrl) => new()
 	{
 		Name = name,
@@ -51,14 +32,11 @@ public sealed class AlpakaReadHandlerTests
 	private static DateTimeOffset Day(int month, int day) => new(2025, month, day, 0, 0, 0, TimeSpan.Zero);
 
 	[Fact]
-	public async Task Listing_hands_every_stored_image_url_to_the_signer()
+	public async Task Listing_hands_out_signed_image_urls_only()
 	{
-		RecordingImageUrlSigner signer = new();
-		GetAlpakas.Handler handler = new(
-			new StubListStore(
-				Alpaka("alpaka-1", "Richard", "https://storage/alpakas/richard.jpg"),
-				Alpaka("alpaka-2", "Ludwig", null)),
-			signer);
+		GetAlpakas.Handler handler = new(new InMemoryAlpakaStore(
+			Alpaka("alpaka-1", "Richard", "https://storage/alpakas/richard.jpg"),
+			Alpaka("alpaka-2", "Ludwig", null)));
 
 		IReadOnlyList<GetAlpakas.AlpakaListItem> alpakas = await handler.HandleAsync(new GetAlpakas.Query(), TestContext.Current.CancellationToken);
 
@@ -66,18 +44,14 @@ public sealed class AlpakaReadHandlerTests
 		Assert.Equal(
 			[("alpaka-1", "https://storage/alpakas/richard.jpg?sas"), ("alpaka-2", null)],
 			alpakas.Select(a => (a.Id, a.ImageUrl)));
-		Assert.Equal(
-			[("https://storage/alpakas/richard.jpg", TimeSpan.FromMinutes(30)), (null, TimeSpan.FromMinutes(30))],
-			signer.Calls);
 	}
 
 	[Fact]
 	public async Task An_unknown_alpaka_has_no_detail()
 	{
 		GetAlpakaById.Handler handler = new(
-			new StubByIdStore(Alpaka("alpaka-1", "Richard", null)),
-			new RecordingImageUrlSigner(),
-			new StubEventReadStore());
+			new InMemoryAlpakaStore(Alpaka("alpaka-1", "Richard", null)),
+			new Ereignisse(new InMemoryAbrechnungStore()));
 
 		Assert.Null(await handler.HandleAsync(new GetAlpakaById.Query("gibt-es-nicht"), TestContext.Current.CancellationToken));
 	}
@@ -85,14 +59,12 @@ public sealed class AlpakaReadHandlerTests
 	[Fact]
 	public async Task The_detail_signs_the_image_and_lists_the_events_newest_first()
 	{
-		RecordingImageUrlSigner signer = new();
 		GetAlpakaById.Handler handler = new(
-			new StubByIdStore(Alpaka("alpaka-1", "Richard", "https://storage/alpakas/richard.jpg")),
-			signer,
-			new StubEventReadStore(
+			new InMemoryAlpakaStore(Alpaka("alpaka-1", "Richard", "https://storage/alpakas/richard.jpg")),
+			new Ereignisse(new InMemoryAbrechnungStore(
 				Event("e-mai", "Scheren", Day(5, 2), cost: 180, notiz: "Ganze Herde"),
 				Event("e-juni", "Impfen", Day(6, 1)),
-				Event("e-april", "Entwurmen", Day(4, 1))));
+				Event("e-april", "Entwurmen", Day(4, 1)))));
 
 		GetAlpakaById.Result? detail = await handler.HandleAsync(new GetAlpakaById.Query("alpaka-1"), TestContext.Current.CancellationToken);
 
@@ -112,9 +84,8 @@ public sealed class AlpakaReadHandlerTests
 	public async Task The_detail_only_lists_events_of_that_alpaka()
 	{
 		GetAlpakaById.Handler handler = new(
-			new StubByIdStore(Alpaka("alpaka-1", "Richard", null)),
-			new RecordingImageUrlSigner(),
-			new StubEventReadStore(Event("e-mai", "Scheren", Day(5, 2)), Event("e-fremd", "Impfen", Day(6, 1), alpakaId: "alpaka-2")));
+			new InMemoryAlpakaStore(Alpaka("alpaka-1", "Richard", null)),
+			new Ereignisse(new InMemoryAbrechnungStore(Event("e-mai", "Scheren", Day(5, 2)), Event("e-fremd", "Impfen", Day(6, 1), alpakaId: "alpaka-2"))));
 
 		GetAlpakaById.Result? detail = await handler.HandleAsync(new GetAlpakaById.Query("alpaka-1"), TestContext.Current.CancellationToken);
 

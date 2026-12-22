@@ -20,7 +20,7 @@ public sealed class AssistantDatabase(
 	GetPageViewStats.IPageViewReadStore pageViews,
 	GetMessages.IReadStore messages,
 	IGutscheinStore gutscheine,
-	GetAlpakas.IAlpakaReadStore alpakas,
+	IAlpakaStore alpakas,
 	GetAbrechnung.Handler abrechnung)
 {
 	public const int MaxSqlLength = 2000;

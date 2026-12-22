@@ -1,7 +1,4 @@
 using System.Net;
-using Azure.Data.Tables;
-using Azure.Storage.Blobs;
-using Azure.Storage.Blobs.Models;
 using dashboard_api.shared.entities;
 using DashboardApi.Shared;
 using HttpMultipartParser;
@@ -54,11 +51,6 @@ public sealed class AddAlpaka
 
 	public sealed record Command(string Name, string Geburtsdatum, AlpakaImagePayload? Image);
 
-	public sealed record AlpakaImagePayload(Stream Content, string FileName, string ContentType)
-	{
-		public string Extension => Path.GetExtension(FileName).ToLowerInvariant();
-	}
-
 	public sealed record Result(string Id, string Name, string Geburtsdatum, string? ImageUrl);
 
 	public sealed record Response(Result? Result = null, IReadOnlyCollection<string>? ValidationErrors = null)
@@ -66,62 +58,12 @@ public sealed class AddAlpaka
 		public bool IsValid => ValidationErrors is null || ValidationErrors.Count == 0;
 	}
 
-	public interface IAlpakaWriteStore
+	public sealed class Handler(IAlpakaStore store, ILogger<Handler> logger)
 	{
-		Task AddAsync(AlpakaEntity entity, CancellationToken cancellationToken);
-	}
-
-	public interface IAlpakaImageStore
-	{
-		Task<string?> UploadAsync(AlpakaImagePayload image, CancellationToken cancellationToken);
-	}
-
-	public sealed class TableAlpakaWriteStore(TableServiceClient tableServiceClient) : IAlpakaWriteStore
-	{
-		private readonly TableServiceClient _tableServiceClient = tableServiceClient;
-
-		public async Task AddAsync(AlpakaEntity entity, CancellationToken cancellationToken)
-		{
-			TableClient tableClient = _tableServiceClient.GetTableClient("alpakas");
-			await tableClient.AddEntityAsync(entity, cancellationToken).ConfigureAwait(false);
-		}
-	}
-
-	public sealed class BlobAlpakaImageStore(BlobServiceClient blobServiceClient, ILogger<BlobAlpakaImageStore> logger) : IAlpakaImageStore
-	{
-		private readonly BlobServiceClient _blobServiceClient = blobServiceClient;
-		private readonly ILogger<BlobAlpakaImageStore> _logger = logger;
-
-		private static readonly HashSet<string> AllowedExtensions = [".png", ".jpg", ".jpeg"];
-
-		public async Task<string?> UploadAsync(AlpakaImagePayload image, CancellationToken cancellationToken)
-		{
-			if (!AllowedExtensions.Contains(image.Extension))
-			{
-				_logger.LogWarning("Unsupported image file type: {Extension}", image.Extension);
-				return null;
-			}
-
-			BlobContainerClient containerClient = _blobServiceClient.GetBlobContainerClient("alpakas");
-			await containerClient.CreateIfNotExistsAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-
-			string blobName = $"{Guid.NewGuid()}{image.Extension}";
-			BlobClient blobClient = containerClient.GetBlobClient(blobName);
-			await blobClient.UploadAsync(image.Content, new BlobHttpHeaders { ContentType = image.ContentType }, cancellationToken: cancellationToken)
-				.ConfigureAwait(false);
-
-			return blobClient.Uri.ToString();
-		}
-	}
-
-	public sealed class Handler(IAlpakaWriteStore writeStore, IAlpakaImageStore imageStore, ILogger<Handler> logger)
-	{
-		private readonly IAlpakaWriteStore _writeStore = writeStore;
-		private readonly IAlpakaImageStore _imageStore = imageStore;
+		private readonly IAlpakaStore _store = store;
 		private readonly ILogger<Handler> _logger = logger;
 
 		private const int NameMaxLength = 100;
-		private const long MaxImageSizeBytes = 15 * 1024 * 1024;
 
 		public async Task<Response> HandleAsync(Command command, CancellationToken cancellationToken)
 		{
@@ -151,14 +93,20 @@ public sealed class AddAlpaka
 			string? imageUrl = null;
 			if (command.Image is { })
 			{
-				if (command.Image.Content.Length > MaxImageSizeBytes)
+				if (command.Image.Content.Length > AlpakaImagePayload.MaxBytes)
 				{
-					return new Response(ValidationErrors: [
-						$"Image file exceeds the maximum allowed size of {MaxImageSizeBytes / (1024 * 1024)}MB."
-					]);
+					return new Response(ValidationErrors: [AlpakaImagePayload.TooLargeMessage]);
 				}
 
-				imageUrl = await _imageStore.UploadAsync(command.Image, cancellationToken).ConfigureAwait(false);
+				// Ein nicht unterstütztes Bild lässt das Alpaka ohne Bild entstehen, statt die Anfrage scheitern zu lassen.
+				if (command.Image.IsSupportedType)
+				{
+					imageUrl = await _store.StoreImageAsync(command.Image, null, cancellationToken).ConfigureAwait(false);
+				}
+				else
+				{
+					_logger.LogWarning("Unsupported image file type: {Extension}", command.Image.Extension);
+				}
 			}
 
 			AlpakaEntity entity = new()
@@ -168,7 +116,7 @@ public sealed class AddAlpaka
 				ImageUrl = imageUrl
 			};
 
-			await _writeStore.AddAsync(entity, cancellationToken).ConfigureAwait(false);
+			await _store.AddAsync(entity, cancellationToken).ConfigureAwait(false);
 			_logger.LogInformation("Alpaka {Name} added with id {Id}", entity.Name, entity.RowKey);
 			return new Response(new Result(entity.RowKey, entity.Name, entity.Geburtsdatum, entity.ImageUrl));
 		}
