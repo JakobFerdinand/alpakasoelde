@@ -174,7 +174,8 @@
       method: 'DELETE',
       fallback: 'Nachricht konnte nicht gelöscht werden.',
     });
-    if (!outcome.ok) {
+    // 404: die Nachricht ist schon gelöscht, etwa auf einem anderen Gerät.
+    if (!outcome.ok && !(outcome.kind === 'status' && outcome.status === 404)) {
       console.error('Failed to delete message', id, outcome);
       return;
     }
