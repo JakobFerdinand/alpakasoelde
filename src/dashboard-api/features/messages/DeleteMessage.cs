@@ -37,17 +37,20 @@ public sealed class DeleteMessage
 
     public interface IStore
     {
-        Task DeleteAsync(string rowKey, CancellationToken cancellationToken);
+        /// <summary><c>false</c>, wenn es die Nachricht nicht gibt.</summary>
+        Task<bool> DeleteAsync(string rowKey, CancellationToken cancellationToken);
     }
 
     public sealed class TableStore(TableServiceClient tableServiceClient) : IStore
     {
         private readonly TableServiceClient _tableServiceClient = tableServiceClient;
 
-        public Task DeleteAsync(string rowKey, CancellationToken cancellationToken)
+        public async Task<bool> DeleteAsync(string rowKey, CancellationToken cancellationToken)
         {
             TableClient tableClient = _tableServiceClient.GetTableClient("messages");
-            return tableClient.DeleteEntityAsync("ContactPartition", rowKey, cancellationToken: cancellationToken);
+            // Das SDK wirft bei 404 nicht, es gibt die Antwort zurück.
+            Response response = await tableClient.DeleteEntityAsync("ContactPartition", rowKey, cancellationToken: cancellationToken).ConfigureAwait(false);
+            return response.Status != (int)HttpStatusCode.NotFound;
         }
     }
 
@@ -58,16 +61,13 @@ public sealed class DeleteMessage
 
         public async Task<bool> HandleAsync(Command command, CancellationToken cancellationToken)
         {
-            try
-            {
-                await _store.DeleteAsync(command.RowKey, cancellationToken).ConfigureAwait(false);
-                return true;
-            }
-            catch (RequestFailedException ex) when (ex.Status == (int)HttpStatusCode.NotFound)
+            bool deleted = await _store.DeleteAsync(command.RowKey, cancellationToken).ConfigureAwait(false);
+            if (!deleted)
             {
                 _logger.LogWarning("Message with RowKey {RowKey} not found for deletion.", command.RowKey);
-                return false;
             }
+
+            return deleted;
         }
     }
 }

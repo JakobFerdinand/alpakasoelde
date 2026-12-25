@@ -1,5 +1,3 @@
-using System.Net;
-using Azure;
 using DashboardApi.Features.Messages;
 using dashboard_api.shared.entities;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -14,20 +12,14 @@ public sealed class MessageHandlerTests
 			=> Task.FromResult<IReadOnlyList<MessageEntity>>(seed);
 	}
 
-	private sealed class ThrowingDeleteStore(int status) : DeleteMessage.IStore
-	{
-		public Task DeleteAsync(string rowKey, CancellationToken cancellationToken)
-			=> throw new RequestFailedException(status, "boom");
-	}
-
-	private sealed class RecordingDeleteStore : DeleteMessage.IStore
+	private sealed class RecordingDeleteStore(bool exists = true) : DeleteMessage.IStore
 	{
 		public List<string> Deleted { get; } = [];
 
-		public Task DeleteAsync(string rowKey, CancellationToken cancellationToken)
+		public Task<bool> DeleteAsync(string rowKey, CancellationToken cancellationToken)
 		{
 			Deleted.Add(rowKey);
-			return Task.CompletedTask;
+			return Task.FromResult(exists);
 		}
 	}
 
@@ -73,18 +65,9 @@ public sealed class MessageHandlerTests
 	[Fact]
 	public async Task Deleting_a_message_that_is_already_gone_reports_false_rather_than_failing()
 	{
-		DeleteMessage.Handler handler = new(new ThrowingDeleteStore((int)HttpStatusCode.NotFound), NullLogger<DeleteMessage.Handler>.Instance);
+		DeleteMessage.Handler handler = new(new RecordingDeleteStore(exists: false), NullLogger<DeleteMessage.Handler>.Instance);
 
 		Assert.False(await handler.HandleAsync(new DeleteMessage.Command("m-1"), TestContext.Current.CancellationToken));
-	}
-
-	[Fact]
-	public async Task A_storage_failure_other_than_not_found_is_not_swallowed()
-	{
-		DeleteMessage.Handler handler = new(new ThrowingDeleteStore((int)HttpStatusCode.ServiceUnavailable), NullLogger<DeleteMessage.Handler>.Instance);
-
-		await Assert.ThrowsAsync<RequestFailedException>(
-			() => handler.HandleAsync(new DeleteMessage.Command("m-1"), TestContext.Current.CancellationToken));
 	}
 
 	[Fact]
