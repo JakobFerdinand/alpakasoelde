@@ -61,10 +61,11 @@
   import AlpakaAuswahl from './AlpakaAuswahl.svelte';
   import KassenVerknuepfungAuswahl from './KassenVerknuepfungAuswahl.svelte';
   import KassenbuchVorschau from './KassenbuchVorschau.svelte';
+  import { amEndeHalten } from '../../utils/scrollAnsEnde';
   import { istSammelVerknuepft, kassenbuchZeilen } from '../../utils/verknuepfungen';
   import SammelAuswahl from './SammelAuswahl.svelte';
   import { onEditorRowKeydown } from '../../utils/tableEditor';
-  import { tick, untrack, type Snippet } from 'svelte';
+  import { onMount, tick, untrack, type Snippet } from 'svelte';
   import { Check, Pencil, Plus, Trash2, X } from '@lucide/svelte';
 
   let {
@@ -102,6 +103,9 @@
     onSammelVerknuepfung: (kassenId: string, buchungIds: string[]) => Promise<string | null>;
     onProduktAnlegen: (produkt: { name: string; preis: number }) => Promise<string | null>;
   } = $props();
+
+  // Beim Öffnen stehen die neuesten Buchungen und der Saldo im Blick.
+  onMount(amEndeHalten);
 
   /** Badge-Text der Kassenbewegungen, für Kassenbuch und Monatsraster. */
   const kassenLabel = (art: Art): string => (art === 'bareinlage' ? 'Bareinlage' : 'Barentnahme');

@@ -60,7 +60,26 @@
     onJahre: () => jahreLaden(),
   });
 
+  let kopf = $state<HTMLElement>();
+  /** Höhe der oben klebenden Navigation; darunter bleiben die Tabs stehen. */
+  let navigationHoehe = $state(0);
+
+  /** Navbar (Desktop) oder Leiste (Handy): jeweils eine von beiden ist sichtbar. */
+  function navigationMessen() {
+    const leisten = [...document.querySelectorAll<HTMLElement>('.navbar, .leiste')];
+    const messen = () =>
+      (navigationHoehe = Math.max(0, ...leisten.map((leiste) => leiste.offsetHeight)));
+    const beobachter = new ResizeObserver(messen);
+    for (const leiste of leisten) beobachter.observe(leiste);
+    return () => beobachter.disconnect();
+  }
+
   const tabSetzen = (key: (typeof tabs)[number]['key']) => {
+    // Kleben die Tabs schon, beginnt die neue Ansicht oben statt mittendrin.
+    if (kopf) {
+      const grenze = kopf.getBoundingClientRect().bottom + window.scrollY - navigationHoehe;
+      if (window.scrollY > grenze) window.scrollTo({ top: grenze, behavior: 'instant' });
+    }
     tab = key;
     const url = new URL(window.location.href);
     url.searchParams.set('tab', key);
@@ -106,11 +125,15 @@
   }
 
   onMount(() => {
+    const messenBeenden = navigationMessen();
     laden();
     jahreLaden();
     alpakasLaden();
     produkteLaden();
-    return () => sitzung.dispose();
+    return () => {
+      messenBeenden();
+      sitzung.dispose();
+    };
   });
 
   /**
@@ -195,27 +218,28 @@
 
 <section class="section">
   <div class="container">
-    <header class="kopf">
+    <header class="kopf" bind:this={kopf}>
       <h2>Abrechnung {jahr}</h2>
-      <div class="steuerung">
-        <select class="feld jahr-select" bind:value={jahr} aria-label="Jahr wählen">
-          {#each jahre ?? [jahr] as option (option)}
-            <option value={option}>{option}</option>
-          {/each}
-        </select>
-        <nav class="tabs" aria-label="Ansicht wählen">
-          {#each tabs as ansicht (ansicht.key)}
-            <button
-              type="button"
-              class:aktiv={tab === ansicht.key}
-              onclick={() => tabSetzen(ansicht.key)}
-            >
-              {ansicht.label}
-            </button>
-          {/each}
-        </nav>
-      </div>
+      <select class="feld jahr-select" bind:value={jahr} aria-label="Jahr wählen">
+        {#each jahre ?? [jahr] as option (option)}
+          <option value={option}>{option}</option>
+        {/each}
+      </select>
     </header>
+
+    <div class="tabs-leiste" style:top="{navigationHoehe}px">
+      <nav class="tabs" aria-label="Ansicht wählen">
+        {#each tabs as ansicht (ansicht.key)}
+          <button
+            type="button"
+            class:aktiv={tab === ansicht.key}
+            onclick={() => tabSetzen(ansicht.key)}
+          >
+            {ansicht.label}
+          </button>
+        {/each}
+      </nav>
+    </div>
 
     {#if status}
       <p class="status-message" class:error={statusIstFehler}>{status}</p>
@@ -264,7 +288,7 @@
     justify-content: space-between;
     gap: 1rem;
     flex-wrap: wrap;
-    margin-bottom: 1.25rem;
+    margin-bottom: 0.75rem;
   }
 
   .kopf h2 {
@@ -272,11 +296,13 @@
     text-align: left;
   }
 
-  .steuerung {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    flex-wrap: wrap;
+  /* Die Tabs bleiben unter der Navigation stehen, Titel und Jahr scrollen weg. */
+  .tabs-leiste {
+    position: sticky;
+    z-index: 15;
+    padding: 0.5rem 0;
+    margin-bottom: 0.75rem;
+    background: var(--schurwolle);
   }
 
   .tabs {
@@ -313,18 +339,13 @@
       font-size: 1.5rem;
     }
 
-    .steuerung {
-      flex-direction: column;
-      align-items: stretch;
-      width: 100%;
-    }
-
     .tabs button {
       padding: 0.45rem 0.6rem;
       font-size: 0.9rem;
     }
 
     .tabs {
+      display: flex;
       justify-content: space-between;
     }
   }
