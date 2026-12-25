@@ -1,5 +1,4 @@
 using System.Net;
-using dashboard_api.shared.entities;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Http;
 using Microsoft.Extensions.Logging;
@@ -8,7 +7,6 @@ namespace DashboardApi.Features.PageViews;
 
 public sealed class GetPageViewSessions
 {
-	private const int TableLookbackDays = 180;
 	private const int MaxSessionIdLength = 64;
 
 	private readonly Handler _handler;
@@ -24,21 +22,7 @@ public sealed class GetPageViewSessions
 	public async Task<HttpResponseData> RunSessions(
 		[HttpTrigger(AuthorizationLevel.Function, "get", Route = "pageviews/sessions")] HttpRequestData req)
 	{
-		int days = 28;
-		if (int.TryParse(req.Query["days"], out int requestedDays) && requestedDays > 0)
-		{
-			days = Math.Min(requestedDays, TableLookbackDays);
-		}
-
-		DateTimeOffset? windowStart = null;
-		string? fromParam = req.Query["from"];
-		string? toParam = req.Query["to"];
-		if (DateOnly.TryParse(fromParam, out DateOnly from) && DateOnly.TryParse(toParam, out DateOnly to) && to >= from)
-		{
-			int computedDays = (to.DayNumber - from.DayNumber) + 1;
-			days = Math.Min(computedDays, TableLookbackDays);
-			windowStart = new DateTimeOffset(from.Year, from.Month, from.Day, 0, 0, 0, TimeSpan.Zero);
-		}
+		PageViewWindow window = PageViewWindow.Parse(req.Query["days"], req.Query["from"], req.Query["to"]);
 
 		int minPages = 1;
 		if (int.TryParse(req.Query["minPages"], out int requestedMinPages) && requestedMinPages > 0)
@@ -64,7 +48,7 @@ public sealed class GetPageViewSessions
 			path = null;
 		}
 
-		SessionListResult result = await _handler.HandleListAsync(new ListQuery(days, minPages, limit, visitor, path, windowStart), req.FunctionContext.CancellationToken);
+		SessionListResult result = await _handler.HandleListAsync(new ListQuery(window, minPages, limit, visitor, path), req.FunctionContext.CancellationToken);
 		var response = req.CreateResponse(HttpStatusCode.OK);
 		await response.WriteAsJsonAsync(result).ConfigureAwait(false);
 		return response;
@@ -96,7 +80,7 @@ public sealed class GetPageViewSessions
 		return response;
 	}
 
-	public sealed record ListQuery(int Days, int MinPages, int Limit, string? Visitor, string? Path, DateTimeOffset? WindowStart = null);
+	public sealed record ListQuery(PageViewWindow Window, int MinPages, int Limit, string? Visitor, string? Path);
 
 	public sealed record SessionSummary(string SessionId, string? VisitorId, DateTimeOffset StartedAt, DateTimeOffset LastSeenAt, int PageViews, int DurationSeconds, string EntryPath, string ExitPath, string? EntryReferrerHost, string DeviceCategory);
 
@@ -106,28 +90,22 @@ public sealed class GetPageViewSessions
 
 	public sealed record SessionDetailResult(SessionSummary Summary, IReadOnlyList<SessionEvent> Events);
 
-	public sealed class Handler(GetPageViewStats.IPageViewReadStore store)
+	public sealed class Handler(IPageViewReadStore store)
 	{
-		private readonly GetPageViewStats.IPageViewReadStore _store = store;
+		private readonly IPageViewReadStore _store = store;
 
 		public async Task<SessionListResult> HandleListAsync(ListQuery query, CancellationToken cancellationToken)
 		{
-			IReadOnlyList<PageViewEntity> pageViews = await _store.GetAllAsync(cancellationToken).ConfigureAwait(false);
+			IReadOnlyList<PageView> inWindow = (await PageViewLog.ReadAsync(_store, query.Window, cancellationToken).ConfigureAwait(false)).Views;
 
-			DateTimeOffset windowStart = query.WindowStart ?? DateTimeOffset.UtcNow.AddDays(-query.Days);
+			int ungroupedPageViews = inWindow.Count(p => p.SessionId == null);
 
-			var inWindow = pageViews
-				.Where(p => p.Timestamp.HasValue && p.Timestamp >= windowStart)
-				.ToList();
-
-			int ungroupedPageViews = inWindow.Count(p => string.IsNullOrWhiteSpace(p.SessionId));
-
-			IEnumerable<(SessionSummary Summary, List<PageViewEntity> Events)> sessions = inWindow
-				.Where(p => !string.IsNullOrWhiteSpace(p.SessionId))
-				.GroupBy(p => p.SessionId!.Trim(), StringComparer.Ordinal)
+			IEnumerable<(SessionSummary Summary, List<PageView> Events)> sessions = inWindow
+				.Where(p => p.SessionId != null)
+				.GroupBy(p => p.SessionId!, StringComparer.Ordinal)
 				.Select(g =>
 				{
-					List<PageViewEntity> events = OrderEvents(g.ToList());
+					List<PageView> events = OrderEvents(g);
 					return (BuildSummary(events), events);
 				});
 
@@ -140,7 +118,7 @@ public sealed class GetPageViewSessions
 
 			if (!string.IsNullOrWhiteSpace(query.Path))
 			{
-				sessions = sessions.Where(s => s.Events.Any(e => string.Equals(NormalizePath(e.Path), query.Path, StringComparison.Ordinal)));
+				sessions = sessions.Where(s => s.Events.Any(e => string.Equals(e.Path, query.Path, StringComparison.Ordinal)));
 			}
 
 			List<SessionSummary> matching = sessions.Select(s => s.Item1).ToList();
@@ -152,85 +130,66 @@ public sealed class GetPageViewSessions
 				.Take(query.Limit)
 				.ToList();
 
-			return new SessionListResult(query.Days, result, truncated, ungroupedPageViews);
+			return new SessionListResult(query.Window.Days, result, truncated, ungroupedPageViews);
 		}
 
 		public async Task<SessionDetailResult?> HandleDetailAsync(string sessionId, CancellationToken cancellationToken)
 		{
-			IReadOnlyList<PageViewEntity> pageViews = await _store.GetAllAsync(cancellationToken).ConfigureAwait(false);
+			IReadOnlyList<PageView> pageViews = await PageViewLog.ReadAllAsync(_store, cancellationToken).ConfigureAwait(false);
 
-			List<PageViewEntity> unfilteredMatches = pageViews
-				.Where(p => p.SessionId != null && string.Equals(p.SessionId.Trim(), sessionId, StringComparison.Ordinal))
+			List<PageView> matches = pageViews
+				.Where(p => string.Equals(p.SessionId, sessionId, StringComparison.Ordinal))
 				.ToList();
 
-			if (unfilteredMatches.Count == 0)
+			if (matches.Count == 0)
 			{
 				return null;
 			}
 
-			List<PageViewEntity> events = OrderEvents(unfilteredMatches);
+			List<PageView> events = OrderEvents(matches);
 
 			var result = new List<SessionEvent>(events.Count);
 			for (int i = 0; i < events.Count; i++)
 			{
-				PageViewEntity current = events[i];
+				PageView current = events[i];
 				double? dwellSeconds = i < events.Count - 1
-					? Math.Round((events[i + 1].Timestamp!.Value - current.Timestamp!.Value).TotalSeconds, 1)
+					? Math.Round((events[i + 1].TimestampUtc - current.TimestampUtc).TotalSeconds, 1)
 					: null;
 				result.Add(new SessionEvent(
-					current.Timestamp!.Value,
-					current.Path,
+					current.TimestampUtc,
+					current.RawPath,
 					current.ReferrerHost,
 					current.NavigationType,
-					GetDeviceCategory(current.ViewportWidth),
+					current.DeviceCategory,
 					dwellSeconds));
 			}
 
 			return new SessionDetailResult(BuildSummary(events), result);
 		}
 
-		private static List<PageViewEntity> OrderEvents(List<PageViewEntity> events)
+		private static List<PageView> OrderEvents(IEnumerable<PageView> events)
 		{
 			return events
-				.OrderBy(e => e.Timestamp)
+				.OrderBy(e => e.TimestampUtc)
 				.ThenBy(e => e.RowKey, StringComparer.Ordinal)
 				.ToList();
 		}
 
-		private static SessionSummary BuildSummary(List<PageViewEntity> events)
+		private static SessionSummary BuildSummary(List<PageView> events)
 		{
-			PageViewEntity first = events[0];
-			PageViewEntity last = events[^1];
-			DateTimeOffset startedAt = first.Timestamp!.Value;
-			DateTimeOffset lastSeenAt = last.Timestamp!.Value;
+			PageView first = events[0];
+			PageView last = events[^1];
 			return new SessionSummary(
-				first.SessionId!.Trim(),
-				string.IsNullOrWhiteSpace(first.VisitorId) ? null : first.VisitorId!.Trim(),
-				startedAt,
-				lastSeenAt,
+				first.SessionId!,
+				first.VisitorId,
+				first.TimestampUtc,
+				last.TimestampUtc,
 				events.Count,
-				(int)(lastSeenAt - startedAt).TotalSeconds,
-				NormalizePath(first.Path),
-				NormalizePath(last.Path),
+				(int)(last.TimestampUtc - first.TimestampUtc).TotalSeconds,
+				first.Path,
+				last.Path,
 				first.ReferrerHost,
-				GetDeviceCategory(first.ViewportWidth));
-		}
-
-		private static string NormalizePath(string path)
-		{
-			string trimmed = path.Trim().TrimEnd('/');
-			return trimmed.Length == 0 ? "/" : trimmed;
-		}
-
-		private static string GetDeviceCategory(int viewportWidth)
-		{
-			return viewportWidth switch
-			{
-				< 600 => "Mobil",
-				< 1024 => "Tablet",
-				< 1920 => "Laptop",
-				_ => "Breitbild",
-			};
+				first.DeviceCategory);
 		}
 	}
 }

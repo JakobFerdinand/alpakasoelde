@@ -100,7 +100,7 @@ public sealed class AssistantTools(
 		Record("besucher_statistik", new { tage = days, gruppierung = groupBy });
 
 		GetPageViewStats.Result result = await pageViewStats
-			.HandleAsync(new GetPageViewStats.Query(days, granularity, groupBy), cancellationToken)
+			.HandleAsync(new GetPageViewStats.Query(new PageViewWindow(days), granularity, groupBy), cancellationToken)
 			.ConfigureAwait(false);
 
 		// The tail of the series is the recent end, which is what a question is almost always about.
@@ -141,7 +141,7 @@ public sealed class AssistantTools(
 		Record("sitzungen_liste", new { tage = days, mindestSeiten = minPages, limit = max });
 
 		GetPageViewSessions.SessionListResult result = await pageViewSessions
-			.HandleListAsync(new GetPageViewSessions.ListQuery(days, minPages, max, null, null), cancellationToken)
+			.HandleListAsync(new GetPageViewSessions.ListQuery(new PageViewWindow(days), minPages, max, null, null), cancellationToken)
 			.ConfigureAwait(false);
 
 		var (sessions, hinweis) = Clamp(result.Sessions, max);

@@ -24,16 +24,16 @@ public sealed class GetPageViewStatsParsingTests
 	[Fact]
 	public void Days_are_capped_at_the_180_day_table_lookback()
 	{
-		Assert.Equal(180, Parse(("days", "999")).Days);
-		Assert.Equal(90, Parse(("days", "90")).Days);
+		Assert.Equal(180, Parse(("days", "999")).Window.Days);
+		Assert.Equal(90, Parse(("days", "90")).Window.Days);
 	}
 
 	[Fact]
 	public void Missing_or_non_positive_days_fall_back_to_the_default_window()
 	{
-		Assert.Equal(28, Parse(("days", "abc")).Days);
-		Assert.Equal(28, Parse(("days", "0")).Days);
-		Assert.Equal(28, Parse().Days);
+		Assert.Equal(28, Parse(("days", "abc")).Window.Days);
+		Assert.Equal(28, Parse(("days", "0")).Window.Days);
+		Assert.Equal(28, Parse().Window.Days);
 	}
 
 	[Fact]
@@ -42,9 +42,9 @@ public sealed class GetPageViewStatsParsingTests
 		GetPageViewStats.Query over = Parse(("days", "90"), ("granularity", "hour"));
 		GetPageViewStats.Query within = Parse(("days", "7"), ("granularity", "hour"));
 
-		Assert.Equal(28, over.Days);
+		Assert.Equal(28, over.Window.Days);
 		Assert.Equal("hour", over.Granularity);
-		Assert.Equal(7, within.Days);
+		Assert.Equal(7, within.Window.Days);
 		Assert.Equal("hour", within.Granularity);
 	}
 
@@ -53,14 +53,14 @@ public sealed class GetPageViewStatsParsingTests
 	{
 		GetPageViewStats.Query range = Parse(("days", "7"), ("from", "2025-01-01"), ("to", "2025-01-10"));
 
-		Assert.Equal(10, range.Days);
-		Assert.Equal(new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero), range.WindowStart);
+		Assert.Equal(10, range.Window.Days);
+		Assert.Equal(new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero), range.Window.Start);
 	}
 
 	[Fact]
 	public void A_date_range_wider_than_the_table_lookback_is_capped()
 	{
-		Assert.Equal(180, Parse(("from", "2024-01-01"), ("to", "2025-01-01")).Days);
+		Assert.Equal(180, Parse(("from", "2024-01-01"), ("to", "2025-01-01")).Window.Days);
 	}
 
 	[Fact]
@@ -69,10 +69,10 @@ public sealed class GetPageViewStatsParsingTests
 		GetPageViewStats.Query reversed = Parse(("days", "7"), ("from", "2025-01-10"), ("to", "2025-01-01"));
 		GetPageViewStats.Query unparseable = Parse(("days", "7"), ("from", "not-a-date"), ("to", "2025-01-01"));
 
-		Assert.Equal(7, reversed.Days);
-		Assert.Null(reversed.WindowStart);
-		Assert.Equal(7, unparseable.Days);
-		Assert.Null(unparseable.WindowStart);
+		Assert.Equal(7, reversed.Window.Days);
+		Assert.Null(reversed.Window.Start);
+		Assert.Equal(7, unparseable.Window.Days);
+		Assert.Null(unparseable.Window.Start);
 	}
 
 	[Theory]

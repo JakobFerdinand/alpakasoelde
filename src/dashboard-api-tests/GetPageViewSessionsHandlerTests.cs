@@ -22,7 +22,7 @@ public sealed class GetPageViewSessionsHandlerTests
 		InMemoryPageViewReadStore.View(WindowStart.AddDays(-3), "/", "old", sessionId: "s0", visitorId: "v0"));
 
 	private static GetPageViewSessions.ListQuery Query(int minPages = 1, int limit = 50, string? visitor = null, string? path = null)
-		=> new(7, minPages, limit, visitor, path, WindowStart);
+		=> new(new PageViewWindow(7, WindowStart), minPages, limit, visitor, path);
 
 	[Fact]
 	public async Task Sessions_are_summarised_newest_first_and_unattributed_views_are_counted_separately()

@@ -103,7 +103,7 @@ var host = new HostBuilder()
 
         services.AddScoped<IAlpakaStore, AzureAlpakaStore>();
         services.AddScoped<GetMessages.IReadStore, GetMessages.TableReadStore>();
-        services.AddScoped<GetPageViewStats.IPageViewReadStore, GetPageViewStats.TablePageViewReadStore>();
+        services.AddScoped<IPageViewReadStore, TablePageViewReadStore>();
         services.AddScoped<DeleteMessage.IStore, DeleteMessage.TableStore>();
         services.AddScoped<SetMessageRead.IStore, SetMessageRead.TableStore>();
         services.AddScoped<MarkAllMessagesRead.IStore, MarkAllMessagesRead.TableStore>();

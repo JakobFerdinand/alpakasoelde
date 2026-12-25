@@ -20,7 +20,7 @@ public sealed class GetPageViewStatsHandlerTests
 
 	private static Task<GetPageViewStats.Result> Handle(string groupBy = "total")
 		=> new GetPageViewStats.Handler(Store()).HandleAsync(
-			new GetPageViewStats.Query(7, "week", groupBy, WindowStart),
+			new GetPageViewStats.Query(new PageViewWindow(7, WindowStart), "week", groupBy),
 			TestContext.Current.CancellationToken);
 
 	[Fact]

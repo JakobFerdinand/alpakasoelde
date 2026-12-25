@@ -17,7 +17,7 @@ namespace DashboardApi.Features.Assistant;
 /// that only admits reads — and a runaway query is interrupted after <see cref="Timeout"/>.
 /// </summary>
 public sealed class AssistantDatabase(
-	GetPageViewStats.IPageViewReadStore pageViews,
+	IPageViewReadStore pageViews,
 	GetMessages.IReadStore messages,
 	IGutscheinStore gutscheine,
 	IAlpakaStore alpakas,

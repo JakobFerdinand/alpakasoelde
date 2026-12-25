@@ -1,6 +1,4 @@
 using System.Net;
-using Azure.Data.Tables;
-using dashboard_api.shared.entities;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Http;
 using Microsoft.Extensions.Logging;
@@ -9,8 +7,6 @@ namespace DashboardApi.Features.PageViews;
 
 public sealed class GetPageViewStats
 {
-	private const int TableLookbackDays = 180;
-	private const int DefaultDays = 28;
 	private const int HourGranularityMaxDays = 28;
 
 	private readonly Handler _handler;
@@ -41,25 +37,12 @@ public sealed class GetPageViewStats
 
 	/// <summary>
 	/// The one parse of the stats query string: every malformed input silently
-	/// falls back (exactly as the endpoint always behaved), the day lookback is
-	/// capped at <see cref="TableLookbackDays"/> and hour granularity never
-	/// reaches beyond <see cref="HourGranularityMaxDays"/>.
+	/// falls back (exactly as the endpoint always behaved) and hour granularity
+	/// never reaches beyond <see cref="HourGranularityMaxDays"/>.
 	/// </summary>
 	internal static Query Parse(string? daysParam, string? fromParam, string? toParam, string? granularityParam, string? groupByParam)
 	{
-		int days = DefaultDays;
-		if (int.TryParse(daysParam, out int requestedDays) && requestedDays > 0)
-		{
-			days = Math.Min(requestedDays, TableLookbackDays);
-		}
-
-		DateTimeOffset? windowStart = null;
-		if (DateOnly.TryParse(fromParam, out DateOnly from) && DateOnly.TryParse(toParam, out DateOnly to) && to >= from)
-		{
-			int computedDays = (to.DayNumber - from.DayNumber) + 1;
-			days = Math.Min(computedDays, TableLookbackDays);
-			windowStart = new DateTimeOffset(from.Year, from.Month, from.Day, 0, 0, 0, TimeSpan.Zero);
-		}
+		PageViewWindow window = PageViewWindow.Parse(daysParam, fromParam, toParam);
 
 		string granularity = granularityParam is "week" or "day" or "hour" ? granularityParam : "week";
 
@@ -67,13 +50,13 @@ public sealed class GetPageViewStats
 
 		if (granularity == "hour")
 		{
-			days = Math.Min(days, HourGranularityMaxDays);
+			window = window.CappedAt(HourGranularityMaxDays);
 		}
 
-		return new Query(days, granularity, groupBy, windowStart);
+		return new Query(window, granularity, groupBy);
 	}
 
-	public sealed record Query(int Days, string Granularity, string GroupBy, DateTimeOffset? WindowStart = null);
+	public sealed record Query(PageViewWindow Window, string Granularity, string GroupBy);
 
 	public sealed record Result(int Total, int UniquePaths, IReadOnlyList<PathCount> TopPaths, IReadOnlyList<DeviceCount> Devices, IReadOnlyList<OriginCount> Origins, IReadOnlyList<Bucket> Series, int Sessions, int Visitors, IReadOnlyList<NavigationCount> Navigations, IReadOnlyList<AudienceBucket> AudienceSeries, string Granularity, string GroupBy);
 
@@ -89,58 +72,24 @@ public sealed class GetPageViewStats
 
 	public sealed record AudienceBucket(string Period, int Visitors, int Sessions);
 
-	public interface IPageViewReadStore
-	{
-		Task<IReadOnlyList<PageViewEntity>> GetAllAsync(CancellationToken cancellationToken);
-	}
-
-	public sealed class TablePageViewReadStore(TableServiceClient tableServiceClient) : IPageViewReadStore
-	{
-		private readonly TableServiceClient _tableServiceClient = tableServiceClient;
-
-		public async Task<IReadOnlyList<PageViewEntity>> GetAllAsync(CancellationToken cancellationToken)
-		{
-			TableClient tableClient = _tableServiceClient.GetTableClient("pageviews");
-
-			string windowStartDate = DateTime.UtcNow.AddDays(-TableLookbackDays).ToString("yyyy-MM-dd");
-			string todayDate = DateTime.UtcNow.ToString("yyyy-MM-dd");
-			string filter = $"PartitionKey ge 'Pv|{windowStartDate}' and PartitionKey le 'Pv|{todayDate}'";
-
-			var items = new List<PageViewEntity>();
-			await foreach (PageViewEntity entity in tableClient.QueryAsync<PageViewEntity>(filter, cancellationToken: cancellationToken))
-			{
-				items.Add(entity);
-			}
-
-			return items;
-		}
-	}
-
 	public sealed class Handler(IPageViewReadStore store)
 	{
 		private const int ChartPathsLimit = 6;
 		private const int ChartOriginsLimit = 6;
 		private const string OtherBucketLabel = "Übrige";
-		private static readonly string[] DeviceCategories = ["Mobil", "Tablet", "Laptop", "Breitbild"];
 
 		private readonly IPageViewReadStore _store = store;
 
 		public async Task<Result> HandleAsync(Query query, CancellationToken cancellationToken)
 		{
-			IReadOnlyList<PageViewEntity> pageViews = await _store.GetAllAsync(cancellationToken).ConfigureAwait(false);
-
-			DateTimeOffset now = DateTimeOffset.UtcNow;
-			DateTimeOffset windowStart = query.WindowStart ?? now.AddDays(-query.Days);
-
-			var inWindow = pageViews
-				.Where(p => p.Timestamp.HasValue && p.Timestamp >= windowStart)
-				.ToList();
+			(DateTimeOffset windowStart, DateTimeOffset lastInstant, IReadOnlyList<PageView> inWindow) =
+				await PageViewLog.ReadAsync(_store, query.Window, cancellationToken).ConfigureAwait(false);
 
 			int total = inWindow.Count;
-			int uniquePaths = inWindow.Select(p => NormalizePath(p.Path)).Distinct(StringComparer.Ordinal).Count();
+			int uniquePaths = inWindow.Select(p => p.Path).Distinct(StringComparer.Ordinal).Count();
 
 			List<PathCount> topPaths = inWindow
-				.GroupBy(p => NormalizePath(p.Path))
+				.GroupBy(p => p.Path)
 				.OrderByDescending(g => g.Count())
 				.ThenBy(g => g.Key)
 				.Take(10)
@@ -148,33 +97,33 @@ public sealed class GetPageViewStats
 				.ToList();
 
 			List<DeviceCount> devices = inWindow
-				.GroupBy(p => GetDeviceCategory(p.ViewportWidth))
+				.GroupBy(p => p.DeviceCategory)
 				.OrderByDescending(g => g.Count())
-				.ThenBy(g => Array.IndexOf(DeviceCategories, g.Key))
+				.ThenBy(g => PageViewLog.DeviceCategories.TakeWhile(c => c != g.Key).Count())
 				.Select(g => new DeviceCount(g.Key, g.Count()))
 				.ToList();
 
 			var externalPageViews = inWindow
-				.Where(p => !string.IsNullOrWhiteSpace(p.ReferrerHost) && !IsInternalReferrer(p.ReferrerHost))
+				.Where(p => p.ExternalOrigin != null)
 				.ToList();
 
 			List<OriginCount> origins = externalPageViews
-				.GroupBy(p => p.ReferrerHost!.Trim(), StringComparer.OrdinalIgnoreCase)
+				.GroupBy(p => p.ExternalOrigin!, StringComparer.Ordinal)
 				.OrderByDescending(g => g.Count())
-				.ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
+				.ThenBy(g => g.Key, StringComparer.Ordinal)
 				.Take(10)
-				.Select(g => new OriginCount(g.Key.ToLowerInvariant(), g.Count()))
+				.Select(g => new OriginCount(g.Key, g.Count()))
 				.ToList();
 
 			int sessions = inWindow
-				.Where(p => !string.IsNullOrWhiteSpace(p.SessionId))
-				.Select(p => p.SessionId!.Trim())
+				.Where(p => p.SessionId != null)
+				.Select(p => p.SessionId!)
 				.Distinct(StringComparer.Ordinal)
 				.Count();
 
 			int visitors = inWindow
-				.Where(p => !string.IsNullOrWhiteSpace(p.VisitorId))
-				.Select(p => p.VisitorId!.Trim())
+				.Where(p => p.VisitorId != null)
+				.Select(p => p.VisitorId!)
 				.Distinct(StringComparer.Ordinal)
 				.Count();
 
@@ -187,7 +136,7 @@ public sealed class GetPageViewStats
 				.ToList();
 
 			List<string> chartPaths = topPaths.Take(ChartPathsLimit).Select(p => p.Path).ToList();
-			int chartTopCount = inWindow.Count(p => chartPaths.Contains(NormalizePath(p.Path)));
+			int chartTopCount = inWindow.Count(p => chartPaths.Contains(p.Path));
 			if (total - chartTopCount > 0)
 			{
 				chartPaths.Add(OtherBucketLabel);
@@ -199,12 +148,12 @@ public sealed class GetPageViewStats
 			{
 				chartOrigins.Add(OtherBucketLabel);
 			}
-			HashSet<string> chartOriginSet = new(chartOrigins, StringComparer.OrdinalIgnoreCase);
+			HashSet<string> chartOriginSet = new(chartOrigins, StringComparer.Ordinal);
 
 			var buckets = new Dictionary<(DateTime Period, string? Group), int>();
-			foreach (PageViewEntity pageView in inWindow)
+			foreach (PageView pageView in inWindow)
 			{
-				DateTime period = GetPeriodStart(pageView.Timestamp!.Value, query.Granularity);
+				DateTime period = GetPeriodStart(pageView.TimestampUtc, query.Granularity);
 
 				string? group;
 				if (query.GroupBy == "total")
@@ -213,22 +162,20 @@ public sealed class GetPageViewStats
 				}
 				else if (query.GroupBy == "path")
 				{
-					string normalizedPath = NormalizePath(pageView.Path);
-					group = chartPathSet.Contains(normalizedPath) ? normalizedPath : OtherBucketLabel;
+					group = chartPathSet.Contains(pageView.Path) ? pageView.Path : OtherBucketLabel;
 				}
 				else if (query.GroupBy == "device")
 				{
-					group = GetDeviceCategory(pageView.ViewportWidth);
+					group = pageView.DeviceCategory;
 				}
 				else
 				{
-					if (string.IsNullOrWhiteSpace(pageView.ReferrerHost) || IsInternalReferrer(pageView.ReferrerHost))
+					if (pageView.ExternalOrigin is null)
 					{
 						continue;
 					}
 
-					string domain = pageView.ReferrerHost.Trim().ToLowerInvariant();
-					group = chartOriginSet.Contains(domain) ? domain : OtherBucketLabel;
+					group = chartOriginSet.Contains(pageView.ExternalOrigin) ? pageView.ExternalOrigin : OtherBucketLabel;
 				}
 
 				var key = (period, group);
@@ -237,7 +184,7 @@ public sealed class GetPageViewStats
 
 			List<Bucket> series = [];
 			DateTime periodStart = GetPeriodStart(windowStart, query.Granularity);
-			DateTime lastPeriodStart = GetPeriodStart(now, query.Granularity);
+			DateTime lastPeriodStart = GetPeriodStart(lastInstant, query.Granularity);
 			TimeSpan step = query.Granularity switch
 			{
 				"hour" => TimeSpan.FromHours(1),
@@ -247,7 +194,7 @@ public sealed class GetPageViewStats
 
 			IReadOnlyList<string> groups = query.GroupBy switch
 			{
-				"device" => DeviceCategories,
+				"device" => PageViewLog.DeviceCategories,
 				"origin" => chartOrigins,
 				_ => chartPaths,
 			};
@@ -269,34 +216,9 @@ public sealed class GetPageViewStats
 				}
 			}
 
-			List<AudienceBucket> audienceSeries = BuildAudienceSeries(inWindow, windowStart, now, query.Granularity);
+			List<AudienceBucket> audienceSeries = BuildAudienceSeries(inWindow, windowStart, lastInstant, query.Granularity);
 
 			return new Result(total, uniquePaths, topPaths, devices, origins, series, sessions, visitors, navigations, audienceSeries, query.Granularity, query.GroupBy);
-		}
-
-		private static string NormalizePath(string path)
-		{
-			string trimmed = path.Trim().TrimEnd('/');
-			return trimmed.Length == 0 ? "/" : trimmed;
-		}
-
-		internal static bool IsInternalReferrer(string referrerHost)
-		{
-			string host = referrerHost.Trim();
-			return host.Equals("alpakasoelde.at", StringComparison.OrdinalIgnoreCase)
-				|| (host.StartsWith("lemon-hill-0ebd24003-", StringComparison.OrdinalIgnoreCase)
-					&& host.EndsWith(".westeurope.6.azurestaticapps.net", StringComparison.OrdinalIgnoreCase));
-		}
-
-		internal static string GetDeviceCategory(int viewportWidth)
-		{
-			return viewportWidth switch
-			{
-				< 600 => "Mobil",
-				< 1024 => "Tablet",
-				< 1920 => "Laptop",
-				_ => "Breitbild",
-			};
 		}
 
 		private static DateTime GetWeekStart(DateTimeOffset value)
@@ -322,33 +244,33 @@ public sealed class GetPageViewStats
 		}
 
 		private static List<AudienceBucket> BuildAudienceSeries(
-			IReadOnlyList<PageViewEntity> inWindow,
+			IReadOnlyList<PageView> inWindow,
 			DateTimeOffset windowStart,
-			DateTimeOffset now,
+			DateTimeOffset lastInstant,
 			string granularity)
 		{
 			var byPeriod = new Dictionary<DateTime, (HashSet<string> Visitors, HashSet<string> Sessions)>();
-			foreach (PageViewEntity pv in inWindow)
+			foreach (PageView pv in inWindow)
 			{
-				DateTime period = GetPeriodStart(pv.Timestamp!.Value, granularity);
+				DateTime period = GetPeriodStart(pv.TimestampUtc, granularity);
 				if (!byPeriod.TryGetValue(period, out var bucket))
 				{
 					bucket = (new HashSet<string>(StringComparer.Ordinal), new HashSet<string>(StringComparer.Ordinal));
 					byPeriod[period] = bucket;
 				}
-				if (!string.IsNullOrWhiteSpace(pv.VisitorId))
+				if (pv.VisitorId != null)
 				{
-					bucket.Visitors.Add(pv.VisitorId!.Trim());
+					bucket.Visitors.Add(pv.VisitorId);
 				}
-				if (!string.IsNullOrWhiteSpace(pv.SessionId))
+				if (pv.SessionId != null)
 				{
-					bucket.Sessions.Add(pv.SessionId!.Trim());
+					bucket.Sessions.Add(pv.SessionId);
 				}
 			}
 
 			var result = new List<AudienceBucket>();
 			DateTime periodStart = GetPeriodStart(windowStart, granularity);
-			DateTime lastPeriodStart = GetPeriodStart(now, granularity);
+			DateTime lastPeriodStart = GetPeriodStart(lastInstant, granularity);
 			TimeSpan step = granularity switch
 			{
 				"hour" => TimeSpan.FromHours(1),

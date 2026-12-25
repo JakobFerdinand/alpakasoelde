@@ -60,12 +60,6 @@ public static class AssistantTables
 			local.Hour);
 	}
 
-	private static string GetPathOf(string path)
-	{
-		string trimmed = path.Trim().TrimEnd('/');
-		return trimmed.Length == 0 ? "/" : trimmed;
-	}
-
 	private static class Seitenaufrufe
 	{
 		internal static readonly IAssistantTable Tabelle = new AssistantTable<Zeile>(
@@ -90,20 +84,12 @@ public static class AssistantTables
 		private static async Task<IReadOnlyList<Zeile>> LoadAsync(AssistantSources sources, CancellationToken cancellationToken)
 		{
 			List<Zeile> rows = [];
-			foreach (PageViewEntity view in await sources.PageViews.GetAllAsync(cancellationToken).ConfigureAwait(false))
+			foreach (PageView view in await PageViewLog.ReadAllAsync(sources.PageViews, cancellationToken).ConfigureAwait(false))
 			{
-				if (!view.Timestamp.HasValue)
-				{
-					continue;
-				}
+				var (zeitpunkt, datum, monat, wochentag, nr, stunde) = Moment(view.TimestampUtc);
 
-				var (zeitpunkt, datum, monat, wochentag, nr, stunde) = Moment(view.Timestamp.Value);
-				string? origin = string.IsNullOrWhiteSpace(view.ReferrerHost) || GetPageViewStats.Handler.IsInternalReferrer(view.ReferrerHost)
-					? null
-					: view.ReferrerHost.Trim().ToLowerInvariant();
-
-				rows.Add(new Zeile(zeitpunkt, datum, monat, wochentag, nr, stunde, GetPathOf(view.Path), origin,
-					GetPageViewStats.Handler.GetDeviceCategory(view.ViewportWidth), view.NavigationType, view.SessionId, view.VisitorId));
+				rows.Add(new Zeile(zeitpunkt, datum, monat, wochentag, nr, stunde, view.Path, view.ExternalOrigin,
+					view.DeviceCategory, view.NavigationType, view.SessionId, view.VisitorId));
 			}
 
 			return rows;
@@ -359,7 +345,7 @@ public static class AssistantTables
 /// <summary>The per-request binding of the tables to their sources: the five store interfaces and the
 /// abrechnung handler whose merged list spans both source tables.</summary>
 public sealed record AssistantSources(
-	GetPageViewStats.IPageViewReadStore PageViews,
+	IPageViewReadStore PageViews,
 	GetMessages.IReadStore Messages,
 	IGutscheinStore Gutscheine,
 	IAlpakaStore Alpakas,

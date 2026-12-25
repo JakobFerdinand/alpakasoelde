@@ -3,7 +3,7 @@ using dashboard_api.shared.entities;
 
 namespace DashboardApi.Tests.Fakes;
 
-internal sealed class InMemoryPageViewReadStore(params PageViewEntity[] seed) : GetPageViewStats.IPageViewReadStore
+internal sealed class InMemoryPageViewReadStore(params PageViewEntity[] seed) : IPageViewReadStore
 {
 	private readonly List<PageViewEntity> _entities = [.. seed];
 

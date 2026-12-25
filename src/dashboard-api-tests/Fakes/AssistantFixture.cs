@@ -111,7 +111,7 @@ internal sealed class AssistantFixture
 		RowKey = $"m-{daysAgo}-{(isSpam ? "s" : "l")}"
 	};
 
-	private sealed class PageViewStore(List<PageViewEntity> entities) : GetPageViewStats.IPageViewReadStore
+	private sealed class PageViewStore(List<PageViewEntity> entities) : IPageViewReadStore
 	{
 		public Task<IReadOnlyList<PageViewEntity>> GetAllAsync(CancellationToken cancellationToken)
 			=> Task.FromResult<IReadOnlyList<PageViewEntity>>(entities);
