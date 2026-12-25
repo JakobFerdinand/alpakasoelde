@@ -57,6 +57,8 @@ export interface AbrechnungSitzung {
     id: string,
     verknuepfung: AbrechnungKassenVerknuepfung,
   ): Promise<string | null>;
+  /** Ersetzt die zu einer Kassenbewegung gehörenden Buchungen; resolves to an error message or `null`. */
+  sammelVerknuepfen(kassenId: string, buchungIds: string[]): Promise<string | null>;
   dispose(): void;
 }
 
@@ -208,6 +210,25 @@ export const erstelleAbrechnungSitzung = (
     return null;
   }
 
+  async function sammelVerknuepfen(kassenId: string, buchungIds: string[]): Promise<string | null> {
+    const outcome = await request<unknown>(
+      `/api/abrechnung/${encodeURIComponent(kassenId)}/sammelverknuepfung`,
+      {
+        method: 'PUT',
+        headers: JSON_HEADER,
+        body: JSON.stringify({ buchungIds }),
+        fallback: 'Die Verknüpfung konnte nicht gespeichert werden.',
+      },
+    );
+    if (!outcome.ok) return fehlermeldung(outcome);
+    if (
+      !(await neuLadenNachSchreiben('Verknüpfung gespeichert. Bitte die Abrechnung erneut laden.'))
+    )
+      return null;
+    status('Verknüpfung wurde gespeichert.');
+    return null;
+  }
+
   async function gutscheinVerknuepfen(
     id: string,
     verknuepfung: AbrechnungKassenVerknuepfung,
@@ -273,6 +294,7 @@ export const erstelleAbrechnungSitzung = (
     loeschen,
     gutscheinSpeichern,
     gutscheinVerknuepfen,
+    sammelVerknuepfen,
     dispose: () => gate.dispose(),
   };
 };

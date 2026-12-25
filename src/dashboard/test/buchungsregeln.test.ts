@@ -285,6 +285,7 @@ describe('Bestehende Zeile in den Entwurf übernehmen', () => {
         gegenbuchungId: 'kv-9',
         privatPerson: EINS,
         gegenbuchungAuswahl: 'kv-9',
+        sammelIds: ['kv-9'],
       }),
     );
   });

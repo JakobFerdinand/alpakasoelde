@@ -41,6 +41,8 @@ export interface Entwurf {
   privatPerson: string;
   gegenbuchungAuswahl: string;
   verknuepfungLoesen: boolean;
+  /** Nur Kassenbewegungen: die Einnahmen/Ausgaben, die zu ihr gehören sollen. */
+  sammelIds: string[];
   /** Zuletzt vorgeschlagenes Produkt; manuelle Preisänderungen bleiben erhalten. */
   preisProduktId: string | null;
 }
@@ -61,8 +63,13 @@ export const leererEntwurf = (art: Buchungsart): Entwurf => ({
   privatPerson: '',
   gegenbuchungAuswahl: '',
   verknuepfungLoesen: false,
+  sammelIds: [],
   preisProduktId: null,
 });
+
+/** Die verknüpften Ids; nur eine Kassenbewegung mit Sammelverknüpfung trägt mehrere. */
+export const gegenbuchungIds = (eintrag: Pick<AbrechnungEintrag, 'gegenbuchungId'>): string[] =>
+  eintrag.gegenbuchungId?.split(';').filter(Boolean) ?? [];
 
 /** Übernimmt eine bestehende Zeile in den Editor (ohne Produktvorschlag). */
 export const entwurfVonEintrag = (eintrag: AbrechnungEintrag): Entwurf => ({
@@ -81,6 +88,7 @@ export const entwurfVonEintrag = (eintrag: AbrechnungEintrag): Entwurf => ({
   privatPerson: eintrag.privatPerson ?? '',
   gegenbuchungAuswahl: eintrag.gegenbuchungId ?? '',
   verknuepfungLoesen: false,
+  sammelIds: istKassenBuchung(eintrag.art) ? gegenbuchungIds(eintrag) : [],
   preisProduktId: null,
 });
 

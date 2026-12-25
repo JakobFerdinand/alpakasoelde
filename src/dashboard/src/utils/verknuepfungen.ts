@@ -1,5 +1,5 @@
 import type { AbrechnungEintrag } from './abrechnung';
-import { kassenArtVon, kassenPerson } from './buchungsregeln';
+import { gegenbuchungIds, kassenArtVon, kassenPerson } from './buchungsregeln';
 
 /** Bereits verknüpfte oder anders zugeordnete Beträge dürfen nicht erneut verwendet werden. */
 export const passendeKassenbewegungen = (
@@ -16,6 +16,32 @@ export const passendeKassenbewegungen = (
         !eintrag.gegenbuchungId &&
         kassenPerson(eintrag.art, eintrag.person) === person &&
         eintrag.betrag === betrag,
+    )
+    .toSorted((a, b) => b.datum.localeCompare(a.datum) || a.id.localeCompare(b.id));
+
+/** Ob die Buchung zu einer Sammelverknüpfung gehört, als Kassenbewegung oder als Teil davon. */
+export const istSammelVerknuepft = (
+  eintrag: AbrechnungEintrag,
+  eintraege: AbrechnungEintrag[],
+): boolean => {
+  if (gegenbuchungIds(eintrag).length > 1) return true;
+  const partner = eintraege.find((buchung) => buchung.id === eintrag.gegenbuchungId);
+  return !!partner && gegenbuchungIds(partner).length > 1;
+};
+
+/** Buchungen, die zu dieser Kassenbewegung gehören dürfen: frei oder schon mit ihr verknüpft. */
+export const sammelKandidaten = (
+  eintraege: AbrechnungEintrag[],
+  kasse: AbrechnungEintrag,
+): AbrechnungEintrag[] =>
+  eintraege
+    .filter(
+      (eintrag) =>
+        eintrag.quelle === 'buchung' &&
+        kassenArtVon(eintrag.art) === kasse.art &&
+        eintrag.bezahlt &&
+        eintrag.betrag > 0 &&
+        (!eintrag.gegenbuchungId || eintrag.gegenbuchungId === kasse.id),
     )
     .toSorted((a, b) => b.datum.localeCompare(a.datum) || a.id.localeCompare(b.id));
 
@@ -47,8 +73,8 @@ export interface KassenbuchZeile {
 }
 
 /**
- * Einnahme/Ausgabe zuerst, ihre explizit verknüpfte Kassenbewegung direkt danach.
- * Das Paar wird nach der Einnahme/Ausgabe sortiert. Partner außerhalb der
+ * Einnahmen/Ausgaben zuerst, ihre explizit verknüpfte Kassenbewegung direkt danach.
+ * Die Gruppe wird nach ihrer ersten Einnahme/Ausgabe sortiert. Partner außerhalb der
  * Auswahl bleiben als Kontext sichtbar; Summen verwenden weiterhin die Auswahl.
  */
 export const kassenbuchZeilen = (
@@ -62,25 +88,27 @@ export const kassenbuchZeilen = (
 
   for (const eintrag of auswahl) {
     if (gesehen.has(eintrag.id)) continue;
-    const partner = nachId.get(eintrag.gegenbuchungId ?? '');
-    // Der Server schreibt Paare nur atomisch; gegenseitig gesetzt und von passender Kassenart genügt hier.
+    const kasse = kassenArtVon(eintrag.art) ? nachId.get(eintrag.gegenbuchungId ?? '') : eintrag;
+    // Der Server schreibt Verknüpfungen nur atomisch; gegenseitig gesetzt und von passender Kassenart genügt hier.
+    const mitglieder = (kasse ? gegenbuchungIds(kasse) : [])
+      .map((id) => nachId.get(id))
+      .filter(
+        (buchung): buchung is AbrechnungEintrag =>
+          !!buchung &&
+          buchung.gegenbuchungId === kasse?.id &&
+          kassenArtVon(buchung.art) === kasse?.art,
+      )
+      .toSorted(vergleicheBuchungen);
     const verbunden =
-      !!partner &&
-      partner.id !== eintrag.id &&
-      partner.gegenbuchungId === eintrag.id &&
-      (kassenArtVon(eintrag.art) === partner.art || kassenArtVon(partner.art) === eintrag.art);
-    const buchungen = verbunden
-      ? kassenArtVon(eintrag.art)
-        ? [eintrag, partner]
-        : [partner, eintrag]
-      : [eintrag];
+      !!kasse && (kasse === eintrag ? mitglieder.length > 0 : mitglieder.includes(eintrag));
+    const buchungen = verbunden && kasse ? [...mitglieder, kasse] : [eintrag];
     gruppen.push(
       buchungen.map((buchung, index) => {
         gesehen.add(buchung.id);
         return {
           eintrag: buchung,
           verbunden,
-          gegenbuchung: index === 1,
+          gegenbuchung: index > 0,
           nurKontext: !auswahlIds.has(buchung.id),
         };
       }),

@@ -585,3 +585,14 @@ Content-Type: application/json
 {
   "bezeichnung": "Heuballen"
 }
+
+###
+
+# Sammelverknüpfung: mehrere Einnahmen (bzw. Ausgaben) zu einer Barentnahme (bzw. Bareinlage).
+# Die Beträge müssen zusammen den Betrag der Kassenbewegung ergeben; die Liste ersetzt die bisherige, [] löst alle.
+PUT {{devbase}}/api/abrechnung/<kassenbewegung-id>/sammelverknuepfung
+Content-Type: application/json
+
+{
+  "buchungIds": ["<einnahme-id-1>", "<einnahme-id-2>"]
+}

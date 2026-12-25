@@ -12,7 +12,10 @@ public sealed class AbrechnungEntity : ITableEntity
 	public string? Kategorie { get; set; }
 	/// <summary>Käufer bei Einnahmen, verpflichtende zugeordnete Person bei Kassenbewegungen.</summary>
 	public string? Person { get; set; }
-	/// <summary>Gegenseitige 1:1-Verknüpfung einer Einnahme/Ausgabe mit ihrer Kassenbewegung.</summary>
+	/// <summary>
+	/// Gegenseitige Verknüpfung: Einnahme/Ausgabe zeigt auf ihre Kassenbewegung; diese zeigt zurück,
+	/// bei einer Sammelverknüpfung auf mehrere Ids, durch ';' getrennt.
+	/// </summary>
 	public string? GegenbuchungId { get; set; }
 	/// <summary>Privat zahlende/entnehmende Person der Einnahme oder Ausgabe; Käufer bleibt separat.</summary>
 	public string? PrivatPerson { get; set; }

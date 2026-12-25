@@ -245,6 +245,7 @@
           onLoeschen={sitzung.loeschen}
           onGutscheinSpeichern={sitzung.gutscheinSpeichern}
           onGutscheinVerknuepfung={sitzung.gutscheinVerknuepfen}
+          onSammelVerknuepfung={sitzung.sammelVerknuepfen}
           onProduktAnlegen={produktSpeichern}
         />
       {:else if tab === 'kassenbewegungen'}

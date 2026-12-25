@@ -13,6 +13,8 @@
     "verknuepfungAuswahl": "Bitte eine vorhandene Kassenbewegung auswählen oder eine neue anlegen.",
     "verknuepfungOffeneEinnahme": "Eine offene Einnahme kann noch nicht mit einer Barentnahme verknüpft werden.",
     "verknuepfungBetrag": "Für eine Verknüpfung muss der Betrag größer als 0 sein.",
-    "gutscheinBetrag": "Der Betrag muss größer als 0 sein."
+    "gutscheinBetrag": "Der Betrag muss größer als 0 sein.",
+    "sammelSumme": "Die ausgewählten Buchungen müssen zusammen genau den Betrag der Kassenbewegung ergeben.",
+    "sammelLoesen": "Diese Buchung gehört zu einer Sammelverknüpfung. Bitte zuerst die Verknüpfung lösen, alle Buchungen bleiben dabei erhalten."
   }
 }

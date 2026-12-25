@@ -30,7 +30,7 @@ public sealed record Kassenbestand(IReadOnlyList<AbrechnungEntity> Buchungen, IR
 }
 
 /// <summary>
-/// Hält die Paarung Einnahme/Barentnahme und Ausgabe/Bareinlage zusammen: Anlegen, Ändern, Lösen und Löschen
+/// Hält die Verknüpfung Einnahme/Barentnahme und Ausgabe/Bareinlage zusammen (eine Kassenbewegung für eine oder mehrere Buchungen): Anlegen, Ändern, Lösen und Löschen
 /// geschehen stets atomisch mit ETags. Gutscheine werden über einen internen Anker in dieselbe Partition gepaart
 /// (ADR 0005); der Anker ist keine Geldbuchung und bleibt hinter dieser Schnittstelle verborgen.
 /// </summary>
@@ -50,7 +50,15 @@ public sealed class KassenVerknuepfungen(IAbrechnungStore store, IPersonenStore 
 		_ => null,
 	};
 
+	private const char SammelTrenner = ';';
+	// Eine Table-Transaktion fasst höchstens 100 Vorgänge, einer davon ist die Kassenbewegung.
+	private const int HoechstensVerknuepft = 99;
+
 	private static string GutscheinId(string nummer) => $"g:{nummer}";
+
+	/// <summary>Zerlegt <c>GegenbuchungId</c>: Eine Kassenbewegung mit Sammelverknüpfung trägt mehrere Ids.</summary>
+	internal static string[] GegenIds(string? gegenbuchungId) =>
+		gegenbuchungId?.Split(SammelTrenner, StringSplitOptions.RemoveEmptyEntries) ?? [];
 
 	/// <summary>Die Namen der Kassen-Personen in fester Reihenfolge; leer, solange sie nicht eingerichtet sind.</summary>
 	public Task<IReadOnlyList<string>> PersonenAsync(CancellationToken cancellationToken) => personenStore.GetNamenAsync(cancellationToken);
@@ -94,8 +102,10 @@ public sealed class KassenVerknuepfungen(IAbrechnungStore store, IPersonenStore 
 			if (entity.GegenbuchungId is { } gegenId)
 			{
 				if (!mitGegenbuchung) return VerknuepfungsErgebnis.Abgelehnt(Verknuepft);
+				if (GegenIds(gegenId).Length > 1) return VerknuepfungsErgebnis.Abgelehnt(BuchungsRegeln.Meldung("sammelLoesen"));
 				var partner = await store.GetByIdAsync(gegenId, cancellationToken).ConfigureAwait(false);
-				if (partner is null || partner.GegenbuchungId != entity.RowKey) return VerknuepfungsErgebnis.Konflikt;
+				if (partner is null || !GegenIds(partner.GegenbuchungId).Contains(entity.RowKey)) return VerknuepfungsErgebnis.Konflikt;
+				if (GegenIds(partner.GegenbuchungId).Length > 1) return VerknuepfungsErgebnis.Abgelehnt(BuchungsRegeln.Meldung("sammelLoesen"));
 				if (partner.GutscheinNummer is not null) return VerknuepfungsErgebnis.Abgelehnt(GutscheinBleibt);
 				vorgaenge.Add(new(partner, AbrechnungSchreibart.Loeschen));
 			}
@@ -105,6 +115,67 @@ public sealed class KassenVerknuepfungen(IAbrechnungStore store, IPersonenStore 
 		catch (RequestFailedException ex) when (ex.Status is 404 or 409 or 412)
 		{
 			logger.LogWarning("Abrechnungsbuchung mit RowKey {RowKey} wurde gleichzeitig verändert.", id);
+			return VerknuepfungsErgebnis.Konflikt;
+		}
+	}
+
+	/// <summary>
+	/// Setzt, welche Einnahmen (Barentnahme) oder Ausgaben (Bareinlage) zu einer Kassenbewegung gehören; eine leere
+	/// Liste löst alle. Ihre Beträge ergeben zusammen genau den Betrag der Kassenbewegung.
+	/// </summary>
+	public async Task<VerknuepfungsErgebnis> SammelZuordnenAsync(string kassenId, IReadOnlyList<string> buchungIds, CancellationToken cancellationToken)
+	{
+		try
+		{
+			var kasse = await store.GetByIdAsync(kassenId, cancellationToken).ConfigureAwait(false);
+			if (kasse is null) return VerknuepfungsErgebnis.NichtGefunden;
+			if (kasse.Art is not (AbrechnungValidierung.ArtBareinlage or AbrechnungValidierung.ArtBarentnahme))
+				return VerknuepfungsErgebnis.Abgelehnt("Nur Bareinlagen und Barentnahmen können mehrere Buchungen zusammenfassen.");
+
+			string[] neu = [.. buchungIds.Where(id => !string.IsNullOrWhiteSpace(id)).Select(id => id.Trim()).Distinct(StringComparer.Ordinal)];
+			string[] alt = GegenIds(kasse.GegenbuchungId);
+			if (neu.Union(alt).Count() > HoechstensVerknuepft)
+				return VerknuepfungsErgebnis.Abgelehnt($"Höchstens {HoechstensVerknuepft} Buchungen lassen sich auf einmal verknüpfen.");
+
+			var personen = await PersonenAsync(cancellationToken).ConfigureAwait(false);
+			string? person = KassenPersonen.FuerBestand(personen, kasse.Art, kasse.Person);
+			if (!KassenPersonen.IstGueltig(personen, person)) return VerknuepfungsErgebnis.Abgelehnt(KassenPersonen.AuswahlFehler);
+
+			List<AbrechnungSchreibvorgang> vorgaenge = [new(kasse, AbrechnungSchreibart.Aendern)];
+			double summe = 0;
+			foreach (string id in neu)
+			{
+				var buchung = await store.GetByIdAsync(id, cancellationToken).ConfigureAwait(false);
+				if (buchung is null || buchung.GutscheinNummer is not null) return VerknuepfungsErgebnis.Abgelehnt("Eine ausgewählte Buchung wurde nicht gefunden.");
+				if (KassenArt(buchung.Art) != kasse.Art) return VerknuepfungsErgebnis.Abgelehnt("Die Kassenbewegung passt nicht zur Buchungsart.");
+				if (buchung.GegenbuchungId is not null && buchung.GegenbuchungId != kasse.RowKey) return VerknuepfungsErgebnis.Konflikt;
+				string? fehler = Pruefe(buchung, person, personen);
+				if (fehler is not null) return VerknuepfungsErgebnis.Abgelehnt(fehler);
+				summe += buchung.Betrag;
+				buchung.GegenbuchungId = kasse.RowKey;
+				buchung.PrivatPerson = person;
+				vorgaenge.Add(new(buchung, AbrechnungSchreibart.Aendern));
+			}
+			if (neu.Length > 0 && Math.Round(summe, 2) != Math.Round(kasse.Betrag, 2))
+				return VerknuepfungsErgebnis.Abgelehnt(BuchungsRegeln.Meldung("sammelSumme"));
+
+			foreach (string id in alt.Except(neu))
+			{
+				var buchung = await store.GetByIdAsync(id, cancellationToken).ConfigureAwait(false);
+				if (buchung is null || buchung.GegenbuchungId != kasse.RowKey) return VerknuepfungsErgebnis.Konflikt;
+				if (buchung.GutscheinNummer is not null) return VerknuepfungsErgebnis.Abgelehnt("Bitte zuerst die Gutschein-Verknüpfung lösen.");
+				buchung.GegenbuchungId = null;
+				buchung.PrivatPerson = null;
+				vorgaenge.Add(new(buchung, AbrechnungSchreibart.Aendern));
+			}
+
+			kasse.Person = person;
+			kasse.GegenbuchungId = neu.Length == 0 ? null : string.Join(SammelTrenner, neu);
+			await store.SchreibeGemeinsamAsync(vorgaenge, cancellationToken).ConfigureAwait(false);
+			return VerknuepfungsErgebnis.Gespeichert(kasse);
+		}
+		catch (RequestFailedException ex) when (ex.Status is 404 or 409 or 412)
+		{
 			return VerknuepfungsErgebnis.Konflikt;
 		}
 	}
@@ -160,6 +231,7 @@ public sealed class KassenVerknuepfungen(IAbrechnungStore store, IPersonenStore 
 				await store.SchreibeGemeinsamAsync([
 					new(entity, bestand is null ? AbrechnungSchreibart.Anlegen : AbrechnungSchreibart.Aendern),
 					new(plan.Partner, plan.PartnerNeu ? AbrechnungSchreibart.Anlegen : AbrechnungSchreibart.Aendern),
+					.. (plan.Weitere ?? []).Select(weitere => new AbrechnungSchreibvorgang(weitere, AbrechnungSchreibart.Aendern)),
 				], cancellationToken).ConfigureAwait(false);
 			}
 			return VerknuepfungsErgebnis.Gespeichert(entity);
@@ -170,7 +242,8 @@ public sealed class KassenVerknuepfungen(IAbrechnungStore store, IPersonenStore 
 		}
 	}
 
-	private sealed record Plan(AbrechnungEntity? Partner = null, bool PartnerNeu = false, VerknuepfungsErgebnis? Ablehnung = null)
+	private sealed record Plan(AbrechnungEntity? Partner = null, bool PartnerNeu = false, VerknuepfungsErgebnis? Ablehnung = null,
+		IReadOnlyList<AbrechnungEntity>? Weitere = null)
 	{
 		public static Plan Ab(string meldung) => new(Ablehnung: VerknuepfungsErgebnis.Abgelehnt(meldung));
 	}
@@ -185,9 +258,11 @@ public sealed class KassenVerknuepfungen(IAbrechnungStore store, IPersonenStore 
 	private async Task<Plan> PlaneBestehendeAsync(AbrechnungEntity entity, AbrechnungEntity bestand, string gegenId,
 		KassenVerknuepfungCommand? wunsch, IReadOnlyList<string> personen, CancellationToken ct)
 	{
+		if (GegenIds(gegenId).Length > 1) return await PlaneSammelKasseAsync(entity, bestand, wunsch, personen, ct).ConfigureAwait(false);
 		var partner = await store.GetByIdAsync(gegenId, ct).ConfigureAwait(false);
-		if (partner is null || partner.GegenbuchungId != bestand.RowKey) return new Plan(Ablehnung: VerknuepfungsErgebnis.Konflikt);
+		if (partner is null || !GegenIds(partner.GegenbuchungId).Contains(bestand.RowKey)) return new Plan(Ablehnung: VerknuepfungsErgebnis.Konflikt);
 		partner = partner.Kopie();
+		if (GegenIds(partner.GegenbuchungId).Length > 1) return await PlaneSammelMitgliedAsync(entity, bestand, partner, wunsch, ct).ConfigureAwait(false);
 		if (wunsch?.Loesen == true)
 		{
 			partner.GegenbuchungId = null;
@@ -212,6 +287,58 @@ public sealed class KassenVerknuepfungen(IAbrechnungStore store, IPersonenStore 
 		partner.Betrag = entity.Betrag;
 		partner.Einzelpreis = entity.Betrag;
 		return new Plan(partner);
+	}
+
+	/// <summary>Änderung an der Kassenbewegung einer Sammelverknüpfung: nur Lösen oder Angaben ohne Einfluss auf Betrag und Person.</summary>
+	private async Task<Plan> PlaneSammelKasseAsync(AbrechnungEntity entity, AbrechnungEntity bestand,
+		KassenVerknuepfungCommand? wunsch, IReadOnlyList<string> personen, CancellationToken ct)
+	{
+		if (wunsch?.Loesen == true)
+		{
+			var mitglieder = await LoeseAsync(GegenIds(bestand.GegenbuchungId), bestand.RowKey, ct).ConfigureAwait(false);
+			return mitglieder is null ? new Plan(Ablehnung: VerknuepfungsErgebnis.Konflikt)
+				: new Plan(mitglieder[0], Weitere: [.. mitglieder.Skip(1)]);
+		}
+		if (wunsch is not null || entity.Art != bestand.Art || entity.Betrag != bestand.Betrag
+			|| entity.Person != KassenPersonen.FuerBestand(personen, bestand.Art, bestand.Person))
+			return Plan.Ab(BuchungsRegeln.Meldung("sammelLoesen"));
+		entity.GegenbuchungId = bestand.GegenbuchungId;
+		return new Plan();
+	}
+
+	/// <summary>Änderung an einer Einnahme/Ausgabe einer Sammelverknüpfung; Lösen trennt die ganze Gruppe, damit die Summe stimmt.</summary>
+	private async Task<Plan> PlaneSammelMitgliedAsync(AbrechnungEntity entity, AbrechnungEntity bestand, AbrechnungEntity kasse,
+		KassenVerknuepfungCommand? wunsch, CancellationToken ct)
+	{
+		if (wunsch?.Loesen == true)
+		{
+			var andere = await LoeseAsync(GegenIds(kasse.GegenbuchungId).Where(id => id != bestand.RowKey), kasse.RowKey, ct).ConfigureAwait(false);
+			if (andere is null) return new Plan(Ablehnung: VerknuepfungsErgebnis.Konflikt);
+			kasse.GegenbuchungId = null;
+			return new Plan(kasse, Weitere: andere);
+		}
+		bool anderePerson = wunsch?.Person is { } person && person.Trim() != bestand.PrivatPerson;
+		bool andereKasse = wunsch?.BuchungId is { Length: > 0 } id && id != kasse.RowKey;
+		if (anderePerson || andereKasse || entity.Art != bestand.Art || entity.Betrag != bestand.Betrag || !entity.Bezahlt)
+			return Plan.Ab(BuchungsRegeln.Meldung("sammelLoesen"));
+		entity.GegenbuchungId = kasse.RowKey;
+		entity.PrivatPerson = bestand.PrivatPerson;
+		return new Plan();
+	}
+
+	/// <summary>Die verknüpften Buchungen ohne ihre Verknüpfung; null, wenn eine inzwischen nicht mehr passt.</summary>
+	private async Task<List<AbrechnungEntity>?> LoeseAsync(IEnumerable<string> ids, string kassenId, CancellationToken ct)
+	{
+		List<AbrechnungEntity> geloest = [];
+		foreach (string id in ids)
+		{
+			var buchung = await store.GetByIdAsync(id, ct).ConfigureAwait(false);
+			if (buchung is null || buchung.GegenbuchungId != kassenId) return null;
+			buchung.GegenbuchungId = null;
+			buchung.PrivatPerson = null;
+			geloest.Add(buchung);
+		}
+		return geloest;
 	}
 
 	private async Task<Plan> PlaneNeueAsync(AbrechnungEntity entity, KassenVerknuepfungCommand wunsch, IReadOnlyList<string> personen, CancellationToken ct)

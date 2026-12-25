@@ -1,5 +1,7 @@
 # Verknüpfte Kassenbewegungen
 
+Nachtrag Sammelverknüpfung: Wird alles auf einmal bezahlt, kann eine Kassenbewegung mehrere Einnahmen bzw. Ausgaben zusammenfassen (`PUT /api/abrechnung/{id}/sammelverknuepfung`, die Liste ersetzt die bisherige). Ihre `GegenbuchungId` enthält dann die Ids durch `;` getrennt, ihre Beträge ergeben zusammen genau ihren Betrag. Damit die Summe stimmt, sind Betrag, Art und Person einer solchen Gruppe gesperrt, Lösen trennt die ganze Gruppe und Löschen verlangt zuvor das Lösen. Gutscheine bleiben bei der 1:1-Zuordnung.
+
 Einer bezahlten Einnahme kann eine Barentnahme, einer Ausgabe eine Bareinlage zugeordnet werden. Beide Buchungen haben denselben Betrag und eine feste Privatperson (eine der beiden Personen der Tabelle `personen`). Der Käufer einer Einnahme bleibt im getrennten Feld `Person`. Die Rückzahlungsrechnung zählt unverändert die Kassenbewegungen, nicht zusätzlich die Verknüpfung.
 
 Neue und bestehende Einnahmen/Ausgaben können eine neue Kassenbewegung erzeugen oder eine freie vorhandene mit gleichem Betrag und derselben Person verwenden, auch aus anderen Jahren. Es erfolgt keine automatische Zuordnung aufgrund gleicher Beträge. `GegenbuchungId` wird auf beiden Buchungen gespeichert, `PrivatPerson` auf der Einnahme/Ausgabe. Das Speichern beider Seiten erfolgt in einer Azure-Table-Transaktion mit ETag-Prüfung; parallele Zuordnungen oder Teilschreibvorgänge sind damit ausgeschlossen.

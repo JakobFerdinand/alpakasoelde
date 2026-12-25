@@ -2,6 +2,7 @@
   import type { AbrechnungEintrag } from '../../utils/abrechnung';
   import { formatCurrency, formatDate } from '../../utils/formatters';
   import { kassenPersonen } from '../../utils/kassenPersonen';
+  import { gegenbuchungIds } from '../../utils/buchungsregeln';
   import { passendeKassenbewegungen } from '../../utils/verknuepfungen';
 
   let {
@@ -26,6 +27,14 @@
   const normal = $derived(art === 'einnahme' || art === 'ausgabe');
   const label = $derived(art === 'ausgabe' ? 'Bareinlage' : 'Barentnahme');
   const partner = $derived(eintraege.find((eintrag) => eintrag.id === gegenbuchungId));
+  /** Größe der Sammelverknüpfung, zu der die Buchung gehört; 0 bei einem Paar. */
+  const gruppe = $derived.by(() => {
+    const anzahl = Math.max(
+      gegenbuchungIds({ gegenbuchungId }).length,
+      partner ? gegenbuchungIds(partner).length : 0,
+    );
+    return anzahl > 1 ? anzahl : 0;
+  });
   const passend = $derived(passendeKassenbewegungen(eintraege, art, person, betrag));
 
   $effect(() => {
@@ -35,7 +44,20 @@
 </script>
 
 <div class="verknuepfung-auswahl">
-  {#if gegenbuchungId}
+  {#if gruppe}
+    <p>
+      {#if partner}
+        Gemeinsam mit {gruppe - 1} weiteren verknüpft mit <strong>{partner.bezeichnung}</strong>
+        vom {formatDate(partner.datum)} · {formatCurrency(partner.betrag)}.
+      {:else}
+        Mit {gruppe} Buchungen verknüpft.
+      {/if}
+      Betrag und Person sind solange gesperrt.
+    </p>
+    <label class="loesen">
+      <input type="checkbox" bind:checked={loesen} /> Ganze Verknüpfung lösen (alle Buchungen behalten)
+    </label>
+  {:else if gegenbuchungId}
     <p>
       Verknüpft mit <strong>{partner?.bezeichnung ?? 'Buchung'}</strong>
       {#if partner}vom {formatDate(partner.datum)} · {formatCurrency(partner.betrag)}{/if}.
@@ -44,7 +66,7 @@
       <input type="checkbox" bind:checked={loesen} /> Verknüpfung lösen (beide Buchungen behalten)
     </label>
   {/if}
-  {#if normal && !loesen}
+  {#if normal && !loesen && !gruppe}
     <div class="felder">
       <label>
         <span>{art === 'ausgabe' ? 'Privat bezahlt von' : 'Direkte Barentnahme durch'}</span>
@@ -93,7 +115,7 @@
         {/if}
       </p>
     {/if}
-  {:else if gegenbuchungId && !loesen}
+  {:else if gegenbuchungId && !loesen && !gruppe}
     <p class="hinweis">
       Betrag und Person werden über die verknüpfte Einnahme oder Ausgabe geändert.
     </p>

@@ -121,6 +121,7 @@ var host = new HostBuilder()
         services.AddScoped<UpdateAbrechnungEintrag.Handler>();
         services.AddScoped<DeleteAbrechnungEintrag.Handler>();
         services.AddScoped<SetGutscheinBarentnahme.Handler>();
+        services.AddScoped<SetSammelVerknuepfung.Handler>();
         services.AddScoped<IAbrechnungStore, TableAbrechnungStore>();
         services.AddScoped<KategorieVorschlag.Handler>();
         // Nur ein Vorschlag beim Tippen: lieber keiner als ein spät kommender.

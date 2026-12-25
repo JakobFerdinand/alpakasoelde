@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { gegenbuchungIds } from '../../utils/buchungsregeln';
   import { formatCurrency, formatDate } from '../../utils/formatters';
   import type { AbrechnungEintrag } from '../../utils/abrechnung';
   import { rueckzahlungsrechnung, rueckzahlungsStichtag } from '../../utils/rueckzahlung';
@@ -99,14 +100,12 @@
                         <span class="notiz">{buchung.bezeichnung}</span>
                       {/if}
                       {#if buchung.notiz}<span class="notiz">{buchung.notiz}</span>{/if}
-                      {#if buchung.gegenbuchungId}
-                        {@const partner = eintraege.find(
-                          (eintrag) => eintrag.id === buchung.gegenbuchungId,
-                        )}
+                      {#each gegenbuchungIds(buchung) as partnerId (partnerId)}
+                        {@const partner = eintraege.find((eintrag) => eintrag.id === partnerId)}
                         {#if partner}<span class="notiz">
                             Verknüpft: {partner.bezeichnung} · {formatDate(partner.datum)}
                           </span>{/if}
-                      {/if}
+                      {/each}
                     </td>
                     <td
                       class="zahl"

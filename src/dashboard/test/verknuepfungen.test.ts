@@ -4,6 +4,7 @@ import { eintrag } from './fixtures/eintrag';
 import {
   kassenbuchZeilen,
   passendeKassenbewegungen,
+  sammelKandidaten,
   sortiereBuchungen,
 } from '../src/utils/verknuepfungen';
 
@@ -172,5 +173,36 @@ describe('Reihenfolge und zusammenhängende Buchungen', () => {
     expect(zeilen).toHaveLength(daten.length);
     expect(new Set(zeilen.map((z) => z.eintrag.id)).size).toBe(daten.length);
     expect(zeilen.every((z) => !z.verbunden && !z.gegenbuchung)).toBe(true);
+  });
+});
+
+describe('Sammelverknüpfung', () => {
+  const einnahme = {
+    art: 'einnahme' as const,
+    gegenbuchungId: 'k',
+    datum: '2026-12-13',
+    betrag: 10,
+  };
+  const daten = [
+    eintrag({ id: 'k', art: 'barentnahme', gegenbuchungId: 'a;b', datum: '2026-12-15' }),
+    eintrag({ ...einnahme, id: 'b', datum: '2026-12-15' }),
+    eintrag({ ...einnahme, id: 'a' }),
+  ];
+
+  test('steht als eine Gruppe im Kassenbuch, die Kassenbewegung zuletzt', () => {
+    const zeilen = kassenbuchZeilen(daten);
+    expect(zeilen.map((zeile) => zeile.eintrag.id)).toEqual(['a', 'b', 'k']);
+    expect(zeilen.every((zeile) => zeile.verbunden)).toBe(true);
+  });
+
+  test('bietet freie und bereits zugehörige Buchungen an', () => {
+    const frei = eintrag({ id: 'frei', art: 'einnahme', betrag: 5 });
+    const fremd = eintrag({ id: 'fremd', art: 'einnahme', gegenbuchungId: 'andere' });
+    const offen = eintrag({ id: 'offen', art: 'einnahme', bezahlt: false });
+    expect(
+      sammelKandidaten([...daten, frei, fremd, offen], daten[0])
+        .map((b) => b.id)
+        .sort(),
+    ).toEqual(['a', 'b', 'frei']);
   });
 });

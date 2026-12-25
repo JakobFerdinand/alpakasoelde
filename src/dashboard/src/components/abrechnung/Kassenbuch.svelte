@@ -35,6 +35,7 @@
     buchungVonEntwurf,
     einnahmeBezeichnungen,
     entwurfVonEintrag,
+    gegenbuchungIds,
     istKassenPerson,
     kassenPerson,
     kategorieVorschlaege,
@@ -60,7 +61,8 @@
   import AlpakaAuswahl from './AlpakaAuswahl.svelte';
   import KassenVerknuepfungAuswahl from './KassenVerknuepfungAuswahl.svelte';
   import KassenbuchVorschau from './KassenbuchVorschau.svelte';
-  import { kassenbuchZeilen } from '../../utils/verknuepfungen';
+  import { istSammelVerknuepft, kassenbuchZeilen } from '../../utils/verknuepfungen';
+  import SammelAuswahl from './SammelAuswahl.svelte';
   import { onEditorRowKeydown } from '../../utils/tableEditor';
   import { tick, untrack, type Snippet } from 'svelte';
   import { Check, Pencil, Plus, Trash2, X } from '@lucide/svelte';
@@ -76,6 +78,7 @@
     onLoeschen,
     onGutscheinSpeichern,
     onGutscheinVerknuepfung,
+    onSammelVerknuepfung,
     onProduktAnlegen,
   }: {
     jahr: number;
@@ -96,6 +99,7 @@
       id: string,
       wunsch: NonNullable<AbrechnungBuchung['kassenVerknuepfung']>,
     ) => Promise<string | null>;
+    onSammelVerknuepfung: (kassenId: string, buchungIds: string[]) => Promise<string | null>;
     onProduktAnlegen: (produkt: { name: string; preis: number }) => Promise<string | null>;
   } = $props();
 
@@ -423,7 +427,7 @@
       (feld === 'betrag' || feld === 'person')
     ) {
       const partner = alleEintraege.find((buchung) => buchung.id === eintrag.gegenbuchungId);
-      if (partner) startBearbeiten(partner);
+      startBearbeiten(partner ?? eintrag);
       return;
     }
     neuOffen = false;
@@ -585,6 +589,23 @@
       return;
     }
 
+    // Sammelverknüpfung einer Kassenbewegung: vor jedem Schreiben die Summe prüfen.
+    const vorher = alleEintraege.find((eintrag) => eintrag.id === id);
+    const sammelGeaendert =
+      !!vorher &&
+      istKassenBuchung(entwurf.art) &&
+      !entwurf.verknuepfungLoesen &&
+      [...entwurf.sammelIds].sort().join() !== gegenbuchungIds(vorher).sort().join();
+    if (sammelGeaendert && entwurf.sammelIds.length > 0) {
+      const summe = alleEintraege
+        .filter((eintrag) => entwurf.sammelIds.includes(eintrag.id))
+        .reduce((wert, eintrag) => wert + eintrag.betrag, 0);
+      if (rundeBetrag(1, summe) !== rundeBetrag(1, toZahl(entwurf.betrag))) {
+        formFehler = regelMeldungen.sammelSumme;
+        return;
+      }
+    }
+
     senden = true;
     let error: string | null;
     if (modus === 'gutschein') {
@@ -609,6 +630,9 @@
       }
     } else {
       error = await onSpeichern(buchungVonEntwurf(entwurf), id);
+      if (!error && sammelGeaendert && id) {
+        error = await onSammelVerknuepfung(id, [...entwurf.sammelIds]);
+      }
 
       // Gespeicherte Einnahme ohne passendes Produkt: nach dem Anlegen fragen
       // (Fehlerfall nicht, die Meldung läuft über formFehler/Status).
@@ -801,7 +825,7 @@
   </select>
 {/snippet}
 
-{#snippet verknuepfungAuswahl(entwurf: Entwurf, modus: Modus = 'buchung')}
+{#snippet verknuepfungAuswahl(entwurf: Entwurf, modus: Modus = 'buchung', id?: string)}
   {#if !istKassenBuchung(entwurf.art) || entwurf.gegenbuchungId}
     <details class="verknuepfung-details" open={!!entwurf.gegenbuchungId || !!entwurf.privatPerson}>
       <summary>
@@ -825,16 +849,28 @@
       />
     </details>
   {/if}
+  {@const kasse = alleEintraege.find((eintrag) => eintrag.id === id)}
+  {#if kasse && istKassenBuchung(entwurf.art) && entwurf.art === kasse.art && !entwurf.verknuepfungLoesen && !kasse.gegenbuchungId?.startsWith('g:')}
+    <details class="verknuepfung-details" open={entwurf.sammelIds.length > 0}>
+      <summary>
+        {entwurf.art === 'barentnahme' ? 'Einnahmen' : 'Ausgaben'} zuordnen (mehrere möglich)
+      </summary>
+      <SammelAuswahl
+        {kasse}
+        betrag={toZahl(entwurf.betrag)}
+        eintraege={alleEintraege}
+        bind:auswahl={entwurf.sammelIds}
+      />
+    </details>
+  {/if}
 {/snippet}
 
 {#snippet feldGruppe(entwurf: Entwurf, modus: Modus, id?: string)}
-  <div class="feld feld-gruppe">
-    {#if modus === 'gutschein'}{:else if entwurf.art === 'einnahme'}
-      <label class="checkbox klein">
-        <input type="checkbox" bind:checked={entwurf.bezahlt} />
-        <span>bezahlt</span>
-      </label>
-    {:else if entwurf.art === 'ausgabe'}
+  <div
+    class="feld feld-gruppe"
+    class:ohne-inhalt={modus === 'gutschein' || entwurf.art === 'einnahme'}
+  >
+    {#if modus === 'gutschein'}{:else if entwurf.art === 'ausgabe'}
       <VorschlagsEingabe
         bind:wert={entwurf.kategorie}
         vorschlaege={kategorien}
@@ -863,7 +899,10 @@
   </div>
   {@render feldGruppe(entwurf, modus, id)}
   {@render feldBuchung(entwurf, modus, id)}
-  <div class="feld feld-alpakas">
+  <div
+    class="feld feld-alpakas"
+    class:ohne-inhalt={modus !== 'buchung' || entwurf.art !== 'ausgabe'}
+  >
     {#if modus === 'buchung' && entwurf.art === 'ausgabe'}
       <AlpakaAuswahl
         bind:wert={entwurf.alpakaIds}
@@ -934,6 +973,12 @@
     {/if}
   </div>
   <div class="feld feld-aktionen">
+    {#if modus === 'buchung' && entwurf.art === 'einnahme'}
+      <label class="checkbox klein">
+        <input type="checkbox" bind:checked={entwurf.bezahlt} />
+        <span>bezahlt</span>
+      </label>
+    {/if}
     <button
       type="button"
       class="icon-button"
@@ -955,7 +1000,7 @@
       <div class="editor-felder">
         {@render editorZellen(entwurf, modus, id)}
       </div>
-      {@render verknuepfungAuswahl(entwurf, modus)}
+      {@render verknuepfungAuswahl(entwurf, modus, id)}
     </td>
   </tr>
 {/snippet}
@@ -1340,7 +1385,7 @@
                 class="buchung-zelle"
                 class:hat-details={!!eintrag.notiz || !!eintrag.gegenbuchungId}
               >
-                {#if zeile.gegenbuchung}<span class="paar-hinweis">
+                {#if zeile.gegenbuchung && istKassenBuchung(eintrag.art)}<span class="paar-hinweis">
                     Zugehörige Kassenbewegung
                   </span>{/if}
                 {#snippet bezeichnungLesbar()}{eintrag.bezeichnung}{/snippet}
@@ -1359,7 +1404,16 @@
                   {@const partner = alleEintraege.find(
                     (buchung) => buchung.id === eintrag.gegenbuchungId,
                   )}
-                  {#if partner}
+                  {#if gegenbuchungIds(eintrag).length > 1}
+                    <button
+                      class="verknuepfungs-link"
+                      type="button"
+                      onclick={() => startBearbeiten(eintrag)}
+                    >
+                      {gegenbuchungIds(eintrag).length}
+                      {eintrag.art === 'barentnahme' ? 'Einnahmen' : 'Ausgaben'} verknüpft
+                    </button>
+                  {:else if partner}
                     <button
                       class="verknuepfungs-link"
                       type="button"
@@ -1421,9 +1475,11 @@
                   type="button"
                   class="icon-button"
                   class:loesch-bestaetigen={loeschBestaetigung === eintrag.id}
-                  disabled={eintrag.gegenbuchungId?.startsWith('g:')}
-                  title={eintrag.gegenbuchungId?.startsWith('g:')
-                    ? 'Zum Löschen zuerst die Gutschein-Verknüpfung lösen'
+                  disabled={eintrag.gegenbuchungId?.startsWith('g:') ||
+                    istSammelVerknuepft(eintrag, alleEintraege)}
+                  title={eintrag.gegenbuchungId?.startsWith('g:') ||
+                  istSammelVerknuepft(eintrag, alleEintraege)
+                    ? 'Zum Löschen zuerst die Verknüpfung lösen'
                     : undefined}
                   aria-label={loeschBestaetigung === eintrag.id
                     ? eintrag.gegenbuchungId
@@ -1769,7 +1825,14 @@
   }
 
   .feld-aktionen {
-    text-align: right;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+  }
+
+  .feld-aktionen .checkbox {
+    margin: 0 auto 0 0;
   }
 
   /* Der Date-Input trägt in WebKit die stärkste intrinsische Breite. */
@@ -1877,6 +1940,13 @@
   /* Tablet-Portrait (z. B. iPad): die Editor-Zeile stapelt ihre Felder
      zweispaltig, damit die Betragsfelder nicht in schmale Spalten gequetscht
      werden; Phones nutzen die Karten-Variante unten weiter. */
+  @media (max-width: 1000px) {
+    /* Leere Spaltenplatzhalter erschienen gestapelt als leere Balken. */
+    .editor-felder > .ohne-inhalt {
+      display: none;
+    }
+  }
+
   @media (min-width: 721px) and (max-width: 1000px) {
     .editor-felder {
       grid-template-columns: 1fr 1fr;

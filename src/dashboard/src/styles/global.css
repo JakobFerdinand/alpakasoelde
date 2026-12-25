@@ -216,7 +216,8 @@ select.feld,
 
 /* iOS setzt den Text nativer Datumsfelder oben: zentriert wie im Sheet. */
 input[type='date'].feld,
-.form-field input[type='date'] {
+.form-field input[type='date'],
+.edit-zeile input[type='date'] {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -226,14 +227,16 @@ input[type='date'].feld,
 }
 
 input[type='date'].feld::-webkit-date-and-time-value,
-.form-field input[type='date']::-webkit-date-and-time-value {
+.form-field input[type='date']::-webkit-date-and-time-value,
+.edit-zeile input[type='date']::-webkit-date-and-time-value {
   min-height: 1.5em;
   margin: 0;
   text-align: center;
 }
 
 input[type='date'].feld::-webkit-datetime-edit,
-.form-field input[type='date']::-webkit-datetime-edit {
+.form-field input[type='date']::-webkit-datetime-edit,
+.edit-zeile input[type='date']::-webkit-datetime-edit {
   padding: 0;
 }
 
@@ -416,7 +419,8 @@ input[type='date'].feld::-webkit-datetime-edit,
   border-bottom: none;
 }
 
-.data-table tbody tr:hover > td {
+/* Die Editor-Zeile bleibt ohne Hover: auf Touch-Geräten haftet er und macht den Text unlesbar. */
+.data-table tbody tr:not(.edit-zeile):hover > td {
   background-color: var(--auwasser);
 }
 
