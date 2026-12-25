@@ -84,7 +84,7 @@ describe('istUngelesen', () => {
 describe('anliegenLabel', () => {
   test('benennt die bekannten Anliegen und lässt den Rest leer', () => {
     expect(anliegenLabel('gutschein')).toBe('Gutschein');
-    expect(anliegenLabel('besuch')).toBe('Besuch');
+    expect(anliegenLabel('besuch')).toBe('Hofbesuch');
     expect(anliegenLabel('veranstaltung')).toBe('Veranstaltung');
     expect(anliegenLabel('sonstiges')).toBe('Sonstiges');
     expect(anliegenLabel('')).toBe('');

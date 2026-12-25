@@ -262,7 +262,10 @@
           signal,
         });
         // Ein Fehlschlag bleibt still: es ist nur ein Vorschlag.
-        if (antwort.ok && kategorieAnfragen.isCurrent(signal) && erfassung === entwurf && !senden) {
+        // In ein Feld, in dem gerade der Cursor steht, wird nichts hineingeschrieben.
+        const imFeld = document.activeElement?.getAttribute('aria-label') === 'Kategorie';
+        const gilt = kategorieAnfragen.isCurrent(signal) && erfassung === entwurf && !senden;
+        if (antwort.ok && gilt && !imFeld) {
           vorschlagUebernehmen(entwurf, bezeichnung, antwort.data);
         }
       }, 600);
@@ -1099,7 +1102,14 @@
     {:else if entwurf.art === 'ausgabe'}
       <div>
         <VorschlagsEingabe
-          bind:wert={() => entwurf.kategorie, (wert) => kategorieSetzen(entwurf, wert)}
+          bind:wert={
+            () => entwurf.kategorie,
+            (wert) => {
+              // Wer selbst tippt, will keine Antwort mehr, auch nicht nach dem Leeren.
+              kategorieAnfragen.dispose();
+              kategorieSetzen(entwurf, wert);
+            }
+          }
           vorschlaege={kategorien}
           placeholder="Kategorie"
           ariaLabel="Kategorie"

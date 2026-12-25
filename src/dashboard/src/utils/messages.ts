@@ -64,7 +64,7 @@ export const istUngelesen = (message: Message): boolean => !message.isSpam && !m
 
 export const anliegenOptionen = [
   { wert: 'gutschein', label: 'Gutschein' },
-  { wert: 'besuch', label: 'Besuch' },
+  { wert: 'besuch', label: 'Hofbesuch' },
   { wert: 'veranstaltung', label: 'Veranstaltung' },
   { wert: 'sonstiges', label: 'Sonstiges' },
 ] as const;

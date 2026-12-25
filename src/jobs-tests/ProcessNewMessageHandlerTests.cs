@@ -198,12 +198,12 @@ public sealed class ProcessNewMessageHandlerTests
 		MessageEntity stored = Assert.Single(f.Store.Rows).Value;
 		Assert.Equal("besuch", stored.Anliegen);
 		Assert.True(stored.Dringend);
-		Assert.Equal("Dringend · Besuch: Wir wollen wandern.", Assert.Single(f.Push.Sent).Text);
+		Assert.Equal("Dringend · Hofbesuch: Wir wollen wandern.", Assert.Single(f.Push.Sent).Text);
 		SentEmail sent = Assert.Single(f.Emails.Sent);
 		Assert.Equal("Neue Kontaktanfrage über alpakasoelde.at", sent.Subject);
-		Assert.Contains("Anliegen: Besuch", sent.PlainText);
+		Assert.Contains("Anliegen: Hofbesuch", sent.PlainText);
 		Assert.Contains("Dringend: ja", sent.PlainText);
-		Assert.Contains("<strong>Anliegen:</strong> Besuch", sent.Html);
+		Assert.Contains("<strong>Anliegen:</strong> Hofbesuch", sent.Html);
 		Assert.Contains("<strong>Dringend:</strong> ja", sent.Html);
 	}
 

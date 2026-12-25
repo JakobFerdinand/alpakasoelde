@@ -196,7 +196,7 @@ public sealed class ProcessNewMessage(ProcessNewMessage.Handler handler)
 		private static string? AnliegenText(string? anliegen) => anliegen switch
 		{
 			"gutschein" => "Gutschein",
-			"besuch" => "Besuch",
+			"besuch" => "Hofbesuch",
 			"veranstaltung" => "Veranstaltung",
 			"sonstiges" => "Sonstiges",
 			_ => null,

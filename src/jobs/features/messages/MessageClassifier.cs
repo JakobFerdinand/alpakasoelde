@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Jobs.Features.Messages;
 
-/// <summary>Ergebnis der Einschätzung; <see cref="Anliegen"/> ist gutschein, besuch, veranstaltung, sonstiges oder unbekannt.</summary>
+/// <summary>Ergebnis der Einschätzung; <see cref="Anliegen"/> ist gutschein, besuch, veranstaltung, sonstiges oder null, wenn unbekannt.</summary>
 public sealed record Einschaetzung(bool IsSpam, bool SpamUnsicher, string? Anliegen, bool Dringend)
 {
 	/// <summary>Ohne Einschätzung gilt die Nachricht als echt und bekommt keine Markierungen.</summary>
