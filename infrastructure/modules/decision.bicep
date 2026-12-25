@@ -23,6 +23,7 @@ resource account 'Microsoft.CognitiveServices/accounts@2024-10-01' = {
   }
   properties: {
     customSubDomainName: accountName
+    publicNetworkAccess: 'Enabled'
   }
 }
 
