@@ -64,6 +64,27 @@ public sealed class MessageReadTests
 	}
 
 	[Fact]
+	public async Task The_message_list_carries_the_classification_and_old_rows_have_none()
+	{
+		MessageEntity unsicher = Message("unsicher");
+		unsicher.SpamUnsicher = true;
+		unsicher.Anliegen = "besuch";
+		unsicher.Dringend = true;
+		GetMessages.Handler handler = new(new InMemoryMessageStore(unsicher, Message("alt")));
+
+		IReadOnlyList<GetMessages.DashboardMessage> messages = await handler.HandleAsync(new GetMessages.Query(), TestContext.Current.CancellationToken);
+
+		GetMessages.DashboardMessage markiert = messages.Single(m => m.Id == "unsicher");
+		Assert.True(markiert.SpamUnsicher);
+		Assert.Equal("besuch", markiert.Anliegen);
+		Assert.True(markiert.Dringend);
+		GetMessages.DashboardMessage alt = messages.Single(m => m.Id == "alt");
+		Assert.False(alt.SpamUnsicher);
+		Assert.Null(alt.Anliegen);
+		Assert.False(alt.Dringend);
+	}
+
+	[Fact]
 	public async Task Setting_the_read_state_passes_it_to_the_store()
 	{
 		RecordingReadStore store = new();

@@ -12,6 +12,9 @@ type MessageRaw = {
   timestamp?: string;
   isSpam?: boolean;
   isRead?: boolean;
+  spamUnsicher?: boolean;
+  anliegen?: string | null;
+  dringend?: boolean;
 };
 
 export type Message = {
@@ -23,6 +26,9 @@ export type Message = {
   timestamp: string;
   isSpam: boolean;
   isRead: boolean;
+  spamUnsicher: boolean;
+  anliegen: string;
+  dringend: boolean;
 };
 
 export type MessagePeriodBucket = { period: string; spam: number; legit: number };
@@ -48,10 +54,28 @@ export const normalizeMessage = (raw: MessageRaw | null | undefined): Message =>
   timestamp: asString(raw?.timestamp),
   isSpam: raw?.isSpam === true,
   isRead: raw?.isRead === true,
+  spamUnsicher: raw?.spamUnsicher === true,
+  anliegen: asString(raw?.anliegen),
+  dringend: raw?.dringend === true,
 });
 
 /** Ungelesen ist, was echt ist und noch nicht abgehakt wurde: Spam zählt nie. */
 export const istUngelesen = (message: Message): boolean => !message.isSpam && !message.isRead;
+
+export const anliegenOptionen = [
+  { wert: 'gutschein', label: 'Gutschein' },
+  { wert: 'besuch', label: 'Besuch' },
+  { wert: 'veranstaltung', label: 'Veranstaltung' },
+  { wert: 'sonstiges', label: 'Sonstiges' },
+] as const;
+
+/** Anzeigetext eines Anliegens, leer bei fehlendem oder unbekanntem Wert. */
+export const anliegenLabel = (anliegen: string): string =>
+  anliegenOptionen.find((option) => option.wert === anliegen)?.label ?? '';
+
+/** Filter nach Anliegen; ohne Auswahl passt jede Nachricht. */
+export const hatAnliegen = (message: Message, auswahl: string): boolean =>
+  auswahl === '' || message.anliegen === auswahl;
 
 export const normalizeMessages = (raw: unknown): Message[] =>
   Array.isArray(raw) ? raw.map(normalizeMessage) : [];

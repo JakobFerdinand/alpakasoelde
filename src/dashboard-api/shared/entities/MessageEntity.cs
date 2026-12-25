@@ -13,6 +13,13 @@ public sealed class MessageEntity : ITableEntity
 	public bool IsSpam { get; set; }
 	public bool IsRead { get; set; }
 
+	/// <summary>Vielleicht Spam: wird zugestellt, aber markiert. Ältere Zeilen haben diese drei Felder nicht.</summary>
+	public bool SpamUnsicher { get; set; }
+
+	/// <summary>gutschein, besuch, veranstaltung, sonstiges oder leer.</summary>
+	public string? Anliegen { get; set; }
+	public bool Dringend { get; set; }
+
 	public DateTimeOffset? Timestamp { get; set; }
 	public ETag ETag { get; set; }
 	public string PartitionKey { get; set; } = "ContactPartition";

@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
+  anliegenLabel,
+  hatAnliegen,
   istUngelesen,
   normalizeMessage,
   normalizeMessageStats,
@@ -17,6 +19,9 @@ describe('normalizeMessage', () => {
       timestamp: '2026-10-01T10:00:00Z',
       isSpam: true,
       isRead: true,
+      spamUnsicher: true,
+      anliegen: 'besuch',
+      dringend: true,
     });
 
     expect(message).toEqual({
@@ -28,6 +33,9 @@ describe('normalizeMessage', () => {
       timestamp: '2026-10-01T10:00:00Z',
       isSpam: true,
       isRead: true,
+      spamUnsicher: true,
+      anliegen: 'besuch',
+      dringend: true,
     });
   });
 
@@ -43,6 +51,9 @@ describe('normalizeMessage', () => {
       timestamp: '',
       isSpam: false,
       isRead: false,
+      spamUnsicher: false,
+      anliegen: '',
+      dringend: false,
     });
   });
 
@@ -60,9 +71,38 @@ describe('istUngelesen', () => {
     expect(istUngelesen(nachricht)).toBe(true);
   });
 
+  test('zählt vielleicht Spam wie eine echte Nachricht', () => {
+    expect(istUngelesen({ ...nachricht, spamUnsicher: true })).toBe(true);
+  });
+
   test('zählt weder gelesene Nachrichten noch Spam', () => {
     expect(istUngelesen({ ...nachricht, isRead: true })).toBe(false);
     expect(istUngelesen({ ...nachricht, isSpam: true })).toBe(false);
+  });
+});
+
+describe('anliegenLabel', () => {
+  test('benennt die bekannten Anliegen und lässt den Rest leer', () => {
+    expect(anliegenLabel('gutschein')).toBe('Gutschein');
+    expect(anliegenLabel('besuch')).toBe('Besuch');
+    expect(anliegenLabel('veranstaltung')).toBe('Veranstaltung');
+    expect(anliegenLabel('sonstiges')).toBe('Sonstiges');
+    expect(anliegenLabel('')).toBe('');
+    expect(anliegenLabel('erfunden')).toBe('');
+  });
+});
+
+describe('hatAnliegen', () => {
+  const nachricht = normalizeMessage({ id: '1', anliegen: 'besuch' });
+
+  test('lässt ohne Auswahl alles durch', () => {
+    expect(hatAnliegen(nachricht, '')).toBe(true);
+    expect(hatAnliegen(normalizeMessage({ id: '2' }), '')).toBe(true);
+  });
+
+  test('filtert nach dem gewählten Anliegen', () => {
+    expect(hatAnliegen(nachricht, 'besuch')).toBe(true);
+    expect(hatAnliegen(nachricht, 'gutschein')).toBe(false);
   });
 });
 

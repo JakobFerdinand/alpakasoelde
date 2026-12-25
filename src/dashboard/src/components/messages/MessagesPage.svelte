@@ -16,7 +16,10 @@
   import { apiRequest, RequestGate } from '../../utils/api';
   import { beiRueckkehr } from '../../utils/pwa';
   import {
+    anliegenLabel,
+    anliegenOptionen,
     anzeigeName,
+    hatAnliegen,
     istUngelesen,
     mailHref,
     normalizeMessages,
@@ -37,6 +40,7 @@
   let loading = $state(true);
   let error = $state('');
   let filter = $state<FilterKey>('all');
+  let anliegen = $state('');
   let sortKey = $state<SortKey>('timestamp');
   let sortDir = $state<SortDir>('desc');
   let offen = $state<Record<string, boolean>>({});
@@ -87,7 +91,9 @@
     return sortDir === 'asc' ? result : -result;
   }
 
-  const visible = $derived(messages.filter(matchesFilter).sort(compareMessages));
+  const visible = $derived(
+    messages.filter((m) => matchesFilter(m) && hatAnliegen(m, anliegen)).sort(compareMessages),
+  );
   const spamCount = $derived(messages.filter((m) => m.isSpam).length);
   const unreadCount = $derived(messages.filter(istUngelesen).length);
   const summary = $derived(
@@ -100,13 +106,15 @@
         ].join(' · '),
   );
   const emptyText = $derived(
-    filter === 'spam'
-      ? 'Keine Spam-Nachrichten vorhanden.'
-      : filter === 'unread'
-        ? 'Keine ungelesenen Nachrichten.'
-        : filter === 'legit'
-          ? 'Keine gesendeten Nachrichten vorhanden.'
-          : 'Keine Nachrichten gefunden.',
+    anliegen
+      ? 'Keine Nachrichten mit diesem Anliegen.'
+      : filter === 'spam'
+        ? 'Keine Spam-Nachrichten vorhanden.'
+        : filter === 'unread'
+          ? 'Keine ungelesenen Nachrichten.'
+          : filter === 'legit'
+            ? 'Keine gesendeten Nachrichten vorhanden.'
+            : 'Keine Nachrichten gefunden.',
   );
 
   function toggleSort(key: SortKey) {
@@ -203,6 +211,22 @@
   });
 </script>
 
+{#snippet kennzeichen(message: Message)}
+  {#if message.spamUnsicher || anliegenLabel(message.anliegen) || message.dringend}
+    <span class="kennzeichen">
+      {#if message.spamUnsicher}
+        <span class="badge badge-backstein">Vielleicht Spam</span>
+      {/if}
+      {#if anliegenLabel(message.anliegen)}
+        <span class="badge badge-himmelblau">{anliegenLabel(message.anliegen)}</span>
+      {/if}
+      {#if message.dringend}
+        <span class="badge badge-backstein">Dringend</span>
+      {/if}
+    </span>
+  {/if}
+{/snippet}
+
 <section class="dashboard-page section">
   <div class="container">
     <h2>Eingegangene Nachrichten</h2>
@@ -226,6 +250,12 @@
           </button>
         {/each}
       </div>
+      <select class="feld" aria-label="Nach Anliegen filtern" bind:value={anliegen}>
+        <option value="">Alle Anliegen</option>
+        {#each anliegenOptionen as option (option.wert)}
+          <option value={option.wert}>{option.label}</option>
+        {/each}
+      </select>
       <p id="message-summary" class="message-summary" aria-live="polite">{summary}</p>
       {#if unreadCount > 0}
         <button type="button" class="filter-button read-all" onclick={markAllRead}>
@@ -301,6 +331,7 @@
                   </span>
                 </span>
                 <span class="card-time">{formatTimestamp(message.timestamp)}</span>
+                {@render kennzeichen(message)}
                 <span class="card-text">{message.message || '–'}</span>
               </button>
               <div class="card-foot">
@@ -486,7 +517,10 @@
                     </span>
                   {/if}
                 </td>
-                <td class="name-cell">{message.name}</td>
+                <td class="name-cell">
+                  {message.name}
+                  {@render kennzeichen(message)}
+                </td>
                 <td class="message-cell">
                   <MessageCell message={message.message} />
                 </td>
@@ -620,6 +654,13 @@
   .name-cell {
     max-width: 16rem;
     overflow-wrap: anywhere;
+  }
+
+  .kennzeichen {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    margin-top: 0.25rem;
   }
 
   .nowrap {
