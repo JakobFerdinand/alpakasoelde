@@ -123,4 +123,22 @@ public sealed class GetPageViewStatsHandlerTests
 		Assert.Equal(week, result.Series.Select(b => b.Period));
 		Assert.Equal(week, result.AudienceSeries.Select(b => b.Period));
 	}
+
+	[Fact]
+	public async Task Hour_granularity_keeps_the_28_days_of_a_custom_range_that_end_at_to()
+	{
+		InMemoryPageViewReadStore store = new(
+			InMemoryPageViewReadStore.View(new(2025, 1, 1, 12, 0, 0, TimeSpan.Zero), "/", "start-of-range"),
+			InMemoryPageViewReadStore.View(new(2025, 2, 1, 23, 59, 59, TimeSpan.Zero), "/", "day-before-the-cap"),
+			InMemoryPageViewReadStore.View(new(2025, 2, 2, 0, 0, 0, TimeSpan.Zero), "/", "first-capped-day"),
+			InMemoryPageViewReadStore.View(new(2025, 3, 1, 23, 30, 0, TimeSpan.Zero), "/", "to-day"));
+		GetPageViewStats.Query query = GetPageViewStats.Parse(null, "2025-01-01", "2025-03-01", "hour", "total");
+
+		GetPageViewStats.Result result = await new GetPageViewStats.Handler(store).HandleAsync(query, TestContext.Current.CancellationToken);
+
+		Assert.Equal(2, result.Total);
+		Assert.Equal(28 * 24, result.Series.Count);
+		Assert.Equal("2025-02-02T00:00", result.Series[0].Period);
+		Assert.Equal("2025-03-01T23:00", result.Series[^1].Period);
+	}
 }

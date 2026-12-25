@@ -145,6 +145,11 @@ GET {{base}}/api/pageviews/stats?granularity=hour&days=90
 
 ###
 
+# "to" counts as a whole day; hour granularity keeps the 28 days ending there
+GET {{base}}/api/pageviews/stats?from=2026-07-01&to=2026-08-25&granularity=hour
+
+###
+
 GET {{base}}/api/pageviews/stats?groupBy=total
 
 ###

@@ -36,7 +36,12 @@ public sealed record PageViewWindow(int Days, DateTimeOffset? Start = null, Date
 		return new PageViewWindow(days, start, end);
 	}
 
-	public PageViewWindow CappedAt(int maxDays) => this with { Days = Math.Min(Days, maxDays) };
+	/// <summary>At most <paramref name="maxDays"/> days, keeping the latest ones.</summary>
+	public PageViewWindow CappedAt(int maxDays) => this with
+	{
+		Days = Math.Min(Days, maxDays),
+		Start = End - Start > TimeSpan.FromDays(maxDays) ? End?.AddDays(-maxDays) : Start,
+	};
 
 	private static DateTimeOffset StartOfDay(DateOnly date) => new(date.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
 }
