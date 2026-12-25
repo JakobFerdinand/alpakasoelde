@@ -3,19 +3,12 @@
   import { ArrowLeft, ChevronRight, Plus, RefreshCw } from '@lucide/svelte';
   import { apiRequest } from '../../utils/api';
   import { formatDateLong, formatTimestamp } from '../../utils/formatters';
-  import {
-    adresse,
-    endpoint,
-    neu,
-    type Inhalt,
-    type Veranstaltung,
-  } from '../../utils/veranstaltungen';
+  import { adresse, endpoint, neu, type Inhalt } from '../../utils/veranstaltungen';
   import { foto } from '../../utils/redaktion';
+  import { erstelleEntwurfSitzung, type EntwurfSitzung } from '../../utils/entwurfSitzung';
   import MarkdownEditor from './MarkdownEditor.svelte';
   import { seitenMarkdown } from '../../utils/markdown';
 
-  let liste = $state<Veranstaltung[]>([]);
-  let aktuell = $state<Veranstaltung>();
   let text = $state<Inhalt>(neu().inhalt);
   let id = $state('');
   let bild = $state('');
@@ -23,11 +16,6 @@
   let mitbringen = $state('');
   let name = $state('');
   let telefon = $state('');
-  let beschaeftigt = $state(true);
-  let geaendert = $state(false);
-  let fehler = $state('');
-  let meldung = $state('');
-  let bereit = $state(false);
   const zeilen = (s: string) =>
     s
       .split('\n')
@@ -40,85 +28,55 @@
         : ''),
   );
 
-  function oeffnen(event?: Veranstaltung, version?: Inhalt) {
-    if (geaendert && !confirm('Ungespeicherte Eingaben verwerfen?')) return;
-    aktuell = event;
-    id = event?.id ?? '';
-    text = structuredClone($state.snapshot(version ?? event?.inhalt ?? neu().inhalt));
-    punkte = text.highlights.join('\n');
-    mitbringen = text.bring.join('\n');
-    name = text.contact?.name ?? '';
-    telefon = text.contact?.phone ?? '';
-    bild = fehler = meldung = '';
-    geaendert = !!version;
-    window.scrollTo(0, 0);
-  }
-
-  async function laden(auswahl?: string, info = '') {
-    beschaeftigt = true;
-    fehler = '';
-    const res = await apiRequest<Veranstaltung[]>(endpoint);
-    if (res.ok) {
-      bereit = true;
-      liste = res.data.sort((a, b) => b.inhalt.start.localeCompare(a.inhalt.start));
-      oeffnen(liste.find((v) => v.id === auswahl));
-      meldung = info;
-    } else if (res.kind !== 'aborted') fehler = res.message;
-    beschaeftigt = false;
-  }
-
-  async function speichern(publish: boolean) {
-    if (!aktuell || beschaeftigt) return;
-    const slug = id || adresse(text.title);
-    if (publish && !confirm(`„${text.title}“ auf alpakasoelde.at veröffentlichen?`)) return;
-    beschaeftigt = true;
-    fehler = meldung = '';
-    const { basis, version } = aktuell;
-    const inhalt = {
-      ...text,
-      highlights: zeilen(punkte),
-      bring: zeilen(mitbringen),
-      contact: name || telefon ? { name: name || null, phone: telefon || null } : null,
-    };
-    const res = await apiRequest(endpoint, {
-      method: publish ? 'POST' : 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        id: slug,
-        basis,
-        version,
-        ...(publish ? {} : { inhalt, bild: bild.split(',')[1] }),
-      }),
-    });
-    if (res.ok) {
-      geaendert = false;
-      await laden(
-        slug,
-        publish
-          ? 'An GitHub übermittelt. Die Website wird jetzt geprüft und gebaut.'
-          : 'Entwurf für euch beide gespeichert.',
-      );
-    } else {
-      if (res.kind !== 'aborted') fehler = res.message;
-      beschaeftigt = false;
-    }
-  }
+  const sitzung: EntwurfSitzung<Inhalt> = erstelleEntwurfSitzung<Inhalt>({
+    endpoint,
+    request: apiRequest,
+    bestaetigen: (frage) => confirm(frage),
+    foto,
+    fotoFehler: 'Das Foto konnte nicht geladen werden. Bitte JPEG oder PNG auswählen.',
+    uebermittelt: 'An GitHub übermittelt. Die Website wird jetzt geprüft und gebaut.',
+    sortiere: (liste) => liste.sort((a, b) => b.inhalt.start.localeCompare(a.inhalt.start)),
+    onGeoeffnet: (inhalt, event) => {
+      id = event?.id ?? '';
+      text = inhalt ?? neu().inhalt;
+      punkte = text.highlights.join('\n');
+      mitbringen = text.bring.join('\n');
+      name = text.contact?.name ?? '';
+      telefon = text.contact?.phone ?? '';
+      bild = '';
+      window.scrollTo(0, 0);
+    },
+    name: () => text.title,
+    entwurf: () => ({
+      id: id || adresse(text.title),
+      inhalt: {
+        ...text,
+        highlights: zeilen(punkte),
+        bring: zeilen(mitbringen),
+        contact: name || telefon ? { name: name || null, phone: telefon || null } : null,
+      },
+      bild: bild.split(',')[1],
+    }),
+    onChange: () => (zustand = sitzung.zustand),
+  });
+  const { laden, oeffnen, aendern, speichern } = sitzung;
+  let zustand = $state.raw(sitzung.zustand);
+  const liste = $derived(zustand.liste);
+  const aktuell = $derived(zustand.stand);
+  const beschaeftigt = $derived(zustand.beschaeftigt);
+  const bereit = $derived(zustand.bereit);
+  const geaendert = $derived(zustand.geaendert);
+  const fehler = $derived(zustand.fehler);
+  const meldung = $derived(zustand.meldung);
 
   async function auswaehlen(input: HTMLInputElement) {
     const file = input.files?.[0];
     if (!file) return;
-    beschaeftigt = true;
-    fehler = '';
-    try {
-      bild = await foto(file);
+    await sitzung.fotoWaehlen(file, (dataUrl) => {
+      bild = dataUrl;
       text.cover = { image: '', alt: '' };
-      geaendert = true;
-    } catch {
-      fehler = 'Das Foto konnte nicht geladen werden. Bitte JPEG oder PNG auswählen.';
-    } finally {
-      input.value = '';
-      beschaeftigt = false;
-    }
+    });
+    input.value = '';
   }
 
   onMount(() => {
@@ -178,7 +136,7 @@
         e.preventDefault();
         void speichern(false);
       }}
-      oninput={() => (geaendert = true)}
+      oninput={aendern}
     >
       <fieldset disabled={beschaeftigt}>
         <div class="card editor">
@@ -239,7 +197,7 @@
               linksErlaubt={false}
               onchange={(body) => {
                 text.body = body;
-                geaendert = true;
+                aendern();
               }}
             />
           </div>
@@ -266,7 +224,7 @@
               onclick={() => {
                 text.cover = null;
                 bild = '';
-                geaendert = true;
+                aendern();
               }}
             >
               Bild entfernen
@@ -349,9 +307,7 @@
         <button
           type="button"
           class="primary-button"
-          disabled={beschaeftigt ||
-            geaendert ||
-            !['Entwurf', 'Übertragung offen'].includes(aktuell.status)}
+          disabled={!zustand.veroeffentlichbar}
           onclick={() => speichern(true)}
         >
           Veröffentlichen

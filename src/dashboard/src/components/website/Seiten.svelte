@@ -11,7 +11,8 @@
   } from '@lucide/svelte';
   import { apiRequest } from '../../utils/api';
   import { formatTimestamp } from '../../utils/formatters';
-  import { foto, type Stand } from '../../utils/redaktion';
+  import { foto } from '../../utils/redaktion';
+  import { erstelleEntwurfSitzung, type EntwurfSitzung } from '../../utils/entwurfSitzung';
   import { bildUrl, endpoint, entwurfVorbereiten, type Bild, type Seite } from '../../utils/seiten';
   import MarkdownEditor from './MarkdownEditor.svelte';
   import { seitenMarkdown } from '../../utils/markdown';
@@ -21,67 +22,39 @@
     produkte: 'Produkte',
     wollverarbeitung: 'Workshops',
   };
-  let liste = $state<Stand<Seite>[]>([]);
-  let stand = $state<Stand<Seite>>();
   let seite = $state<Seite>();
   let index = $state(0);
   let gezogen = -1;
   let galerie = $state<HTMLDivElement>();
-  let laedt = $state(true);
-  let geaendert = $state(false);
   let vorschau = $state(false);
-  let fehler = $state('');
-  let info = $state('');
   let slide = $derived(seite?.slides[index]);
 
-  function oeffnen(eintrag?: Stand<Seite>, version?: Seite) {
-    if (geaendert && !confirm('Ungespeicherte Eingaben verwerfen?')) return;
-    stand = eintrag;
-    seite = eintrag && $state.snapshot(version ?? eintrag.inhalt);
-    geaendert = !!seite && entwurfVorbereiten(seite, !!version);
-    index = 0;
-    vorschau = false;
-    fehler = info = '';
-    window.scrollTo(0, 0);
-  }
-
-  async function laden(id?: string, hinweis = '') {
-    laedt = true;
-    fehler = '';
-    const res = await apiRequest<Stand<Seite>[]>(endpoint);
-    if (res.ok) {
-      liste = res.data;
-      oeffnen(liste.find((s) => s.id === id));
-      info = hinweis;
-    } else if (res.kind !== 'aborted') fehler = res.message;
-    laedt = false;
-  }
-
-  async function speichern(publish: boolean) {
-    if (!stand || !seite || laedt) return;
-    const { id, basis, version } = stand;
-    if (publish && (geaendert || !confirm(`„${namen[id]}“ auf alpakasoelde.at veröffentlichen?`)))
-      return;
-    laedt = true;
-    fehler = info = '';
-    const res = await apiRequest(endpoint, {
-      method: publish ? 'POST' : 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id, basis, version, inhalt: publish ? undefined : seite }),
-    });
-    if (res.ok) {
-      geaendert = false;
-      await laden(
-        id,
-        publish
-          ? 'An GitHub übermittelt. Die Website wird geprüft und gebaut.'
-          : 'Entwurf für euch beide gespeichert.',
-      );
-    } else {
-      if (res.kind !== 'aborted') fehler = res.message;
-      laedt = false;
-    }
-  }
+  const sitzung: EntwurfSitzung<Seite> = erstelleEntwurfSitzung<Seite>({
+    endpoint,
+    request: apiRequest,
+    bestaetigen: (frage) => confirm(frage),
+    foto,
+    fotoFehler: 'Dieses Foto lässt sich nicht laden. Bitte JPEG, PNG oder WebP wählen.',
+    uebermittelt: 'An GitHub übermittelt. Die Website wird geprüft und gebaut.',
+    vorbereiten: entwurfVorbereiten,
+    onGeoeffnet: (inhalt) => {
+      seite = inhalt;
+      index = 0;
+      vorschau = false;
+      window.scrollTo(0, 0);
+    },
+    name: () => namen[zustand.stand!.id],
+    entwurf: () => ({ id: zustand.stand!.id, inhalt: seite! }),
+    onChange: () => (zustand = sitzung.zustand),
+  });
+  const { laden, oeffnen, aendern, speichern } = sitzung;
+  let zustand = $state.raw(sitzung.zustand);
+  const liste = $derived(zustand.liste);
+  const stand = $derived(zustand.stand);
+  const laedt = $derived(zustand.beschaeftigt);
+  const geaendert = $derived(zustand.geaendert);
+  const fehler = $derived(zustand.fehler);
+  const info = $derived(zustand.meldung);
 
   async function auswahl(i: number) {
     index = i;
@@ -93,7 +66,7 @@
     if (!seite || von === nach || von < 0 || nach < 0 || nach >= seite.slides.length) return;
     const [bild] = seite.slides.splice(von, 1);
     seite.slides.splice(nach, 0, bild);
-    geaendert = true;
+    aendern();
     void auswahl(nach);
   }
 
@@ -105,40 +78,24 @@
     )
       return;
     seite.slides.splice(index, 1);
-    geaendert = true;
+    aendern();
     void auswahl(Math.min(index, seite.slides.length - 1));
   }
 
   async function hochladen(input: HTMLInputElement, ziel?: Bild) {
     const datei = input.files?.[0];
     if (!datei || !seite) return;
-    laedt = true;
-    fehler = info = '';
-    try {
-      const jpeg = await foto(datei);
-      const res = await apiRequest<{ src: string }>(`${endpoint}?upload=1`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ bild: jpeg.split(',')[1] }),
-      });
-      if (!res.ok) {
-        if (res.kind !== 'aborted') fehler = res.message;
-        return;
-      }
-      const bild = { src: res.data.src, alt: '', position: 50 };
+    await sitzung.fotoHochladen(datei, async (src) => {
+      const bild = { src, alt: '', position: 50 };
       if (ziel) Object.assign(ziel, bild);
       else {
-        seite.slides.push(bild);
-        await auswahl(seite.slides.length - 1);
+        seite!.slides.push(bild);
+        await auswahl(seite!.slides.length - 1);
       }
-      geaendert = true;
-    } catch {
-      fehler = 'Dieses Foto lässt sich nicht laden. Bitte JPEG, PNG oder WebP wählen.';
-    } finally {
-      input.value = '';
-      laedt = false;
-    }
+    });
+    input.value = '';
   }
+
   onMount(() => {
     void laden();
   });
@@ -192,7 +149,7 @@
       disabled={laedt}
       onchange={(text) => {
         if (seite) seite[feld] = text;
-        geaendert = true;
+        aendern();
       }}
     />
   </div>
@@ -297,7 +254,7 @@
     {#if info && !geaendert}<p role="status">{info}</p>{/if}
     <form
       oninput={(e) => {
-        if (!(e.target instanceof HTMLInputElement && e.target.type === 'file')) geaendert = true;
+        if (!(e.target instanceof HTMLInputElement && e.target.type === 'file')) aendern();
       }}
       onsubmit={(e) => {
         e.preventDefault();
@@ -480,7 +437,7 @@
         <button
           type="button"
           class="primary-button"
-          disabled={laedt || geaendert || !['Entwurf', 'Übertragung offen'].includes(stand.status)}
+          disabled={!zustand.veroeffentlichbar}
           onclick={() => speichern(true)}
         >
           Veröffentlichen
