@@ -80,6 +80,7 @@
         type="button"
         class="monats-karte"
         class:aktiv={offenMonat === index}
+        class:leer={!(monat.einnahmen || monat.ausgaben || monat.bareinlagen || monat.barentnahmen)}
         onclick={() => (offenMonat = offenMonat === index ? null : index)}
       >
         <span class="monats-name">{monatsNamen[index]}</span>
@@ -341,6 +342,13 @@
   @media (max-width: 480px) {
     .raster {
       grid-template-columns: 1fr;
+    }
+  }
+
+  /* Einspaltig braucht ein leerer Monat keinen Platz für Säulen. */
+  @media (max-width: 480px) {
+    .monats-karte.leer .saeulen {
+      display: none;
     }
   }
 </style>

@@ -239,8 +239,8 @@
 
 <style>
   .alpaka-detail {
-    background-color: var(--himmelblau);
-    color: var(--schurwolle);
+    background-color: var(--flaeche-himmelblau);
+    color: var(--auf-himmelblau);
   }
 
   .alpaka-detail-card {

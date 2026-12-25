@@ -573,6 +573,8 @@
     overflow: hidden;
     border: 1px solid rgb(var(--tinte) / 0.15);
     align-self: flex-start;
+    flex-wrap: wrap;
+    max-width: 100%;
   }
 
   .period-button {
@@ -803,8 +805,8 @@
   }
 
   .pageview-table thead th {
-    background-color: var(--himmelblau);
-    color: var(--taubenblau);
+    background-color: var(--weidegruen);
+    color: var(--schurwolle);
     font-size: 0.85rem;
     letter-spacing: 0.04em;
     text-transform: uppercase;
@@ -836,7 +838,43 @@
 
   @media (max-width: 600px) {
     .kpi-row {
-      grid-template-columns: 1fr;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .kpi-tile {
+      min-width: 0;
+    }
+
+    /* Zuerst die breite Kachel, darunter gehen die vier anderen als 2×2 auf. */
+    .kpi-tile-top {
+      order: -1;
+      grid-column: 1 / -1;
+    }
+
+    .kpi-value-top {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
+    /* Umbrechende Schalter füllen ihre Zeile, sonst bleiben Lücken im Rahmen. */
+    .period-toggle {
+      display: flex;
+      align-self: stretch;
+      gap: 1px;
+      background: rgb(var(--tinte) / 0.15);
+    }
+
+    .period-button {
+      flex: 1 0 auto;
+    }
+
+    .pageview-table th,
+    .pageview-table td {
+      padding-inline: 0.6rem;
+    }
+
+    .pageview-table tbody th {
+      overflow-wrap: anywhere;
     }
   }
 </style>

@@ -102,8 +102,4 @@
   .container {
     max-width: 40rem;
   }
-
-  .section h2 {
-    text-align: left;
-  }
 </style>

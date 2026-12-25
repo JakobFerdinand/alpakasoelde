@@ -367,4 +367,9 @@
       gap: 0.75rem;
     }
   }
+
+  /* Lange Links in Notizen sprengen sonst die Karte. */
+  .event-comment {
+    overflow-wrap: anywhere;
+  }
 </style>

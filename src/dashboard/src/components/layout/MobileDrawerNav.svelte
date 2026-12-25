@@ -341,7 +341,8 @@
     width: min(20rem, 84vw);
     background: var(--schurwolle);
     border-right: 1px solid color-mix(in srgb, var(--taubenblau) 18%, transparent);
-    padding: 0.75rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px));
+    padding: calc(0.75rem + env(safe-area-inset-top, 0px)) 1rem
+      calc(1rem + env(safe-area-inset-bottom, 0px)) calc(1rem + env(safe-area-inset-left, 0px));
     overflow-y: auto;
     display: flex;
     flex-direction: column;

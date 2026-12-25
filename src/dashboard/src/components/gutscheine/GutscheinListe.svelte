@@ -170,4 +170,67 @@
       font-size: 0.95rem;
     }
   }
+
+  /* Handy: jeder Gutschein als Karte, ohne Seitwärtsscrollen. */
+  @media (max-width: 600px) {
+    .gutschein-tabelle {
+      min-width: 0;
+    }
+
+    .gutschein-tabelle,
+    .gutschein-tabelle tbody,
+    .gutschein-tabelle tfoot,
+    .gutschein-summe {
+      display: block;
+    }
+
+    .gutschein-tabelle thead,
+    .gutschein-summe td:not(.gutschein-summe-zelle) {
+      display: none;
+    }
+
+    .gutschein-zeile {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      column-gap: 0.75rem;
+      padding: 0.6rem 0;
+      border-bottom: 1px solid rgb(var(--tinte) / 0.1);
+    }
+
+    .gutschein-tabelle .gutschein-zeile td {
+      padding: 0.1rem 0;
+      border: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .gutschein-zeile td:nth-child(1) {
+      grid-area: 1 / 1;
+      font-weight: 700;
+    }
+    .gutschein-zeile td:nth-child(2) {
+      grid-area: 2 / 2;
+      text-align: right;
+    }
+    .gutschein-zeile td:nth-child(3) {
+      grid-area: 1 / 2;
+      text-align: right;
+      font-weight: 700;
+    }
+    .gutschein-zeile td:nth-child(4) {
+      grid-area: 2 / 1;
+    }
+    .gutschein-zeile td:nth-child(5) {
+      grid-area: 3 / 1 / 4 / 3;
+    }
+    .gutschein-zeile td:nth-child(5):not(:has(button))::before {
+      content: 'Eingelöst am ';
+    }
+    .gutschein-zeile .link-button {
+      min-height: 44px;
+    }
+
+    .gutschein-tabelle .gutschein-summe-zelle {
+      padding-inline: 0;
+    }
+  }
 </style>

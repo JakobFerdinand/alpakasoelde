@@ -290,7 +290,9 @@
       <FormField
         label="Alpakas"
         id="event-alpakas"
-        hint="Mit gedrückter STRG/Cmd Taste mehrere Alpakas auswählen."
+        hint={matchMedia('(pointer: coarse)').matches
+          ? 'Mehrere Alpakas sind möglich.'
+          : 'Mit gedrückter STRG/Cmd Taste mehrere Alpakas auswählen.'}
         required
       >
         <select
@@ -388,6 +390,7 @@
 
   .alpaka-age {
     text-align: right;
+    white-space: nowrap;
   }
 
   .alpaka-loading {
@@ -421,12 +424,6 @@
   }
 
   @media (max-width: 768px) {
-    .alpaka-header {
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 1rem;
-    }
-
     .alpaka-table {
       font-size: 0.9rem;
     }

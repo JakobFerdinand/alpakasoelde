@@ -265,8 +265,9 @@
         onkeydown={onKeydown}
         rows="2"
         disabled={laedt}
-        placeholder="Frage stellen — Enter sendet, Umschalt+Enter macht einen Zeilenumbruch."
-      ></textarea>
+        placeholder={matchMedia('(pointer: coarse)').matches
+          ? 'Frage stellen …'
+          : 'Frage stellen — Enter sendet, Umschalt+Enter macht einen Zeilenumbruch.'}></textarea>
       <button type="submit" class="primary-button senden" disabled={!kannSenden}>
         <Send aria-hidden="true" />
         <span>Senden</span>
@@ -540,5 +541,9 @@
     .blase {
       max-width: 100%;
     }
+  }
+
+  .kopf h2 {
+    text-align: left;
   }
 </style>

@@ -108,6 +108,8 @@ body {
   margin: 0;
   /* Homescreen-App: Inhalt über den Home-Indikator hinaus reichen lassen. */
   padding-bottom: env(safe-area-inset-bottom, 0px);
+  /* iPhone quer: nichts hinter die Notch schieben. */
+  padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
 }
 
 .container {
@@ -144,6 +146,11 @@ main > .section:last-of-type {
   font-size: 1.875rem;
   font-weight: 400;
   margin-bottom: 1.5rem;
+}
+
+/* Kartenüberschriften stehen linksbündig wie ihr übriger Inhalt. */
+.section .card h2 {
+  text-align: left;
 }
 
 h1,
@@ -642,7 +649,7 @@ input[type='date'].feld::-webkit-datetime-edit,
   display: none;
   align-items: center;
   justify-content: center;
-  padding: 1rem;
+  padding: max(1rem, env(safe-area-inset-top, 0px)) 1rem max(1rem, env(safe-area-inset-bottom, 0px));
   z-index: 1000;
 }
 
@@ -658,6 +665,9 @@ input[type='date'].feld::-webkit-datetime-edit,
   width: 100%;
   max-width: 28rem;
   position: relative;
+  /* Hohe Dialoge scrollen in sich, sonst wäre ihr Ende unerreichbar. */
+  max-height: 100%;
+  overflow-y: auto;
 }
 
 .modal-close {

@@ -349,4 +349,21 @@
       justify-content: space-between;
     }
   }
+
+  /* Schmale Handys: alle vier Ansichten sichtbar statt seitwärts zu scrollen. */
+  @media (max-width: 480px) {
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      width: 100%;
+    }
+
+    .tabs button:nth-child(n + 3) {
+      border-top: 1px solid rgb(var(--tinte) / 0.2);
+    }
+
+    .tabs button:nth-child(3) {
+      border-left: 0;
+    }
+  }
 </style>
