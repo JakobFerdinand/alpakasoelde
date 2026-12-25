@@ -332,6 +332,34 @@ describe('cell edit', () => {
     expect(zustand).toMatchObject({ zelle: null, zelleSenden: false, formFehler: '' });
   });
 
+  test('stays open with the input when the server rejects the save', async () => {
+    const speichern = vi.fn(async (): Promise<string | null> => 'Nein.');
+    const { zustand, editor } = aufbau([ausgabe], { speichern });
+    editor.zelleOeffnen(ausgabe, 'betrag');
+    zustand.zelle!.wert = '25';
+    await editor.zelleSpeichern();
+    expect(zustand).toMatchObject({
+      zelle: { id: 'a', feld: 'betrag', wert: '25' },
+      zelleSenden: false,
+      formFehler: 'Nein.',
+    });
+
+    speichern.mockResolvedValue(null);
+    await editor.zelleSpeichern();
+    expect(zustand).toMatchObject({ zelle: null, formFehler: '' });
+  });
+
+  test('leaves a cell opened meanwhile alone when the save is rejected', async () => {
+    const { zustand, editor } = aufbau([ausgabe], { speichern: async () => 'Nein.' });
+    editor.zelleOeffnen(ausgabe, 'betrag');
+    zustand.zelle!.wert = '25';
+    const speichern = editor.zelleSpeichern();
+    editor.zelleOeffnen(ausgabe, 'datum');
+    await speichern;
+    expect(zustand.zelle).toMatchObject({ feld: 'datum' });
+    expect(zustand.formFehler).toBe('Nein.');
+  });
+
   test('recomputes the amount from Anzahl and Einzelpreis', async () => {
     const verkauf = eintrag({
       id: 'v',

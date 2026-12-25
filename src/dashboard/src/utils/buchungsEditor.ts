@@ -490,7 +490,8 @@ export const erstelleBuchungsEditor = (optionen: BuchungsEditorOptionen) => {
     const fehler = await optionen.speichern(buchungVonEintrag(geaendert), geaendert.id);
     zustand.zelleSenden = false;
     zustand.formFehler = fehler ?? '';
-    zustand.zelle = null;
+    // Abgelehnt: die Zelle bleibt mit der Eingabe offen.
+    if (!fehler) zustand.zelle = null;
   };
 
   // Further actions on the table and the sheet
