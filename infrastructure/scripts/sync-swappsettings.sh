@@ -20,8 +20,8 @@ JOBS_APP="${JOBS_APP:-func-alpakasoelde-jobs}"
 
 # The website only validates and queues contact messages; spam check, email and push belong to the jobs app.
 WEBSITE_KEYS=(StorageConnection AZURE_STORAGE_ACCOUNT_KEY AZURE_STORAGE_ACCOUNT_NAME APPLICATIONINSIGHTS_CONNECTION_STRING)
-DASHBOARD_KEYS=(StorageConnection AZURE_STORAGE_ACCOUNT_KEY AZURE_STORAGE_ACCOUNT_NAME OpenAiEndpoint OpenAiApiKey OpenAiAssistantDeployment)
-JOBS_KEYS=(StorageConnection APPLICATIONINSIGHTS_CONNECTION_STRING EmailConnection EmailSenderAddress ReceiverEmailAddresses OpenAiEndpoint OpenAiApiKey OpenAiDeployment)
+DASHBOARD_KEYS=(StorageConnection AZURE_STORAGE_ACCOUNT_KEY AZURE_STORAGE_ACCOUNT_NAME OpenAiEndpoint OpenAiApiKey OpenAiAssistantDeployment DecisionEndpoint DecisionApiKey DecisionDeployment)
+JOBS_KEYS=(StorageConnection APPLICATIONINSIGHTS_CONNECTION_STRING EmailConnection EmailSenderAddress ReceiverEmailAddresses OpenAiEndpoint OpenAiApiKey OpenAiDeployment DecisionEndpoint DecisionApiKey DecisionDeployment)
 
 # The editor can be deployed before the GitHub App has been installed.
 cms_key=$(az keyvault secret list --vault-name "$KEY_VAULT" --query "[?name=='WebsiteGitHubApp'].name" -o tsv)

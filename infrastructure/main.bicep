@@ -87,6 +87,18 @@ param openAiAssistantModelVersion string = '2026-09-22'
 @description('Global Standard capacity (thousands of tokens per minute) of the dashboard assistant deployment.')
 param openAiAssistantCapacity int = 10
 
+@description('Name of the AI Services account that hosts the decision model.')
+param decisionAccountName string
+
+@description('Region of the decision model account.')
+param decisionLocation string
+
+@description('Name of the decision model deployment.')
+param decisionDeploymentName string = 'entscheidung'
+
+@description('Data Zone Standard capacity (thousands of tokens per minute) of the decision model deployment.')
+param decisionCapacity int = 50
+
 @description('Name of the Function App that runs the jobs app (queue triggers).')
 param jobsAppName string
 
@@ -188,6 +200,20 @@ module openAi './modules/openai.bicep' = {
       }
     ]
   }
+}
+
+module decision './modules/decision.bicep' = {
+  name: 'decision'
+  params: {
+    accountName: decisionAccountName
+    location: decisionLocation
+    deploymentName: decisionDeploymentName
+    capacity: decisionCapacity
+    keyVaultName: keyVaultName
+  }
+  dependsOn: [
+    keyvault
+  ]
 }
 
 module jobs './modules/function-app.bicep' = {

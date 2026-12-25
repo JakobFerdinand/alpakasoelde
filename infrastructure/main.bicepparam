@@ -62,6 +62,11 @@ param openAiAssistantModelName = 'gpt-6-luna'
 param openAiAssistantModelVersion = '2026-09-22'
 param openAiAssistantCapacity = 10
 
+param decisionAccountName = 'alpakasoelde-ai'
+param decisionLocation = 'germanywestcentral'
+param decisionDeploymentName = 'entscheidung'
+param decisionCapacity = 50
+
 // Queue triggers need a real Function App: Static Web Apps only run HTTP functions.
 param jobsAppName = 'func-alpakasoelde-jobs'
 param jobsPlanName = 'plan-alpakasoelde-jobs'
