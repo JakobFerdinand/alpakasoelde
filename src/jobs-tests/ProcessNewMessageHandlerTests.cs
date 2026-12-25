@@ -76,14 +76,14 @@ public sealed class ProcessNewMessageHandlerTests
 			=> throw new NotSupportedException();
 	}
 
-	private sealed class StubSpamClassifier(bool isSpam) : ISpamClassifier
+	private sealed class StubClassifier(Einschaetzung einschaetzung) : IMessageClassifier
 	{
 		public int Calls { get; private set; }
 
-		public Task<bool> IsSpamAsync(string name, string email, string message, CancellationToken cancellationToken)
+		public Task<Einschaetzung> ClassifyAsync(string name, string email, string message, DateTimeOffset receivedAt, CancellationToken cancellationToken)
 		{
 			Calls++;
-			return Task.FromResult(isSpam);
+			return Task.FromResult(einschaetzung);
 		}
 	}
 
@@ -103,17 +103,17 @@ public sealed class ProcessNewMessageHandlerTests
 		InMemoryStore Store,
 		RecordingEmailSender Emails,
 		RecordingPushSender Push,
-		StubSpamClassifier Spam);
+		StubClassifier Classifier);
 
-	private static Fixture Create(bool isSpam = false, bool email = true, bool pushThrows = false)
+	private static Fixture Create(Einschaetzung? einschaetzung = null, bool email = true, bool pushThrows = false)
 	{
 		InMemoryStore store = new();
 		RecordingEmailSender emails = new();
 		RecordingPushSender push = new() { Throws = pushThrows };
-		StubSpamClassifier spam = new(isSpam);
+		StubClassifier classifier = new(einschaetzung ?? Einschaetzung.Unbekannt);
 		return new Fixture(
-			new ProcessNewMessage.Handler(store, emails, push, spam, NullLogger<ProcessNewMessage.Handler>.Instance, Configuration(email)),
-			store, emails, push, spam);
+			new ProcessNewMessage.Handler(store, emails, push, classifier, NullLogger<ProcessNewMessage.Handler>.Instance, Configuration(email)),
+			store, emails, push, classifier);
 	}
 
 	private static ProcessNewMessage.NewMessage Message(string id = "m-1", string? phone = "+43 660 1234567", string text = "Wir wollen wandern.")
@@ -165,13 +165,46 @@ public sealed class ProcessNewMessageHandlerTests
 	[Fact]
 	public async Task Spam_is_stored_but_neither_pushed_nor_emailed()
 	{
-		var f = Create(isSpam: true);
+		var f = Create(new Einschaetzung(IsSpam: true, SpamUnsicher: false, Anliegen: "sonstiges", Dringend: false));
 
 		await f.Handler.HandleAsync(Message(text: "Buy cheap traffic now"), TestContext.Current.CancellationToken);
 
 		Assert.True(Assert.Single(f.Store.Rows).Value.IsSpam);
 		Assert.Empty(f.Push.Sent);
 		Assert.Empty(f.Emails.Sent);
+	}
+
+	[Fact]
+	public async Task An_unsure_message_is_delivered_but_flagged_as_possible_spam()
+	{
+		var f = Create(new Einschaetzung(IsSpam: false, SpamUnsicher: true, Anliegen: null, Dringend: false));
+
+		await f.Handler.HandleAsync(Message(), TestContext.Current.CancellationToken);
+
+		MessageEntity stored = Assert.Single(f.Store.Rows).Value;
+		Assert.False(stored.IsSpam);
+		Assert.True(stored.SpamUnsicher);
+		Assert.Equal("Vielleicht Spam: Neue Nachricht von Anna Huber", Assert.Single(f.Push.Sent).Titel);
+		Assert.Equal("Vielleicht Spam: Neue Kontaktanfrage über alpakasoelde.at", Assert.Single(f.Emails.Sent).Subject);
+	}
+
+	[Fact]
+	public async Task Topic_and_urgency_are_stored_and_mentioned_in_push_and_email()
+	{
+		var f = Create(new Einschaetzung(IsSpam: false, SpamUnsicher: false, Anliegen: "besuch", Dringend: true));
+
+		await f.Handler.HandleAsync(Message(), TestContext.Current.CancellationToken);
+
+		MessageEntity stored = Assert.Single(f.Store.Rows).Value;
+		Assert.Equal("besuch", stored.Anliegen);
+		Assert.True(stored.Dringend);
+		Assert.Equal("Dringend · Besuch: Wir wollen wandern.", Assert.Single(f.Push.Sent).Text);
+		SentEmail sent = Assert.Single(f.Emails.Sent);
+		Assert.Equal("Neue Kontaktanfrage über alpakasoelde.at", sent.Subject);
+		Assert.Contains("Anliegen: Besuch", sent.PlainText);
+		Assert.Contains("Dringend: ja", sent.PlainText);
+		Assert.Contains("<strong>Anliegen:</strong> Besuch", sent.Html);
+		Assert.Contains("<strong>Dringend:</strong> ja", sent.Html);
 	}
 
 	[Fact]
@@ -228,7 +261,7 @@ public sealed class ProcessNewMessageHandlerTests
 		Assert.True(f.Store.Rows["m-1"].PushSent);
 		Assert.Equal(2, f.Push.Sent.Count);
 		Assert.Single(f.Emails.Sent);
-		Assert.Equal(1, f.Spam.Calls);
+		Assert.Equal(1, f.Classifier.Calls);
 	}
 
 	[Fact]
@@ -243,7 +276,7 @@ public sealed class ProcessNewMessageHandlerTests
 		Assert.Single(f.Store.Rows);
 		Assert.Single(f.Push.Sent);
 		Assert.Single(f.Emails.Sent);
-		Assert.Equal(1, f.Spam.Calls);
+		Assert.Equal(1, f.Classifier.Calls);
 	}
 
 	[Fact]

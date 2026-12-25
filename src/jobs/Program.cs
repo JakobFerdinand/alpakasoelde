@@ -17,7 +17,7 @@ var host = new HostBuilder()
         services.AddScoped<AlertPoisonMessage.Handler>();
         services.AddScoped<ProcessNewMessage.IMessageStore, ProcessNewMessage.TableMessageStore>();
         services.AddScoped<ProcessNewMessage.IEmailSender, ProcessNewMessage.EmailSender>();
-        services.AddScoped<ISpamClassifier, OpenAiSpamClassifier>();
+        services.AddHttpClient<IMessageClassifier, DecisionMessageClassifier>();
 
         services.AddScoped<SendTestPush.Handler>();
         services.AddScoped<IPushAboStore, TablePushAboStore>();

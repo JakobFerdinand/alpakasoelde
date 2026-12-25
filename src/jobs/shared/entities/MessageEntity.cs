@@ -13,6 +13,13 @@ public sealed class MessageEntity : ITableEntity
 	public bool IsSpam { get; set; }
 	public bool IsRead { get; set; }
 
+	/// <summary>Vielleicht Spam: wird zugestellt, aber markiert. Ältere Zeilen haben diese drei Felder nicht.</summary>
+	public bool SpamUnsicher { get; set; }
+
+	/// <summary>gutschein, besuch, veranstaltung, sonstiges oder leer.</summary>
+	public string? Anliegen { get; set; }
+	public bool Dringend { get; set; }
+
 	/// <summary>Set once every device got the push, so a retry of the queue message does not push again.</summary>
 	public bool PushSent { get; set; }
 

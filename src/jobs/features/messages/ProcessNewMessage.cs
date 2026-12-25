@@ -118,7 +118,7 @@ public sealed class ProcessNewMessage(ProcessNewMessage.Handler handler)
 		}
 	}
 
-	public sealed class Handler(IMessageStore store, IEmailSender emailSender, IPushSender pushSender, ISpamClassifier spamClassifier, ILogger<Handler> logger, IConfiguration configuration)
+	public sealed class Handler(IMessageStore store, IEmailSender emailSender, IPushSender pushSender, IMessageClassifier classifier, ILogger<Handler> logger, IConfiguration configuration)
 	{
 		private const int PushTextMaxLength = 140;
 
@@ -157,6 +157,7 @@ public sealed class ProcessNewMessage(ProcessNewMessage.Handler handler)
 
 		private async Task<MessageEntity> StoreAsync(NewMessage message, CancellationToken cancellationToken)
 		{
+			Einschaetzung einschaetzung = await classifier.ClassifyAsync(message.Name, message.Email, message.Message, DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false);
 			MessageEntity entity = new()
 			{
 				RowKey = message.Id,
@@ -164,7 +165,10 @@ public sealed class ProcessNewMessage(ProcessNewMessage.Handler handler)
 				Email = message.Email,
 				Message = message.Message,
 				Phone = string.IsNullOrEmpty(message.Phone) ? null : message.Phone,
-				IsSpam = await spamClassifier.IsSpamAsync(message.Name, message.Email, message.Message, cancellationToken).ConfigureAwait(false),
+				IsSpam = einschaetzung.IsSpam,
+				SpamUnsicher = einschaetzung.SpamUnsicher,
+				Anliegen = einschaetzung.Anliegen,
+				Dringend = einschaetzung.Dringend,
 			};
 			return await store.AddAsync(entity, cancellationToken).ConfigureAwait(false);
 		}
@@ -176,7 +180,9 @@ public sealed class ProcessNewMessage(ProcessNewMessage.Handler handler)
 				int unread = await store.CountUnreadAsync(cancellationToken).ConfigureAwait(false);
 				string text = string.Join(' ', message.Message.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 				if (text.Length > PushTextMaxLength) text = text[..PushTextMaxLength].TrimEnd() + "…";
-				return await pushSender.SendeAnAlleAsync(new PushNachricht($"Neue Nachricht von {message.Name}", text, "/website/messages", unread), cancellationToken).ConfigureAwait(false);
+				string[] markierungen = [.. new[] { message.Dringend ? "Dringend" : null, AnliegenText(message.Anliegen) }.OfType<string>()];
+				if (markierungen.Length > 0) text = $"{string.Join(" · ", markierungen)}: {text}";
+				return await pushSender.SendeAnAlleAsync(new PushNachricht($"{SpamHinweis(message)}Neue Nachricht von {message.Name}", text, "/website/messages", unread), cancellationToken).ConfigureAwait(false);
 			}
 			catch (Exception ex) when (ex is not OperationCanceledException)
 			{
@@ -184,6 +190,17 @@ public sealed class ProcessNewMessage(ProcessNewMessage.Handler handler)
 				return PushErgebnis.Fehlgeschlagen;
 			}
 		}
+
+		private static string SpamHinweis(MessageEntity message) => message.SpamUnsicher ? "Vielleicht Spam: " : string.Empty;
+
+		private static string? AnliegenText(string? anliegen) => anliegen switch
+		{
+			"gutschein" => "Gutschein",
+			"besuch" => "Besuch",
+			"veranstaltung" => "Veranstaltung",
+			"sonstiges" => "Sonstiges",
+			_ => null,
+		};
 
 		/// <summary>Liefert <c>false</c>, wenn keine E-Mail-Einstellungen da sind und deshalb nichts gesendet wurde.</summary>
 		private async Task<bool> SendEmailAsync(MessageEntity message, CancellationToken cancellationToken)
@@ -195,12 +212,17 @@ public sealed class ProcessNewMessage(ProcessNewMessage.Handler handler)
 			}
 
 			string phoneLine = string.IsNullOrEmpty(message.Phone) ? string.Empty : $"Telefon: {message.Phone}{Environment.NewLine}";
+			List<(string Label, string Wert)> markierungen = [];
+			if (AnliegenText(message.Anliegen) is string anliegen) markierungen.Add(("Anliegen", anliegen));
+			if (message.Dringend) markierungen.Add(("Dringend", "ja"));
+			string markierungsZeilen = string.Concat(markierungen.Select(m => $"{m.Label}: {m.Wert}{Environment.NewLine}"));
+			string markierungsAbsaetze = string.Concat(markierungen.Select(m => $"<p><strong>{m.Label}:</strong> {m.Wert}</p>"));
 			string plainTextContent = $"""
             Neue Kontaktanfrage über alpakasoelde.at
 
             Name: {message.Name}
             E-Mail: {message.Email}
-            {phoneLine}Nachricht: {message.Message}
+            {phoneLine}{markierungsZeilen}Nachricht: {message.Message}
             """;
 
 			string htmlContent = $"""
@@ -210,12 +232,13 @@ public sealed class ProcessNewMessage(ProcessNewMessage.Handler handler)
                     <p><strong>Name:</strong> {WebUtility.HtmlEncode(message.Name)}</p>
                     <p><strong>E-Mail:</strong> {WebUtility.HtmlEncode(message.Email)}</p>
                     {(string.IsNullOrEmpty(message.Phone) ? "" : $"<p><strong>Telefon:</strong> {WebUtility.HtmlEncode(message.Phone)}</p>")}
+                    {markierungsAbsaetze}
                     <p><strong>Nachricht:</strong> {WebUtility.HtmlEncode(message.Message)}</p>
                 </body>
             </html>
             """;
 
-			await emailSender.SendAsync(senderEmail, receiverEmails, "Neue Kontaktanfrage über alpakasoelde.at", plainTextContent, htmlContent, cancellationToken).ConfigureAwait(false);
+			await emailSender.SendAsync(senderEmail, receiverEmails, $"{SpamHinweis(message)}Neue Kontaktanfrage über alpakasoelde.at", plainTextContent, htmlContent, cancellationToken).ConfigureAwait(false);
 			return true;
 		}
 	}
