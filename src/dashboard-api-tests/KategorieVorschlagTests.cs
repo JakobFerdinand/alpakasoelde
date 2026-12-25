@@ -156,7 +156,9 @@ public sealed class KategorieVorschlagTests
 		{
 			Uri = request.RequestUri!.ToString();
 			ApiKey = request.Headers.GetValues("api-key").Single();
-			Raw = await request.Content!.ReadAsStringAsync(cancellationToken);
+			// Vor dem Lesen: Foundry lehnt Anfragen ohne Content-Length mit 400 ab.
+			if (request.Content!.Headers.ContentLength is null) return new HttpResponseMessage(HttpStatusCode.BadRequest);
+			Raw = await request.Content.ReadAsStringAsync(cancellationToken);
 			Body = JsonDocument.Parse(Raw).RootElement;
 			string antwort = Antwort ?? "";
 			if (Antwort is null)

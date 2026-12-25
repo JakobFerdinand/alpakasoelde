@@ -1,5 +1,5 @@
 using System.Globalization;
-using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using Jobs.Shared;
 using Microsoft.Extensions.Configuration;
@@ -82,7 +82,7 @@ public sealed class DecisionMessageClassifier(HttpClient httpClient, IConfigurat
 		{
 			using HttpRequestMessage request = new(HttpMethod.Post, new Uri($"{endpoint.TrimEnd('/')}/providers/microsoft/v1/systemone"));
 			request.Headers.Add("api-key", apiKey);
-			request.Content = JsonContent.Create(new
+			request.Content = JsonBody(new
 			{
 				model = deployment,
 				state = new
@@ -117,4 +117,8 @@ public sealed class DecisionMessageClassifier(HttpClient httpClient, IConfigurat
 			return Einschaetzung.Unbekannt;
 		}
 	}
+
+	// JsonContent sendet ohne Content-Length (chunked), das lehnt Foundry mit 400 ab.
+	private static StringContent JsonBody<T>(T wert) =>
+		new(JsonSerializer.Serialize(wert, JsonSerializerOptions.Web), Encoding.UTF8, "application/json");
 }

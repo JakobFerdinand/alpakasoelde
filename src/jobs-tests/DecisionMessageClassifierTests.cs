@@ -13,9 +13,12 @@ public sealed class DecisionMessageClassifierTests
 	private sealed class FakeHttp(Func<HttpResponseMessage> respond) : HttpMessageHandler
 	{
 		public List<(HttpMethod Method, string Url, string? ApiKey, string Body)> Requests { get; } = [];
+		public List<long?> Laengen { get; } = [];
 
 		protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
 		{
+			// Vor dem Lesen: Foundry lehnt Anfragen ohne Content-Length mit 400 ab.
+			Laengen.Add(request.Content!.Headers.ContentLength);
 			Requests.Add((
 				request.Method,
 				request.RequestUri!.ToString(),
@@ -66,6 +69,7 @@ public sealed class DecisionMessageClassifierTests
 		await Classify(Create(http));
 
 		var request = Assert.Single(http.Requests);
+		Assert.NotNull(Assert.Single(http.Laengen));
 		Assert.Equal(HttpMethod.Post, request.Method);
 		Assert.Equal("https://example.services.ai.azure.com/providers/microsoft/v1/systemone", request.Url);
 		Assert.Equal("key", request.ApiKey);

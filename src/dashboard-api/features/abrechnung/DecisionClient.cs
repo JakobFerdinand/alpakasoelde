@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using DashboardApi.Shared;
 using Microsoft.Extensions.Configuration;
@@ -29,7 +30,7 @@ public sealed class DecisionClient(HttpClient http, IConfiguration configuration
 
 		using HttpRequestMessage request = new(HttpMethod.Post, $"{endpoint.TrimEnd('/')}/providers/microsoft/v1/systemone")
 		{
-			Content = JsonContent.Create(new
+			Content = JsonBody(new
 			{
 				model = deployment,
 				state = zustand,
@@ -48,4 +49,8 @@ public sealed class DecisionClient(HttpClient http, IConfiguration configuration
 		string wahl = antwort.GetProperty("choice").GetString()!;
 		return (wahl, antwort.GetProperty("probabilities").GetProperty(wahl).GetDouble());
 	}
+
+	// JsonContent sendet ohne Content-Length (chunked), das lehnt Foundry mit 400 ab.
+	private static StringContent JsonBody<T>(T wert) =>
+		new(JsonSerializer.Serialize(wert, JsonSerializerOptions.Web), Encoding.UTF8, "application/json");
 }
