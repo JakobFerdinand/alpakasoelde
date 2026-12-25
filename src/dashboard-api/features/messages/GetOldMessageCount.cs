@@ -21,7 +21,7 @@ public sealed class GetOldMessageCount
 	public async Task<HttpResponseData> Run(
 		[HttpTrigger(AuthorizationLevel.Function, "get", Route = "messages/count-old")] HttpRequestData req)
 	{
-		Result result = await _handler.HandleAsync(new Query(TimeSpan.FromDays(30 * 6)), req.FunctionContext.CancellationToken);
+		Result result = await _handler.HandleAsync(new Query(MessageRules.OldAge), req.FunctionContext.CancellationToken);
 		var response = req.CreateResponse(HttpStatusCode.OK);
 		await response.WriteAsJsonAsync(result).ConfigureAwait(false);
 		return response;
@@ -31,15 +31,15 @@ public sealed class GetOldMessageCount
 
 	public sealed record Result(int Count);
 
-	public sealed class Handler(GetMessages.IReadStore store)
+	public sealed class Handler(IMessageStore store)
 	{
-		private readonly GetMessages.IReadStore _store = store;
+		private readonly IMessageStore _store = store;
 
 		public async Task<Result> HandleAsync(Query query, CancellationToken cancellationToken)
 		{
 			IReadOnlyList<MessageEntity> messages = await _store.GetAllAsync(cancellationToken).ConfigureAwait(false);
-			DateTimeOffset threshold = DateTimeOffset.UtcNow.Subtract(query.AgeThreshold);
-			int count = messages.Count(m => m.Timestamp < threshold);
+			DateTimeOffset now = DateTimeOffset.UtcNow;
+			int count = messages.Count(m => MessageRules.IsOlderThan(m, query.AgeThreshold, now));
 			return new Result(count);
 		}
 	}

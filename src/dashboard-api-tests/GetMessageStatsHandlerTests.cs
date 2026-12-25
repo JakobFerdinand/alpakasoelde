@@ -1,16 +1,11 @@
 using DashboardApi.Features.Messages;
+using DashboardApi.Tests.Fakes;
 using dashboard_api.shared.entities;
 
 namespace DashboardApi.Tests;
 
 public sealed class GetMessageStatsHandlerTests
 {
-	private sealed class InMemoryMessageStore(params MessageEntity[] seed) : GetMessages.IReadStore
-	{
-		public Task<IReadOnlyList<MessageEntity>> GetAllAsync(CancellationToken cancellationToken)
-			=> Task.FromResult<IReadOnlyList<MessageEntity>>(seed);
-	}
-
 	// The handler reads the clock itself, so the fixtures are placed relative to now.
 	private static readonly DateTimeOffset Now = DateTimeOffset.UtcNow;
 

@@ -1,32 +1,11 @@
 using DashboardApi.Features.Messages;
+using DashboardApi.Tests.Fakes;
 using dashboard_api.shared.entities;
 
 namespace DashboardApi.Tests;
 
 public sealed class MessageReadTests
 {
-	private sealed class InMemoryMessageStore(params MessageEntity[] seed) : GetMessages.IReadStore
-	{
-		public Task<IReadOnlyList<MessageEntity>> GetAllAsync(CancellationToken cancellationToken)
-			=> Task.FromResult<IReadOnlyList<MessageEntity>>(seed);
-	}
-
-	private sealed class RecordingReadStore(bool exists = true) : SetMessageRead.IStore
-	{
-		public List<(string RowKey, bool Read)> Calls { get; } = [];
-
-		public Task<bool> SetReadAsync(string rowKey, bool read, CancellationToken cancellationToken)
-		{
-			Calls.Add((rowKey, read));
-			return Task.FromResult(exists);
-		}
-	}
-
-	private sealed class CountingMarkAllStore(int count) : MarkAllMessagesRead.IStore
-	{
-		public Task<int> MarkAllReadAsync(CancellationToken cancellationToken) => Task.FromResult(count);
-	}
-
 	private static MessageEntity Message(string rowKey, bool isSpam = false, bool isRead = false) => new()
 	{
 		Name = "Anna",
@@ -85,32 +64,41 @@ public sealed class MessageReadTests
 	}
 
 	[Fact]
-	public async Task Setting_the_read_state_passes_it_to_the_store()
+	public async Task Setting_the_read_state_changes_that_message()
 	{
-		RecordingReadStore store = new();
+		InMemoryMessageStore store = new(Message("m-1", isRead: true));
 		SetMessageRead.Handler handler = new(store);
 
 		bool found = await handler.HandleAsync(new SetMessageRead.Command("m-1", false), TestContext.Current.CancellationToken);
 
 		Assert.True(found);
-		Assert.Equal(("m-1", false), Assert.Single(store.Calls));
+		Assert.False(Assert.Single(await store.GetAllAsync(TestContext.Current.CancellationToken)).IsRead);
 	}
 
 	[Fact]
 	public async Task Setting_the_read_state_of_a_missing_message_reports_not_found()
 	{
-		SetMessageRead.Handler handler = new(new RecordingReadStore(exists: false));
+		SetMessageRead.Handler handler = new(new InMemoryMessageStore());
 
 		Assert.False(await handler.HandleAsync(new SetMessageRead.Command("weg", true), TestContext.Current.CancellationToken));
 	}
 
 	[Fact]
-	public async Task Marking_all_as_read_returns_the_number_of_changed_messages()
+	public async Task Marking_all_as_read_changes_the_unread_messages_but_not_spam()
 	{
-		MarkAllMessagesRead.Handler handler = new(new CountingMarkAllStore(4));
+		InMemoryMessageStore store = new(
+			Message("neu-1"),
+			Message("neu-2"),
+			Message("gelesen", isRead: true),
+			Message("spam", isSpam: true));
+		MarkAllMessagesRead.Handler handler = new(store);
 
 		MarkAllMessagesRead.Result result = await handler.HandleAsync(TestContext.Current.CancellationToken);
 
-		Assert.Equal(4, result.Count);
+		Assert.Equal(2, result.Count);
+		IReadOnlyList<MessageEntity> messages = await store.GetAllAsync(TestContext.Current.CancellationToken);
+		Assert.Equal(["gelesen", "neu-1", "neu-2"], messages.Where(m => m.IsRead).Select(m => m.RowKey));
+		// Nur was sich ändert, wird geschrieben und gezählt.
+		Assert.Equal(0, (await handler.HandleAsync(TestContext.Current.CancellationToken)).Count);
 	}
 }

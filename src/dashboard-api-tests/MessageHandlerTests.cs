@@ -1,4 +1,5 @@
 using DashboardApi.Features.Messages;
+using DashboardApi.Tests.Fakes;
 using dashboard_api.shared.entities;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -6,23 +7,6 @@ namespace DashboardApi.Tests;
 
 public sealed class MessageHandlerTests
 {
-	private sealed class InMemoryMessageStore(params MessageEntity[] seed) : GetMessages.IReadStore
-	{
-		public Task<IReadOnlyList<MessageEntity>> GetAllAsync(CancellationToken cancellationToken)
-			=> Task.FromResult<IReadOnlyList<MessageEntity>>(seed);
-	}
-
-	private sealed class RecordingDeleteStore(bool exists = true) : DeleteMessage.IStore
-	{
-		public List<string> Deleted { get; } = [];
-
-		public Task<bool> DeleteAsync(string rowKey, CancellationToken cancellationToken)
-		{
-			Deleted.Add(rowKey);
-			return Task.FromResult(exists);
-		}
-	}
-
 	private static MessageEntity Message(string rowKey, DateTimeOffset? timestamp, string? phone = null) => new()
 	{
 		Name = "Anna",
@@ -65,19 +49,19 @@ public sealed class MessageHandlerTests
 	[Fact]
 	public async Task Deleting_a_message_that_is_already_gone_reports_false_rather_than_failing()
 	{
-		DeleteMessage.Handler handler = new(new RecordingDeleteStore(exists: false), NullLogger<DeleteMessage.Handler>.Instance);
+		DeleteMessage.Handler handler = new(new InMemoryMessageStore(), NullLogger<DeleteMessage.Handler>.Instance);
 
 		Assert.False(await handler.HandleAsync(new DeleteMessage.Command("m-1"), TestContext.Current.CancellationToken));
 	}
 
 	[Fact]
-	public async Task Deleting_an_existing_message_passes_the_row_key_through()
+	public async Task Deleting_an_existing_message_removes_only_that_one()
 	{
-		RecordingDeleteStore store = new();
+		InMemoryMessageStore store = new(Message("m-1", Day(1)), Message("m-2", Day(2)));
 		DeleteMessage.Handler handler = new(store, NullLogger<DeleteMessage.Handler>.Instance);
 
 		Assert.True(await handler.HandleAsync(new DeleteMessage.Command("m-1"), TestContext.Current.CancellationToken));
-		Assert.Equal(["m-1"], store.Deleted);
+		Assert.Equal("m-2", Assert.Single(await store.GetAllAsync(TestContext.Current.CancellationToken)).RowKey);
 	}
 
 	[Fact]

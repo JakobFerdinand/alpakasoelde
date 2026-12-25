@@ -1,5 +1,4 @@
 using System.Net;
-using Azure.Data.Tables;
 using dashboard_api.shared.entities;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Http;
@@ -32,29 +31,9 @@ public sealed class GetMessages
 
 	public sealed record DashboardMessage(string Id, string Name, string Email, string Phone, string Message, DateTimeOffset? Timestamp, bool IsSpam, bool IsRead, bool SpamUnsicher, string? Anliegen, bool Dringend);
 
-	public interface IReadStore
+	public sealed class Handler(IMessageStore store)
 	{
-		Task<IReadOnlyList<MessageEntity>> GetAllAsync(CancellationToken cancellationToken);
-	}
-
-	public sealed class TableReadStore(TableServiceClient tableServiceClient) : IReadStore
-	{
-		private readonly TableServiceClient _tableServiceClient = tableServiceClient;
-
-		public Task<IReadOnlyList<MessageEntity>> GetAllAsync(CancellationToken cancellationToken)
-		{
-			TableClient tableClient = _tableServiceClient.GetTableClient("messages");
-			var items = tableClient
-				.Query<MessageEntity>()
-				.OrderByDescending(m => m.Timestamp)
-				.ToList();
-			return Task.FromResult<IReadOnlyList<MessageEntity>>(items);
-		}
-	}
-
-	public sealed class Handler(IReadStore store)
-	{
-		private readonly IReadStore _store = store;
+		private readonly IMessageStore _store = store;
 
 		public async Task<IReadOnlyList<DashboardMessage>> HandleAsync(Query query, CancellationToken cancellationToken)
 		{

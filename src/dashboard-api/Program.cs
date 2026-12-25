@@ -102,11 +102,8 @@ var host = new HostBuilder()
             }));
 
         services.AddScoped<IAlpakaStore, AzureAlpakaStore>();
-        services.AddScoped<GetMessages.IReadStore, GetMessages.TableReadStore>();
+        services.AddScoped<IMessageStore, TableMessageStore>();
         services.AddScoped<IPageViewReadStore, TablePageViewReadStore>();
-        services.AddScoped<DeleteMessage.IStore, DeleteMessage.TableStore>();
-        services.AddScoped<SetMessageRead.IStore, SetMessageRead.TableStore>();
-        services.AddScoped<MarkAllMessagesRead.IStore, MarkAllMessagesRead.TableStore>();
         services.AddScoped<IPushAboStore, TablePushAboStore>();
         // The jobs app's queue trigger expects base64 messages (host.json: messageEncoding).
         services.AddSingleton(_ => new QueueServiceClient(connectionString, new QueueClientOptions { MessageEncoding = QueueMessageEncoding.Base64 }));

@@ -346,7 +346,7 @@ public static class AssistantTables
 /// abrechnung handler whose merged list spans both source tables.</summary>
 public sealed record AssistantSources(
 	IPageViewReadStore PageViews,
-	GetMessages.IReadStore Messages,
+	IMessageStore Messages,
 	IGutscheinStore Gutscheine,
 	IAlpakaStore Alpakas,
 	GetAbrechnung.Handler Abrechnung);

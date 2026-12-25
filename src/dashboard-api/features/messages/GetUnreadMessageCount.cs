@@ -18,13 +18,12 @@ public sealed class GetUnreadMessageCount(GetUnreadMessageCount.Handler handler)
 
 	public sealed record Result(int Count);
 
-	/// <summary>Spam zählt nie als ungelesen: er löst auch keine Mitteilung aus.</summary>
-	public sealed class Handler(GetMessages.IReadStore store)
+	public sealed class Handler(IMessageStore store)
 	{
 		public async Task<Result> HandleAsync(CancellationToken cancellationToken)
 		{
 			var messages = await store.GetAllAsync(cancellationToken).ConfigureAwait(false);
-			return new Result(messages.Count(m => !m.IsSpam && !m.IsRead));
+			return new Result(messages.Count(MessageRules.IsUnread));
 		}
 	}
 }

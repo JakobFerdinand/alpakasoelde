@@ -39,10 +39,9 @@ public sealed class GetMessageStats
 
 	public sealed record PeriodBucket(string Period, int Spam, int Legit);
 
-	public sealed class Handler(GetMessages.IReadStore store)
+	public sealed class Handler(IMessageStore store)
 	{
-		private const int OldThresholdDays = 30 * 6;
-		private readonly GetMessages.IReadStore _store = store;
+		private readonly IMessageStore _store = store;
 
 		public async Task<Result> HandleAsync(Query query, CancellationToken cancellationToken)
 		{
@@ -50,7 +49,6 @@ public sealed class GetMessageStats
 
 			DateTimeOffset now = DateTimeOffset.UtcNow;
 			DateTimeOffset windowStart = now.AddDays(-query.Days);
-			DateTimeOffset oldThreshold = now.AddDays(-OldThresholdDays);
 
 			var inWindow = messages
 				.Where(m => m.Timestamp.HasValue && m.Timestamp >= windowStart)
@@ -58,7 +56,7 @@ public sealed class GetMessageStats
 
 			int total = inWindow.Count;
 			int spam = inWindow.Count(m => m.IsSpam);
-			int oldCount = messages.Count(m => m.Timestamp < oldThreshold);
+			int oldCount = messages.Count(m => MessageRules.IsOlderThan(m, MessageRules.OldAge, now));
 
 			var buckets = new Dictionary<DateTime, (int Spam, int Legit)>();
 			foreach (MessageEntity message in inWindow)

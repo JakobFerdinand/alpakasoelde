@@ -26,7 +26,7 @@ public sealed class TableMessageStoreTests
 	[Fact]
 	public async Task Deleting_a_missing_message_reports_not_found_although_the_sdk_does_not_throw()
 	{
-		DeleteMessage.Handler handler = new(new DeleteMessage.TableStore(Tables(HttpStatusCode.NotFound)), NullLogger<DeleteMessage.Handler>.Instance);
+		DeleteMessage.Handler handler = new(new TableMessageStore(Tables(HttpStatusCode.NotFound)), NullLogger<DeleteMessage.Handler>.Instance);
 
 		Assert.False(await handler.HandleAsync(new DeleteMessage.Command("weg"), TestContext.Current.CancellationToken));
 	}
@@ -34,8 +34,16 @@ public sealed class TableMessageStoreTests
 	[Fact]
 	public async Task A_storage_failure_other_than_not_found_is_not_swallowed()
 	{
-		DeleteMessage.TableStore store = new(Tables(HttpStatusCode.ServiceUnavailable));
+		TableMessageStore store = new(Tables(HttpStatusCode.ServiceUnavailable));
 
 		await Assert.ThrowsAsync<RequestFailedException>(() => store.DeleteAsync("m-1", TestContext.Current.CancellationToken));
+	}
+
+	[Fact]
+	public async Task Setting_the_read_state_of_a_missing_message_reports_not_found()
+	{
+		TableMessageStore store = new(Tables(HttpStatusCode.NotFound));
+
+		Assert.False(await store.SetReadAsync("weg", true, TestContext.Current.CancellationToken));
 	}
 }

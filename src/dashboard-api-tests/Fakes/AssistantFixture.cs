@@ -33,7 +33,7 @@ internal sealed class AssistantFixture
 
 	public AssistantTools BuildTools()
 	{
-		MessageStore messages = new(Messages);
+		InMemoryMessageStore messages = new([.. Messages]);
 		PageViewStore pageViews = new(PageViews);
 		InMemoryGutscheinStore gutscheine = new([.. Gutscheine]);
 		InMemoryAlpakaStore alpakas = new([.. Alpakas]);
@@ -117,9 +117,4 @@ internal sealed class AssistantFixture
 			=> Task.FromResult<IReadOnlyList<PageViewEntity>>(entities);
 	}
 
-	private sealed class MessageStore(List<MessageEntity> entities) : GetMessages.IReadStore
-	{
-		public Task<IReadOnlyList<MessageEntity>> GetAllAsync(CancellationToken cancellationToken)
-			=> Task.FromResult<IReadOnlyList<MessageEntity>>(entities);
-	}
 }
