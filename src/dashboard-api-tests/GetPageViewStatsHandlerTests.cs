@@ -106,4 +106,21 @@ public sealed class GetPageViewStatsHandlerTests
 		Assert.Equal(3, populated.Sessions);
 		Assert.Equal(result.Series.Select(b => b.Period), result.AudienceSeries.Select(b => b.Period));
 	}
+
+	[Fact]
+	public async Task A_custom_range_includes_the_whole_to_day_and_nothing_after_it()
+	{
+		InMemoryPageViewReadStore store = new(
+			InMemoryPageViewReadStore.View(new(2025, 1, 1, 0, 0, 0, TimeSpan.Zero), "/", "first"),
+			InMemoryPageViewReadStore.View(new(2025, 1, 7, 23, 59, 59, TimeSpan.Zero), "/", "last"),
+			InMemoryPageViewReadStore.View(new(2025, 1, 8, 0, 0, 0, TimeSpan.Zero), "/", "after"));
+		GetPageViewStats.Query query = GetPageViewStats.Parse(null, "2025-01-01", "2025-01-07", "day", "total");
+
+		GetPageViewStats.Result result = await new GetPageViewStats.Handler(store).HandleAsync(query, TestContext.Current.CancellationToken);
+
+		Assert.Equal(2, result.Total);
+		string[] week = ["2025-01-01", "2025-01-02", "2025-01-03", "2025-01-04", "2025-01-05", "2025-01-06", "2025-01-07"];
+		Assert.Equal(week, result.Series.Select(b => b.Period));
+		Assert.Equal(week, result.AudienceSeries.Select(b => b.Period));
+	}
 }

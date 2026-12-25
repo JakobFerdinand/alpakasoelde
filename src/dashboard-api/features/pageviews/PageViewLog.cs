@@ -18,7 +18,10 @@ public static class PageViewLog
 		DateTimeOffset now = DateTimeOffset.UtcNow;
 		DateTimeOffset start = window.Start ?? now.AddDays(-window.Days);
 
-		return new WindowedPageViews(start, now, pageViews.Where(p => p.TimestampUtc >= start).ToList());
+		DateTimeOffset end = window.End ?? DateTimeOffset.MaxValue;
+		DateTimeOffset lastInstant = window.End?.AddTicks(-1) is { } last && last < now ? last : now;
+
+		return new WindowedPageViews(start, lastInstant, pageViews.Where(p => p.TimestampUtc >= start && p.TimestampUtc < end).ToList());
 	}
 
 	public static async Task<IReadOnlyList<PageView>> ReadAllAsync(IPageViewReadStore store, CancellationToken cancellationToken)

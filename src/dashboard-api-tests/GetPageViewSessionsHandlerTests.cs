@@ -122,4 +122,21 @@ public sealed class GetPageViewSessionsHandlerTests
 
 		Assert.Equal(expectedCategory, Assert.Single(result.Sessions).DeviceCategory);
 	}
+
+	[Fact]
+	public async Task A_custom_range_lists_nothing_after_the_to_day()
+	{
+		GetPageViewSessions.Handler handler = new(new InMemoryPageViewReadStore(
+			InMemoryPageViewReadStore.View(new(2025, 1, 7, 23, 59, 59, TimeSpan.Zero), "/", "last", sessionId: "inside"),
+			InMemoryPageViewReadStore.View(new(2025, 1, 8, 0, 0, 0, TimeSpan.Zero), "/", "after", sessionId: "after"),
+			InMemoryPageViewReadStore.View(new(2025, 1, 8, 0, 0, 0, TimeSpan.Zero), "/", "after-orphan")));
+		PageViewWindow window = PageViewWindow.Parse(null, "2025-01-01", "2025-01-07");
+
+		GetPageViewSessions.SessionListResult result = await handler.HandleListAsync(
+			new GetPageViewSessions.ListQuery(window, 1, 50, null, null), TestContext.Current.CancellationToken);
+
+		Assert.Equal(7, result.WindowDays);
+		Assert.Equal(["inside"], result.Sessions.Select(s => s.SessionId));
+		Assert.Equal(0, result.UngroupedPageViews);
+	}
 }
