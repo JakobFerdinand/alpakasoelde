@@ -1654,6 +1654,16 @@
     width: 8%;
   }
 
+  /* iPad hochkant: Platz für beide 44-px-Knöpfe der Aktionsspalte. */
+  @media (min-width: 721px) and (max-width: 1100px) {
+    .buchungen th:nth-child(4) {
+      width: 16%;
+    }
+    .buchungen th:nth-child(7) {
+      width: 12%;
+    }
+  }
+
   .person-auswahl {
     width: 100%;
     min-width: 0;

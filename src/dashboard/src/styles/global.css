@@ -63,6 +63,10 @@
   --tinte: 0 32 73; /* RGB-Kanäle der Linien-/Tönungsfarbe: rgb(var(--tinte) / 0.15) */
   --fehler: #b00020;
   --auf-akzent: #ffffff; /* Text auf taubenblauen Flächen */
+  /* Farbige Seitenflächen; im Dunkelmodus nur getönt, damit Text lesbar bleibt. */
+  --flaeche-himmelblau: var(--himmelblau);
+  --flaeche-auwasser: var(--auwasser);
+  --auf-himmelblau: #fbf7ed;
   color-scheme: light;
 }
 
@@ -76,6 +80,9 @@
     --tinte: 232 228 217;
     --fehler: #ff8a70;
     --auf-akzent: #1a1a18;
+    --flaeche-himmelblau: #222733;
+    --flaeche-auwasser: #1f2a28;
+    --auf-himmelblau: #ece8de;
     color-scheme: dark;
   }
 }
@@ -87,6 +94,9 @@
   --tinte: 232 228 217;
   --fehler: #ff8a70;
   --auf-akzent: #1a1a18;
+  --flaeche-himmelblau: #222733;
+  --flaeche-auwasser: #1f2a28;
+  --auf-himmelblau: #ece8de;
   color-scheme: dark;
 }
 
@@ -106,6 +116,23 @@ body {
   margin-left: auto;
   margin-right: auto;
   padding: 0 1rem;
+}
+
+/* Seiten füllen mindestens den Bildschirm, damit farbige Flächen nicht mittendrin enden. */
+#app {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - env(safe-area-inset-bottom, 0px));
+}
+
+main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+main > .section:last-of-type {
+  flex: 1;
 }
 
 .section {

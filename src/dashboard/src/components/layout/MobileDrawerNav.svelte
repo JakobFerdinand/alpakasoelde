@@ -61,6 +61,10 @@
     return false;
   }
 
+  // Dieselbe Grenze wie im CSS: Neben der Navbar gibt es keinen Drawer, ein
+  // Wisch dürfte dort sonst unsichtbar „öffnen“ und das Scrollen sperren.
+  const navbarSichtbar = window.matchMedia('(min-width: 1280px)');
+
   function touchStart(e: TouchEvent): void {
     const finger = e.touches[0];
     if (!finger) return;
@@ -85,7 +89,7 @@
       return;
     }
     // Der Wisch zum Öffnen nur in der Homescreen-App (siehe oben).
-    if (!istInstalliert) return;
+    if (!istInstalliert || navbarSichtbar.matches) return;
     if (!zieht && !startImInhalt && dx > 18 && waagrecht) zieht = true;
     if (zieht) zieh = Math.max(0, Math.min(dx, breite));
   }
@@ -133,6 +137,11 @@
   onMount(() => {
     const aktualisierePfad = () => (pfad = window.location.pathname);
     window.addEventListener('popstate', aktualisierePfad);
+    // Beim Drehen ins Querformat schließen, sonst bliebe das Scrollen gesperrt.
+    const beiNavbar = () => {
+      if (navbarSichtbar.matches) offen = false;
+    };
+    navbarSichtbar.addEventListener('change', beiNavbar);
     window.addEventListener('touchstart', touchStart, { passive: true });
     window.addEventListener('touchmove', touchMove, { passive: true });
     window.addEventListener('touchend', touchEnd, { passive: true });
@@ -143,6 +152,7 @@
       window.removeEventListener('touchend', touchEnd);
       window.removeEventListener('touchcancel', touchEnd);
       window.removeEventListener('popstate', aktualisierePfad);
+      navbarSichtbar.removeEventListener('change', beiNavbar);
     };
   });
 
@@ -426,8 +436,8 @@
     background: var(--weiss);
   }
 
-  /* Nur auf dem Handy; auf dem Desktop zeigt die Navbar (client:only). */
-  @media (min-width: 769px) {
+  /* Nur auf schmalen Bildschirmen; ab 1280 px zeigt die Navbar. */
+  @media (min-width: 1280px) {
     .leiste,
     .hintergrund,
     .drawer {

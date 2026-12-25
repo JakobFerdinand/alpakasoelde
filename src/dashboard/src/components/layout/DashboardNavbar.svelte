@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ungelesen } from '../../utils/ungelesen';
   import { onMount } from 'svelte';
+  import { Globe } from '@lucide/svelte';
   import Logo from '../../images/AS_Symbolik_Backstein.svg?url';
   import DesignUmschalter from './DesignUmschalter.svelte';
   import { gruppen, istAktiv } from './nav-links';
@@ -34,7 +35,9 @@
     <a href="/" class="logo" aria-label="Dashboard Startseite">
       <img style="width:60px;height:60px" src={Logo} alt="Alpakasölde Logo" />
     </a>
-    <a href="https://alpakasoelde.at" class="app-link">Zur App</a>
+    <a href="https://alpakasoelde.at" class="app-link" aria-label="Zur App" title="Zur App">
+      <Globe aria-hidden="true" />
+    </a>
     <div class="nav-links">
       {#each gruppen as group (group.label)}
         <div class="nav-group">
@@ -77,6 +80,8 @@
   .navbar .container {
     display: flex;
     align-items: center;
+    /* Volle Breite: in den 1200 px des Inhalts haben nicht alle Links Platz. */
+    max-width: none;
   }
   .nav-links {
     display: flex;
@@ -111,15 +116,18 @@
     text-decoration: none;
     color: var(--taubenblau);
     font-weight: 600;
+    white-space: nowrap;
   }
   .nav-links a.aktiv {
     color: var(--backstein);
   }
   .app-link {
-    margin-left: 1rem;
-    text-decoration: none;
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    margin-left: 0.25rem;
     color: var(--taubenblau);
-    font-weight: 600;
   }
   .user-info {
     background: none;
@@ -140,8 +148,16 @@
     border-radius: 50%;
   }
 
-  /* Auf dem Handy übernimmt der Drawer (MobileDrawerNav.svelte). */
-  @media (max-width: 768px) {
+  /* Platz für den Namen ist erst auf breiten Bildschirmen, sonst reicht das Bild. */
+  @media (max-width: 1499px) {
+    .user-name {
+      display: none;
+    }
+  }
+
+  /* Auf Handy und iPad hochkant übernimmt der Drawer (MobileDrawerNav.svelte),
+     der dieselbe Grenze verwendet. */
+  @media (max-width: 1279px) {
     .navbar {
       display: none;
     }

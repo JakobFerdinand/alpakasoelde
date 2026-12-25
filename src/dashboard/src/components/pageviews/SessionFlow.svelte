@@ -545,7 +545,7 @@
 
 <style>
   .dashboard-sessions {
-    background-color: var(--auwasser);
+    background-color: var(--flaeche-auwasser);
     color: var(--taubenblau);
   }
 

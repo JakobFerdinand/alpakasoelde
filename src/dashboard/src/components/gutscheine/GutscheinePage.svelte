@@ -318,9 +318,16 @@
 
   .gutscheine-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr));
     gap: 1.5rem;
     margin-top: 1rem;
+  }
+
+  /* Nebeneinander (iPad quer) braucht die Liste mehr Platz als das Formular. */
+  @media (min-width: 1100px) {
+    .gutscheine-grid {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    }
   }
 
   .gutschein-formular {

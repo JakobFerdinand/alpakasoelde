@@ -98,4 +98,12 @@
     margin-right: 0.5rem;
     text-decoration: none;
   }
+
+  .container {
+    max-width: 40rem;
+  }
+
+  .section h2 {
+    text-align: left;
+  }
 </style>

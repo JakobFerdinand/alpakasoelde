@@ -563,7 +563,7 @@
 
 <style>
   .dashboard-page {
-    background-color: var(--auwasser);
+    background-color: var(--flaeche-auwasser);
     color: var(--taubenblau);
   }
 

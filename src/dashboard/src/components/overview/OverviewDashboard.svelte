@@ -207,12 +207,14 @@
   }
 
   .tile-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    display: flex;
+    flex-wrap: wrap;
     gap: 1rem;
   }
 
   .tile {
+    /* Umbrechende Kacheln füllen ihre Zeile, keine steht allein in einer Spalte. */
+    flex: 1 1 14rem;
     display: flex;
     align-items: flex-start;
     gap: 0.85rem;

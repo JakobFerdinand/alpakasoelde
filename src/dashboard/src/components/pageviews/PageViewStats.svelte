@@ -546,7 +546,7 @@
 
 <style>
   .dashboard-pageviews {
-    background-color: var(--auwasser);
+    background-color: var(--flaeche-auwasser);
     color: var(--taubenblau);
   }
 

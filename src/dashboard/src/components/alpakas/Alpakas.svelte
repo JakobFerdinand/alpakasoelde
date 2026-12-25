@@ -346,8 +346,8 @@
 
 <style>
   .dashboard-alpaka {
-    background-color: var(--himmelblau);
-    color: var(--schurwolle);
+    background-color: var(--flaeche-himmelblau);
+    color: var(--auf-himmelblau);
   }
 
   .alpaka-header {
@@ -375,6 +375,11 @@
 
   .alpaka-table tr:last-child td {
     border-bottom: none;
+  }
+
+  /* Die Bildspalte nur so breit wie das Bild. */
+  .alpaka-table th:first-child {
+    width: 5rem;
   }
 
   .alpaka-name {
