@@ -24,8 +24,8 @@ The Azure estate is managed with Bicep under `infrastructure/` (`main.bicep` is
 resource-group scoped, `main-subscription.bicep` covers the cost budget). Changes
 to `infrastructure/**` deploy automatically via the `infra-deploy.yml` workflow,
 which previews with `what-if` on PRs and applies on `main`. This includes an
-Azure OpenAI `gpt-6-luna` deployment that classifies contact-form submissions
-(see `src/website-api/AGENTS.md`).
+`Microsoft-Decision-1.1` deployment (EU data zone) that classifies contact-form
+submissions and suggests expense categories.
 
 Preview a change with:
 
