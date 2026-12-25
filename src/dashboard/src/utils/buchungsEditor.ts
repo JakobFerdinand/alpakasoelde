@@ -400,7 +400,11 @@ export const erstelleBuchungsEditor = (optionen: BuchungsEditorOptionen) => {
       betrag: String(eintrag.betrag).replace('.', ','),
     };
     zustand.zelle = { id: eintrag.id, feld, wert: werte[feld] };
+    geoeffneterWert = werte[feld];
   };
+
+  /** Value of the open cell before any typing. */
+  let geoeffneterWert = '';
 
   /** Writes the typed value into `geaendert`; returns why it cannot be read, if so. */
   const zelleUebernehmen = (
@@ -490,8 +494,10 @@ export const erstelleBuchungsEditor = (optionen: BuchungsEditorOptionen) => {
     const fehler = await optionen.speichern(buchungVonEintrag(geaendert), geaendert.id);
     zustand.zelleSenden = false;
     zustand.formFehler = fehler ?? '';
-    // Abgelehnt: die Zelle bleibt mit der Eingabe offen.
     if (!fehler) zustand.zelle = null;
+    // Abgelehnt: die Zelle bleibt mit der Eingabe offen. Eine inzwischen angeklickte, noch
+    // unveränderte Zelle weicht ihr; bereits Getipptes bleibt stehen.
+    else if (!zustand.zelle || zustand.zelle.wert === geoeffneterWert) zustand.zelle = edit;
   };
 
   // Further actions on the table and the sheet

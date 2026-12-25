@@ -5,14 +5,18 @@ using dashboard_api.shared.entities;
 
 namespace DashboardApi.Features.Messages;
 
+/// <summary>Nur lesen: mehr bekommt der Assistent nicht.</summary>
+public interface IMessageReader
+{
+	Task<IReadOnlyList<MessageEntity>> GetAllAsync(CancellationToken cancellationToken);
+}
+
 /// <summary>
 /// Der eine Zugang des Dashboards zur Tabelle <c>messages</c>. Was eine Zeile bedeutet, steht nicht im Store,
 /// sondern in <see cref="MessageRules"/>. Die Jobs-App hat ihren eigenen Store.
 /// </summary>
-public interface IMessageStore
+public interface IMessageStore : IMessageReader
 {
-	Task<IReadOnlyList<MessageEntity>> GetAllAsync(CancellationToken cancellationToken);
-
 	/// <summary>Setzt nur das Lesefeld; <c>false</c>, wenn es die Nachricht nicht gibt.</summary>
 	Task<bool> SetReadAsync(string rowKey, bool read, CancellationToken cancellationToken);
 

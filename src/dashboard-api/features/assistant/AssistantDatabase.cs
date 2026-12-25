@@ -18,7 +18,7 @@ namespace DashboardApi.Features.Assistant;
 /// </summary>
 public sealed class AssistantDatabase(
 	IPageViewReadStore pageViews,
-	IMessageStore messages,
+	IMessageReader messages,
 	IGutscheinStore gutscheine,
 	IAlpakaStore alpakas,
 	GetAbrechnung.Handler abrechnung)

@@ -349,12 +349,24 @@ describe('cell edit', () => {
     expect(zustand).toMatchObject({ zelle: null, formFehler: '' });
   });
 
-  test('leaves a cell opened meanwhile alone when the save is rejected', async () => {
+  test('returns to the rejected cell when the one opened meanwhile is untouched when the save is rejected', async () => {
     const { zustand, editor } = aufbau([ausgabe], { speichern: async () => 'Nein.' });
     editor.zelleOeffnen(ausgabe, 'betrag');
     zustand.zelle!.wert = '25';
     const speichern = editor.zelleSpeichern();
     editor.zelleOeffnen(ausgabe, 'datum');
+    await speichern;
+    expect(zustand.zelle).toMatchObject({ feld: 'betrag', wert: '25' });
+    expect(zustand.formFehler).toBe('Nein.');
+  });
+
+  test('keeps typing in a cell opened meanwhile when the save is rejected', async () => {
+    const { zustand, editor } = aufbau([ausgabe], { speichern: async () => 'Nein.' });
+    editor.zelleOeffnen(ausgabe, 'betrag');
+    zustand.zelle!.wert = '25';
+    const speichern = editor.zelleSpeichern();
+    editor.zelleOeffnen(ausgabe, 'datum');
+    zustand.zelle!.wert = '412';
     await speichern;
     expect(zustand.zelle).toMatchObject({ feld: 'datum' });
     expect(zustand.formFehler).toBe('Nein.');

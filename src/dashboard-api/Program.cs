@@ -103,6 +103,7 @@ var host = new HostBuilder()
 
         services.AddScoped<IAlpakaStore, AzureAlpakaStore>();
         services.AddScoped<IMessageStore, TableMessageStore>();
+        services.AddScoped<IMessageReader, TableMessageStore>();
         services.AddScoped<IPageViewReadStore, TablePageViewReadStore>();
         services.AddScoped<IPushAboStore, TablePushAboStore>();
         // The jobs app's queue trigger expects base64 messages (host.json: messageEncoding).
