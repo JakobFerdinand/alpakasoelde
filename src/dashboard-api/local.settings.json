@@ -6,6 +6,9 @@
     "OpenAiEndpoint": "",
     "OpenAiApiKey": "",
     "OpenAiAssistantDeployment": "",
+    "DecisionEndpoint": "",
+    "DecisionApiKey": "",
+    "DecisionDeployment": "",
     "VapidPublicKey": ""
   }
 }

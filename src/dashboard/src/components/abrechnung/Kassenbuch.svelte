@@ -48,13 +48,21 @@
     type Modus,
   } from '../../utils/buchungsregeln';
   import { kassenPersonen } from '../../utils/kassenPersonen';
+  import { apiRequest, RequestGate } from '../../utils/api';
+  import {
+    kategorieAnfrage,
+    kategorieSetzen,
+    vorschlagUebernehmen,
+    vorschlagVerwerfen,
+    type KategorieAntwort,
+  } from '../../utils/kategorieVorschlag';
   import VorschlagsEingabe from './VorschlagsEingabe.svelte';
   import AlpakaAuswahl from './AlpakaAuswahl.svelte';
   import KassenVerknuepfungAuswahl from './KassenVerknuepfungAuswahl.svelte';
   import KassenbuchVorschau from './KassenbuchVorschau.svelte';
   import { kassenbuchZeilen } from '../../utils/verknuepfungen';
   import { onEditorRowKeydown } from '../../utils/tableEditor';
-  import { tick, type Snippet } from 'svelte';
+  import { tick, untrack, type Snippet } from 'svelte';
   import { Check, Pencil, Plus, Trash2, X } from '@lucide/svelte';
 
   let {
@@ -227,6 +235,43 @@
     };
     formFehler = '';
   };
+
+  /**
+   * Kategorie-Vorschlag für neue Ausgaben: nach einer Tipppause erfragt; jede
+   * Änderung an Bezeichnung oder Art, ein Leeren, Speichern oder Schließen
+   * verwirft die offene Anfrage und den bisherigen Vorschlag.
+   */
+  const kategorieAnfragen = new RequestGate();
+  const erfassteBezeichnung = $derived(erfassung.bezeichnung.trim());
+  const erfassteArt = $derived(erfassung.art);
+  $effect(() => {
+    const entwurf = erfassung;
+    const offen = sheetOffen && !gutscheinModus;
+    void erfassteBezeichnung;
+    void erfassteArt;
+    return untrack(() => {
+      vorschlagVerwerfen(entwurf);
+      const bezeichnung = offen ? kategorieAnfrage(entwurf) : null;
+      if (!bezeichnung) return;
+      const signal = kategorieAnfragen.start();
+      const pause = setTimeout(async () => {
+        const antwort = await apiRequest<KategorieAntwort>('/api/abrechnung/kategorie-vorschlag', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ bezeichnung }),
+          signal,
+        });
+        // Ein Fehlschlag bleibt still: es ist nur ein Vorschlag.
+        if (antwort.ok && kategorieAnfragen.isCurrent(signal) && erfassung === entwurf && !senden) {
+          vorschlagUebernehmen(entwurf, bezeichnung, antwort.data);
+        }
+      }, 600);
+      return () => {
+        clearTimeout(pause);
+        kategorieAnfragen.dispose();
+      };
+    });
+  });
 
   /** Richtung des Sheets: + = Einnahme, − = Ausgabe; ein Gutschein ist eine Einnahme. */
   const richtungWaehlen = (art: 'einnahme' | 'ausgabe') => {
@@ -1052,12 +1097,17 @@
         ariaLabel="Käufer"
       />
     {:else if entwurf.art === 'ausgabe'}
-      <VorschlagsEingabe
-        bind:wert={entwurf.kategorie}
-        vorschlaege={kategorien}
-        placeholder="Kategorie"
-        ariaLabel="Kategorie"
-      />
+      <div>
+        <VorschlagsEingabe
+          bind:wert={() => entwurf.kategorie, (wert) => kategorieSetzen(entwurf, wert)}
+          vorschlaege={kategorien}
+          placeholder="Kategorie"
+          ariaLabel="Kategorie"
+        />
+        {#if entwurf.kategorieIstVorschlag}
+          <span class="kategorie-vorschlag" role="status">Vorschlag</span>
+        {/if}
+      </div>
     {:else if istKassenBuchung(entwurf.art)}
       {@render personAuswahl(entwurf)}
     {/if}
@@ -2241,6 +2291,14 @@
     grid-template-columns: 10.5rem minmax(0, 1fr);
     gap: 0.5rem;
     align-items: start;
+  }
+
+  .kategorie-vorschlag {
+    display: block;
+    margin-top: 0.2rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--taubenblau);
   }
 
   .sheet-fehler {

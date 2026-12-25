@@ -27,6 +27,8 @@ export interface Entwurf {
   datum: string;
   bezeichnung: string;
   kategorie: string;
+  /** Die Kategorie stammt vom Vorschlag der App, nicht vom Benutzer. */
+  kategorieIstVorschlag?: boolean;
   person: string;
   notiz: string;
   /** Tierbezug: Ereignisse sind Ausgaben mit mindestens einem Alpaka. */

@@ -575,3 +575,13 @@ Content-Type: application/json
   "question": "Und im Mai?",
   "session": { "padding": "REPLACE-WITH-MORE-THAN-32768-CHARACTERS" }
 }
+
+###
+
+# Kategorie-Vorschlag für eine Ausgabe; ohne Decision*-Einstellungen oder bei Modellfehlern "kategorie": null
+POST {{base}}/api/abrechnung/kategorie-vorschlag
+Content-Type: application/json
+
+{
+  "bezeichnung": "Heuballen"
+}

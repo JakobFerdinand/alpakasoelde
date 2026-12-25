@@ -122,6 +122,9 @@ var host = new HostBuilder()
         services.AddScoped<DeleteAbrechnungEintrag.Handler>();
         services.AddScoped<SetGutscheinBarentnahme.Handler>();
         services.AddScoped<IAbrechnungStore, TableAbrechnungStore>();
+        services.AddScoped<KategorieVorschlag.Handler>();
+        // Nur ein Vorschlag beim Tippen: lieber keiner als ein spät kommender.
+        services.AddHttpClient<DecisionClient>(client => client.Timeout = TimeSpan.FromSeconds(10));
         services.AddScoped<Ereignisse>();
         services.AddScoped<GetProdukte.Handler>();
         services.AddScoped<AddProdukt.Handler>();
