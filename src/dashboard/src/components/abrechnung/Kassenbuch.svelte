@@ -7,56 +7,35 @@
   // bezahlt). Eine Ausgabe mit Alpaka-Auswahl ist ein Ereignis, mit Betrag 0
   // ein reines Ereignis ohne Kosten. Verkaufte Gutscheine erscheinen
   // mit Herkunfts-Badge; nur ihre Barentnahme-Zuordnung ist editierbar.
-  import {
-    formatCurrency,
-    formatDate,
-    formatDateForInput,
-    parseGermanDate,
-    parseGermanNumber as toZahl,
-  } from '../../utils/formatters';
+  import { formatCurrency, formatDate, parseGermanNumber as toZahl } from '../../utils/formatters';
   import {
     ausgabenSumme,
-    buchungVonEintrag,
     einnahmenSumme,
     type AbrechnungBuchung,
     type AbrechnungEintrag,
   } from '../../utils/abrechnung';
   import type { Produkt } from '../../utils/produkte';
-  import {
-    artNachBezeichnung,
-    istEinnahme,
-    istKassenBuchung,
-    istSystemprodukt,
-    produktVorschlagen,
-    type Buchungsart as Art,
-  } from '../../utils/kassenbuch';
+  import { istEinnahme, istKassenBuchung, type Buchungsart as Art } from '../../utils/kassenbuch';
   import {
     ausgabeBezeichnungen,
-    buchungVonEntwurf,
     einnahmeBezeichnungen,
-    entwurfVonEintrag,
     gegenbuchungIds,
-    istKassenPerson,
     kassenPerson,
     kategorieVorschlaege,
     kundenVorschlaege,
-    leererEntwurf,
-    regelMeldungen,
     rundeBetrag,
-    validiereBuchung,
-    verknuepfungVonEntwurf,
     type Entwurf,
     type Modus,
   } from '../../utils/buchungsregeln';
-  import { kassenPersonen } from '../../utils/kassenPersonen';
-  import { apiRequest, RequestGate } from '../../utils/api';
   import {
-    kategorieAnfrage,
-    kategorieSetzen,
-    vorschlagUebernehmen,
-    vorschlagVerwerfen,
-    type KategorieAntwort,
-  } from '../../utils/kategorieVorschlag';
+    erstelleBuchungsEditor,
+    leererEditorZustand,
+    vorschauBetrag,
+    type ChipArt,
+    type ZellenFeld,
+  } from '../../utils/buchungsEditor';
+  import { kassenPersonen } from '../../utils/kassenPersonen';
+  import { apiRequest } from '../../utils/api';
   import VorschlagsEingabe from './VorschlagsEingabe.svelte';
   import AlpakaAuswahl from './AlpakaAuswahl.svelte';
   import KassenVerknuepfungAuswahl from './KassenVerknuepfungAuswahl.svelte';
@@ -110,29 +89,26 @@
   /** Badge-Text der Kassenbewegungen, für Kassenbuch und Monatsraster. */
   const kassenLabel = (art: Art): string => (art === 'bareinlage' ? 'Bareinlage' : 'Barentnahme');
 
-  const entwurfVon = (eintrag: AbrechnungEintrag): Entwurf => ({
-    ...entwurfVonEintrag(eintrag),
-    // Beim Öffnen des Editors keinen Preis überschreiben: der gemerkte
-    // Produktvorschlag entspricht der vorhandenen Bezeichnung.
-    preisProduktId: findeProdukt(eintrag.bezeichnung, false)?.id ?? null,
+  // Entwürfe, Art-Wechsel und Speichern liegen in utils/buchungsEditor.
+  const zustand = $state(leererEditorZustand());
+  const editor = erstelleBuchungsEditor({
+    zustand,
+    jahr: () => jahr,
+    alleEintraege: () => alleEintraege,
+    produkte: () => produkte,
+    speichern: (buchung, id) => onSpeichern(buchung, id),
+    loeschen: (id, mitGegenbuchung) => onLoeschen(id, mitGegenbuchung),
+    gutscheinSpeichern: (gutschein) => onGutscheinSpeichern(gutschein),
+    gutscheinVerknuepfen: (id, wunsch) => onGutscheinVerknuepfung(id, wunsch),
+    sammelVerknuepfen: (kassenId, buchungIds) => onSammelVerknuepfung(kassenId, buchungIds),
+    produktAnlegen: (produkt) => onProduktAnlegen(produkt),
+    jahrWechseln: (auswahl) => onJahrWechsel(auswahl),
+    request: apiRequest,
+    erfasst: () => fokusErfassung(),
+    kategorieImFokus: () => document.activeElement?.getAttribute('aria-label') === 'Kategorie',
   });
 
-  let neuOffen = $state(false);
-  let neuerModus = $state<'buchung' | 'gutschein'>('buchung');
-  let neuerEntwurf = $state<Entwurf>(leererEntwurf('einnahme'));
-  let bearbeiteId = $state<string | null>(null);
-  let bearbeitungsEntwurf = $state<Entwurf>(leererEntwurf('einnahme'));
-  let loeschBestaetigung = $state<string | null>(null);
   let detailsId = $state<string | null>(null);
-  let formFehler = $state('');
-  let senden = $state(false);
-
-  /**
-   * Offene Frage „„Bezeichnung“ als Produkt anlegen?“ nach dem Speichern einer
-   * Einnahme, deren Bezeichnung keinem Produkt entspricht; im Stil der
-   * Zwei-Klick-Bestätigungen als Inline-Zeile in der Tabelle.
-   */
-  let produktFrage = $state<{ name: string; preis: number } | null>(null);
 
   const einnahmen = $derived(einnahmenSumme(eintraege));
   const ausgaben = $derived(ausgabenSumme(eintraege));
@@ -146,16 +122,10 @@
    * sind dort eine einzige Auswahl; nach dem Anlegen bleibt das Sheet für
    * Buchungsserien offen (Datum und Richtung bleiben stehen).
    */
-  let sheetOffen = $state(false);
-  let sheetZuletzt = $state('');
-  const gutscheinModus = $derived(neuOffen && neuerModus === 'gutschein');
+  const gutscheinModus = $derived(zustand.gutschein !== null);
 
   const sheetOeffnen = () => {
-    zelle = null;
-    bearbeiteId = null;
-    formFehler = '';
-    sheetZuletzt = '';
-    sheetOffen = true;
+    editor.sheetOeffnen();
     void tick().then(() => fokusErfassung());
   };
 
@@ -167,153 +137,23 @@
     }
   };
 
-  const gutscheinVerlassen = () => {
-    neuOffen = false;
-    neuerModus = 'buchung';
-    formFehler = '';
-  };
-
-  /** Neuer Gutschein: fixe Bezeichnung, speichert in die Gutscheine-Tabelle. */
-  const startNeuGutschein = () => {
-    const entwurf = leererEntwurf('einnahme');
-    entwurf.bezeichnung = 'Gutschein';
-    entwurf.datum = erfassung.datum;
-    neuerEntwurf = entwurf;
-    neuerModus = 'gutschein';
-    bearbeiteId = null;
-    formFehler = '';
-    neuOffen = true;
-  };
-
-  const startBearbeiten = (eintrag: AbrechnungEintrag) => {
-    onJahrWechsel(Number(eintrag.datum.slice(0, 4)));
-    neuOffen = false;
-    sheetOffen = false;
-    zelle = null;
-    bearbeitungsEntwurf = entwurfVon(eintrag);
-    formFehler = '';
-    bearbeiteId = eintrag.id;
-  };
-
-  const abbrechen = () => {
-    sheetOffen = false;
-    neuOffen = false;
-    neuerModus = 'buchung';
-    bearbeiteId = null;
-    zelle = null;
-    formFehler = '';
-  };
-
-  /**
-   * Permanente Erfassungszeile: steht unten in der Tabelle; Enter legt an
-   * und hält die Zeile offen (Datum bleibt stehen, Fokus springt auf die
-   * Bezeichnung) — für schnelle Buchungsfolgen. Die gewählte Buchungsart
-   * entscheidet über Einnahme/Ausgabe, nicht die Betragseingabe.
-   */
-  const heute = () => formatDateForInput(new Date().toISOString());
-  let erfassung = $state({ ...leererEntwurf('einnahme'), datum: heute() });
-
-  /**
-   * Die Buchungsart der Erfassungszeile steht am Zeilenanfang: + = Einnahme,
-   * − = Ausgabe (klickbar und per Taste), auch für Kassenbewegungen.
-   */
-  const erfassungArtWaehlen = (art: 'einnahme' | 'ausgabe') => {
-    if (istEinnahme(erfassung.art) === istEinnahme(art)) return;
-    if (istSystemprodukt(erfassung.bezeichnung)) erfassung.bezeichnung = '';
-    erfassung.art = art;
-    erfassung.privatPerson = '';
-    erfassung.gegenbuchungAuswahl = '';
-  };
-
-  const bezeichnungWaehlen = (entwurf: Entwurf, bezeichnung: string) => {
-    const vorherigeArt = entwurf.art;
-    entwurf.art = artNachBezeichnung(entwurf.art, entwurf.bezeichnung, bezeichnung);
-    if (entwurf.art !== vorherigeArt && !entwurf.gegenbuchungId) {
-      entwurf.privatPerson = '';
-      entwurf.gegenbuchungAuswahl = '';
-    }
-    entwurf.bezeichnung = bezeichnung;
-    if (istKassenBuchung(entwurf.art) && !istKassenPerson(entwurf.person)) entwurf.person = '';
-  };
-
-  const erfassungLeeren = () => {
-    erfassung = {
-      ...leererEntwurf(istEinnahme(erfassung.art) ? 'einnahme' : 'ausgabe'),
-      datum: heute(),
-    };
-    formFehler = '';
-  };
-
-  /**
-   * Kategorie-Vorschlag für neue Ausgaben: nach einer Tipppause erfragt; jede
-   * Änderung an Bezeichnung oder Art, ein Leeren, Speichern oder Schließen
-   * verwirft die offene Anfrage und den bisherigen Vorschlag.
-   */
-  const kategorieAnfragen = new RequestGate();
-  const erfassteBezeichnung = $derived(erfassung.bezeichnung.trim());
-  const erfassteArt = $derived(erfassung.art);
+  const erfassteBezeichnung = $derived(zustand.erfassung.bezeichnung.trim());
+  const erfassteArt = $derived(zustand.erfassung.art);
   $effect(() => {
-    const entwurf = erfassung;
-    const offen = sheetOffen && !gutscheinModus;
+    // Neu erfragen, sobald sich eines davon ändert; siehe kategorieVorschlagen.
+    void zustand.erfassung;
+    void zustand.sheetOffen;
+    void gutscheinModus;
     void erfassteBezeichnung;
     void erfassteArt;
-    return untrack(() => {
-      vorschlagVerwerfen(entwurf);
-      const bezeichnung = offen ? kategorieAnfrage(entwurf) : null;
-      if (!bezeichnung) return;
-      const signal = kategorieAnfragen.start();
-      const pause = setTimeout(async () => {
-        const antwort = await apiRequest<KategorieAntwort>('/api/abrechnung/kategorie-vorschlag', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ bezeichnung }),
-          signal,
-        });
-        // Ein Fehlschlag bleibt still: es ist nur ein Vorschlag.
-        // In ein Feld, in dem gerade der Cursor steht, wird nichts hineingeschrieben.
-        const imFeld = document.activeElement?.getAttribute('aria-label') === 'Kategorie';
-        const gilt = kategorieAnfragen.isCurrent(signal) && erfassung === entwurf && !senden;
-        if (antwort.ok && gilt && !imFeld) {
-          vorschlagUebernehmen(entwurf, bezeichnung, antwort.data);
-        }
-      }, 600);
-      return () => {
-        clearTimeout(pause);
-        kategorieAnfragen.dispose();
-      };
-    });
+    return untrack(() => editor.kategorieVorschlagen());
   });
 
-  /** Richtung des Sheets: + = Einnahme, − = Ausgabe; ein Gutschein ist eine Einnahme. */
-  const richtungWaehlen = (art: 'einnahme' | 'ausgabe') => {
-    if (gutscheinModus) {
-      if (art === 'einnahme') return;
-      gutscheinVerlassen();
-    }
-    erfassungArtWaehlen(art);
-  };
-
-  /** Art-Chips: Einnahme, Gutschein und Bareinlage (+) bzw. Ausgabe und Barentnahme (−). */
   const artChip = (art: ChipArt) => {
-    if (art === 'gutschein') {
-      startNeuGutschein();
-      return;
-    }
-    gutscheinVerlassen();
-    const richtung = art === 'einnahme' || art === 'bareinlage' ? 'einnahme' : 'ausgabe';
-    erfassungArtWaehlen(richtung);
-    if (art === 'bareinlage' || art === 'barentnahme') {
-      bezeichnungWaehlen(erfassung, art === 'bareinlage' ? 'Bareinlage' : 'Barentnahme');
-    } else if (istKassenBuchung(erfassung.art)) {
-      erfassung.bezeichnung = '';
-      erfassung.art = richtung;
-      erfassung.privatPerson = '';
-      erfassung.gegenbuchungAuswahl = '';
-    }
-    void tick().then(() => fokusErfassung());
+    editor.artChipWaehlen(art);
+    if (art !== 'gutschein') void tick().then(() => fokusErfassung());
   };
 
-  type ChipArt = 'einnahme' | 'ausgabe' | 'bareinlage' | 'barentnahme' | 'gutschein';
   const EINNAHME_CHIPS: { art: ChipArt; label: string }[] = [
     { art: 'einnahme', label: 'Einnahme' },
     { art: 'gutschein', label: 'Gutschein' },
@@ -324,8 +164,9 @@
     { art: 'barentnahme', label: 'Barentnahme' },
   ];
 
-  const chipAktiv = (art: string): boolean =>
-    art === 'gutschein' ? gutscheinModus : !gutscheinModus && erfassung.art === art;
+  /** Art-Chips: Einnahme, Gutschein und Bareinlage (+) bzw. Ausgabe und Barentnahme (−). */
+  const chipAktiv = (art: ChipArt): boolean =>
+    art === 'gutschein' ? gutscheinModus : !gutscheinModus && zustand.erfassung.art === art;
 
   /**
    * + und − schalten die Richtung im Sheet, solange der Fokus
@@ -345,7 +186,7 @@
           : false;
     if (!schaltbar) return;
     event.preventDefault();
-    richtungWaehlen(event.key === '+' ? 'einnahme' : 'ausgabe');
+    editor.richtungWaehlen(event.key === '+' ? 'einnahme' : 'ausgabe');
   };
 
   /** Fokus auf die Bezeichnung der Erfassungszeile — die nächste Buchung beginnt. */
@@ -360,184 +201,17 @@
     if (event.defaultPrevented) return;
     if (event.key === 'Escape') {
       event.preventDefault();
-      abbrechen();
+      editor.abbrechen();
     } else if (
       event.key === 'Enter' &&
-      !senden &&
+      !zustand.senden &&
       event.target instanceof HTMLInputElement &&
       event.target.type !== 'checkbox'
     ) {
       event.preventDefault();
-      void (gutscheinModus ? entwurfSpeichern(neuerEntwurf) : erfassungSpeichern());
+      void editor.sheetSpeichern();
     }
   };
-
-  async function erfassungSpeichern() {
-    const art = erfassung.art;
-    if (!erfassung.datum) {
-      formFehler = 'Bitte ein Datum angeben.';
-      return;
-    }
-    if (art === 'einnahme' && erfassung.einzelpreis.trim() === '') {
-      formFehler = 'Bitte Anzahl und Einzelpreis eintragen.';
-      return;
-    }
-    if ((art === 'ausgabe' || istKassenBuchung(art)) && erfassung.betrag.trim() === '') {
-      formFehler = 'Bitte den Betrag eintragen.';
-      return;
-    }
-    const entwurf: Entwurf = erfassung;
-    const verstoß = validiereBuchung(entwurf);
-    if (verstoß.length > 0) {
-      formFehler = verstoß[0].meldung;
-      return;
-    }
-    senden = true;
-    const error = await onSpeichern(buchungVonEntwurf(entwurf));
-    senden = false;
-    if (error) {
-      formFehler = error;
-      return;
-    }
-    // Gespeicherte Einnahme ohne passendes Produkt: nach dem Anlegen fragen.
-    if (art === 'einnahme' && !produktBekannt(entwurf.bezeichnung)) {
-      produktFrage = { name: entwurf.bezeichnung.trim(), preis: toZahl(entwurf.einzelpreis) };
-    }
-    // Die gewählte Buchungsart bleibt stehen — Buchungsserien derselben Art
-    // laufen ohne erneutes Umschalten.
-    const datum = entwurf.datum;
-    sheetZuletzt = `Gespeichert: ${entwurf.bezeichnung.trim()} (${vorschauBetrag(entwurf)})`;
-    erfassung = { ...leererEntwurf(istEinnahme(art) ? 'einnahme' : 'ausgabe'), datum };
-    formFehler = '';
-    fokusErfassung();
-  }
-
-  /**
-   * Zellen-Klick-Editierung: eine Zelle wird per Klick zum Eingabefeld und
-   * speichert als komplette Buchung (PUT) — Enter/Klick daneben übernimmt,
-   * Escape setzt zurück. Was keine Zelle abdeckt (Notiz, Alpakas, bezahlt),
-   * bleibt im Stift-Editor.
-   */
-  type ZellenFeld =
-    'datum' | 'bezeichnung' | 'person' | 'kategorie' | 'anzahl' | 'einzelpreis' | 'betrag';
-
-  let zelle = $state<{ id: string; feld: ZellenFeld; wert: string } | null>(null);
-  let zelleSenden = $state(false);
-
-  const zelleOeffnen = (eintrag: AbrechnungEintrag, feld: ZellenFeld) => {
-    if (
-      eintrag.gegenbuchungId &&
-      istKassenBuchung(eintrag.art) &&
-      (feld === 'betrag' || feld === 'person')
-    ) {
-      const partner = alleEintraege.find((buchung) => buchung.id === eintrag.gegenbuchungId);
-      startBearbeiten(partner ?? eintrag);
-      return;
-    }
-    neuOffen = false;
-    bearbeiteId = null;
-    formFehler = '';
-    const werte: Record<ZellenFeld, string> = {
-      datum: formatDate(eintrag.datum),
-      bezeichnung: eintrag.bezeichnung,
-      person: kassenPerson(eintrag.art, eintrag.person) ?? '',
-      kategorie: eintrag.kategorie ?? '',
-      anzahl: String(eintrag.anzahl),
-      einzelpreis: String(eintrag.einzelpreis).replace('.', ','),
-      betrag: String(eintrag.betrag).replace('.', ','),
-    };
-    zelle = { id: eintrag.id, feld, wert: werte[feld] };
-  };
-
-  async function zelleSpeichern() {
-    if (!zelle || zelleSenden) return;
-    const edit = zelle;
-    const eintrag = alleEintraege.find((e) => e.id === edit.id && e.quelle === 'buchung');
-    if (!eintrag) {
-      zelle = null;
-      return;
-    }
-    const geaendert: AbrechnungEintrag = {
-      ...eintrag,
-      person: kassenPerson(eintrag.art, eintrag.person),
-    };
-    // Ungültige Eingaben: Hinweis setzen und die Zelle offen lassen, damit
-    // sich der Wert korrigieren lässt (Escape setzt zurück).
-    switch (edit.feld) {
-      case 'datum': {
-        // Schnelleingabe gilt für das Jahr der bestehenden Zeile.
-        const iso = parseGermanDate(edit.wert, Number(eintrag.datum.slice(0, 4)) || jahr);
-        if (iso) {
-          geaendert.datum = iso;
-        } else if (edit.wert.trim() !== '') {
-          formFehler = 'Das Datum konnte nicht gelesen werden — z. B. 412 für 4.12.';
-          return;
-        }
-        break;
-      }
-      case 'bezeichnung': {
-        const text = edit.wert.trim();
-        if (text) {
-          geaendert.art = artNachBezeichnung(eintrag.art, eintrag.bezeichnung, text);
-          geaendert.bezeichnung = text;
-          if (istKassenBuchung(geaendert.art)) {
-            geaendert.alpakaIds = [];
-            geaendert.kategorie = null;
-            if (!istKassenPerson(geaendert.person)) geaendert.person = null;
-          }
-        } else {
-          formFehler = 'Die Bezeichnung darf nicht leer sein.';
-          return;
-        }
-        break;
-      }
-      case 'person':
-        geaendert.person = edit.wert.trim() || null;
-        break;
-      case 'kategorie':
-        geaendert.kategorie = edit.wert.trim() || null;
-        break;
-      case 'anzahl':
-        geaendert.anzahl = toZahl(edit.wert);
-        geaendert.betrag = rundeBetrag(geaendert.anzahl, geaendert.einzelpreis);
-        break;
-      case 'einzelpreis':
-        geaendert.einzelpreis = toZahl(edit.wert);
-        geaendert.betrag = rundeBetrag(geaendert.anzahl, geaendert.einzelpreis);
-        break;
-      case 'betrag':
-        geaendert.betrag = toZahl(edit.wert);
-        break;
-    }
-    if (istKassenBuchung(geaendert.art) && !istKassenPerson(geaendert.person)) {
-      // Eine Umwandlung zur Kassenbewegung verlangt zuerst die Personenauswahl.
-      bearbeitungsEntwurf = entwurfVon(geaendert);
-      bearbeitungsEntwurf.person = '';
-      bearbeiteId = geaendert.id;
-      zelle = null;
-      formFehler = regelMeldungen.kassenPerson;
-      return;
-    }
-    // Unveränderte Zelle: nur schließen, nicht speichern.
-    if (
-      JSON.stringify(buchungVonEintrag(geaendert)) === JSON.stringify(buchungVonEintrag(eintrag))
-    ) {
-      zelle = null;
-      return;
-    }
-    // Dieselben Regeln wie der Stift-Editor: ungültige Eingaben lassen die
-    // Zelle offen, damit sich der Wert korrigieren lässt (Escape setzt zurück).
-    const verstoß = validiereBuchung(entwurfVonEintrag(geaendert))[0];
-    if (verstoß) {
-      formFehler = verstoß.meldung;
-      return;
-    }
-    zelleSenden = true;
-    const error = await onSpeichern(buchungVonEintrag(geaendert), geaendert.id);
-    zelleSenden = false;
-    formFehler = error ?? '';
-    zelle = null;
-  }
 
   /** Fokussiert und markiert das Feld gleich beim Einhängen (Zellen-Editor). */
   const fokussieren = (element: HTMLInputElement | HTMLSelectElement) => {
@@ -558,6 +232,7 @@
   };
 
   const zelleKeydown = (event: KeyboardEvent) => {
+    const zelle = zustand.zelle;
     if (zelle?.feld === 'anzahl') {
       const neu = anzahlPfeil(event, zelle.wert);
       if (neu !== null) {
@@ -565,120 +240,20 @@
         return;
       }
     }
-    if (event.key === 'Enter' && !zelleSenden) {
+    if (event.key === 'Enter' && !zustand.zelleSenden) {
       event.preventDefault();
-      void zelleSpeichern();
+      void editor.zelleSpeichern();
     } else if (event.key === 'Escape') {
-      zelle = null;
+      zustand.zelle = null;
     }
   };
 
-  const vorschauBetrag = (entwurf: Entwurf): string => {
-    if (entwurf.art === 'einnahme') {
-      const betrag = rundeBetrag(toZahl(entwurf.anzahl), toZahl(entwurf.einzelpreis));
-      return betrag > 0 ? formatCurrency(betrag) : '';
-    }
-    return toZahl(entwurf.betrag) > 0 ? formatCurrency(toZahl(entwurf.betrag)) : '';
-  };
-
-  async function entwurfSpeichern(entwurf: Entwurf, id?: string) {
-    const modus: Modus = id ? (id.startsWith('g:') ? 'gutschein' : 'buchung') : neuerModus;
-    if (modus === 'gutschein' && !id && !entwurf.person.trim()) {
-      formFehler = 'Bitte den Käufer angeben.';
-      return;
-    }
-    const verstoß = validiereBuchung(entwurf, modus)[0];
-    if (verstoß) {
-      formFehler = verstoß.meldung;
-      return;
-    }
-
-    // Sammelverknüpfung einer Kassenbewegung: vor jedem Schreiben die Summe prüfen.
-    const vorher = alleEintraege.find((eintrag) => eintrag.id === id);
-    const sammelGeaendert =
-      !!vorher &&
-      istKassenBuchung(entwurf.art) &&
-      !entwurf.verknuepfungLoesen &&
-      [...entwurf.sammelIds].sort().join() !== gegenbuchungIds(vorher).sort().join();
-    if (sammelGeaendert && entwurf.sammelIds.length > 0) {
-      const summe = alleEintraege
-        .filter((eintrag) => entwurf.sammelIds.includes(eintrag.id))
-        .reduce((wert, eintrag) => wert + eintrag.betrag, 0);
-      if (rundeBetrag(1, summe) !== rundeBetrag(1, toZahl(entwurf.betrag))) {
-        formFehler = regelMeldungen.sammelSumme;
-        return;
-      }
-    }
-
-    senden = true;
-    let error: string | null;
-    if (modus === 'gutschein') {
-      const wunsch = verknuepfungVonEntwurf(entwurf);
-      if (id) {
-        error = wunsch ? await onGutscheinVerknuepfung(id, wunsch) : null;
-      } else {
-        const result = await onGutscheinSpeichern({
-          datum: entwurf.datum,
-          betrag: toZahl(entwurf.betrag),
-          verkauftAn: entwurf.person.trim(),
-          kassenVerknuepfung: wunsch,
-        });
-        error = result.fehler ?? null;
-        if (error && result.id) {
-          // Gutschein bereits gespeichert: beim Wiederholen nur die Zuordnung versuchen.
-          neuOffen = false;
-          bearbeiteId = result.id;
-          bearbeitungsEntwurf = { ...entwurf };
-          onJahrWechsel(Number(entwurf.datum.slice(0, 4)));
-        }
-      }
-    } else {
-      error = await onSpeichern(buchungVonEntwurf(entwurf), id);
-      if (!error && sammelGeaendert && id) {
-        error = await onSammelVerknuepfung(id, [...entwurf.sammelIds]);
-      }
-
-      // Gespeicherte Einnahme ohne passendes Produkt: nach dem Anlegen fragen
-      // (Fehlerfall nicht, die Meldung läuft über formFehler/Status).
-      if (!error && entwurf.art === 'einnahme' && !produktBekannt(entwurf.bezeichnung)) {
-        produktFrage = { name: entwurf.bezeichnung.trim(), preis: toZahl(entwurf.einzelpreis) };
-      }
-    }
-
-    senden = false;
-    if (error) {
-      formFehler = error;
-      return;
-    }
-    abbrechen();
-  }
-
-  const onZeileKeydown = (event: KeyboardEvent, entwurf: Entwurf, id?: string) =>
+  const onZeileKeydown = (event: KeyboardEvent) =>
     onEditorRowKeydown(event, {
-      senden,
-      speichern: () => entwurfSpeichern(entwurf, id),
-      abbrechen,
+      senden: zustand.senden,
+      speichern: () => void editor.zeileSpeichern(),
+      abbrechen: editor.abbrechen,
     });
-
-  async function produktAnlegen() {
-    if (!produktFrage) return;
-    const frage = produktFrage;
-    produktFrage = null;
-    await onProduktAnlegen(frage);
-  }
-
-  async function loeschen(id: string) {
-    if (loeschBestaetigung !== id) {
-      loeschBestaetigung = id;
-      return;
-    }
-    loeschBestaetigung = null;
-    const error = await onLoeschen(
-      id,
-      !!alleEintraege.find((eintrag) => eintrag.id === id)?.gegenbuchungId,
-    );
-    if (error) formFehler = error;
-  }
 
   const quelleLabel = (quelle: AbrechnungEintrag['quelle']): string =>
     quelle === 'gutschein' ? 'Gutschein' : 'Buchung';
@@ -695,48 +270,26 @@
   const kategorien = $derived(kategorieVorschlaege(eintraege));
   const kunden = $derived(kundenVorschlaege(eintraege));
 
-  /**
-   * Findet ein Produkt zur getippten Bezeichnung (case-insensitive, getrimmt);
-   * Preisvorschläge gibt es nur für Produkte im Sortiment, die „als Produkt
-   * anlegen?“-Frage dagegen prüft gegen alle Produkte.
-   */
-  const findeProdukt = (wert: string, nurImSortiment: boolean): Produkt | undefined =>
-    (produkte ?? []).find(
-      (produkt) =>
-        (!nurImSortiment || produkt.sortimentAus === null) &&
-        produkt.name.trim().toLowerCase() === wert.trim().toLowerCase(),
-    );
-
-  /** Ob die Bezeichnung bereits ein Produkt ist (case-insensitive, getrimmt). */
-  const produktBekannt = (name: string): boolean =>
-    istSystemprodukt(name) || findeProdukt(name, false) !== undefined;
-
-  // Nur eine neue Produktauswahl setzt den Preis. Preis- und Mengenänderungen
-  // sowie das Öffnen bestehender Buchungen behalten den eingegebenen Preis.
-  $effect(() => {
-    if (neuOffen && neuerModus === 'buchung') produktVorschlagen(neuerEntwurf, produkte ?? []);
-    if (bearbeiteId !== null) produktVorschlagen(bearbeitungsEntwurf, produkte ?? []);
-    produktVorschlagen(erfassung, produkte ?? []);
-  });
+  $effect(() => editor.preiseVorschlagen());
 </script>
 
 {#snippet zellenZelle(eintrag: AbrechnungEintrag, feld: ZellenFeld, label: string, lesbar: Snippet)}
-  {#if zelle && zelle.id === eintrag.id && zelle.feld === feld}
+  {#if zustand.zelle && zustand.zelle.id === eintrag.id && zustand.zelle.feld === feld}
     <input
       type="text"
       inputmode={feld === 'datum' ? 'numeric' : 'decimal'}
       class="zellen-eingabe"
       class:eingabe-stueck={feld === 'anzahl'}
       class:eingabe-zahl={feld !== 'datum' && feld !== 'anzahl'}
-      bind:value={zelle.wert}
+      bind:value={zustand.zelle.wert}
       use:fokussieren
       onfocus={(event) => event.currentTarget.select()}
       onkeydown={zelleKeydown}
-      onblur={() => void zelleSpeichern()}
+      onblur={() => void editor.zelleSpeichern()}
       aria-label={label}
     />
   {:else}
-    <button type="button" class="zellen-knopf" onclick={() => zelleOeffnen(eintrag, feld)}>
+    <button type="button" class="zellen-knopf" onclick={() => editor.zelleOeffnen(eintrag, feld)}>
       {@render lesbar()}
     </button>
   {/if}
@@ -750,46 +303,35 @@
   label: string,
   lesbar: Snippet,
 )}
-  {#if zelle && zelle.id === eintrag.id && zelle.feld === feld}
+  {#if zustand.zelle && zustand.zelle.id === eintrag.id && zustand.zelle.feld === feld}
     <VorschlagsEingabe
       autofokus
       {klein}
-      bind:wert={zelle.wert}
+      bind:wert={zustand.zelle.wert}
       {vorschlaege}
       ariaLabel={label}
       onKeydown={zelleKeydown}
-      onBlur={() => void zelleSpeichern()}
+      onBlur={() => void editor.zelleSpeichern()}
     />
   {:else}
-    <button type="button" class="zellen-knopf" onclick={() => zelleOeffnen(eintrag, feld)}>
+    <button type="button" class="zellen-knopf" onclick={() => editor.zelleOeffnen(eintrag, feld)}>
       {@render lesbar()}
     </button>
   {/if}
 {/snippet}
 
-{#snippet feldBuchung(entwurf: Entwurf, modus: Modus, id?: string)}
+{#snippet feldBuchung(entwurf: Entwurf, modus: Modus)}
   <div class="feld feld-buchung">
     {#if modus === 'gutschein'}
       <span class="fix-bezeichnung">Gutschein</span>
-      {#if id}
-        <span>{entwurf.person || 'Ohne Käufer'}</span>
-      {:else}
-        <VorschlagsEingabe
-          klein
-          bind:wert={entwurf.person}
-          vorschlaege={kunden}
-          placeholder="Verkauft an"
-          ariaLabel="Verkauft an"
-          onKeydown={(event) => onZeileKeydown(event, entwurf, id)}
-        />
-      {/if}
+      <span>{entwurf.person || 'Ohne Käufer'}</span>
     {:else}
       <VorschlagsEingabe
-        bind:wert={() => entwurf.bezeichnung, (wert) => bezeichnungWaehlen(entwurf, wert)}
+        bind:wert={() => entwurf.bezeichnung, (wert) => editor.bezeichnungWaehlen(entwurf, wert)}
         vorschlaege={istEinnahme(entwurf.art) ? einnahmeVorschlaege : ausgabeVorschlaege}
         placeholder="Bezeichnung"
         ariaLabel="Bezeichnung"
-        onKeydown={(event) => onZeileKeydown(event, entwurf, id)}
+        onKeydown={onZeileKeydown}
       />
       {#if entwurf.art === 'einnahme'}
         <VorschlagsEingabe
@@ -798,7 +340,7 @@
           vorschlaege={kunden}
           placeholder="Käufer (optional)"
           ariaLabel="Käufer"
-          onKeydown={(event) => onZeileKeydown(event, entwurf, id)}
+          onKeydown={onZeileKeydown}
         />
       {:else}
         <input
@@ -807,7 +349,7 @@
           bind:value={entwurf.notiz}
           placeholder="Notiz (optional)"
           aria-label="Notiz"
-          onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
+          onkeydown={onZeileKeydown}
         />
       {/if}
     {/if}
@@ -869,7 +411,7 @@
   {/if}
 {/snippet}
 
-{#snippet feldGruppe(entwurf: Entwurf, modus: Modus, id?: string)}
+{#snippet feldGruppe(entwurf: Entwurf, modus: Modus)}
   <div
     class="feld feld-gruppe"
     class:ohne-inhalt={modus === 'gutschein' || entwurf.art === 'einnahme'}
@@ -880,7 +422,7 @@
         vorschlaege={kategorien}
         placeholder="Kategorie"
         ariaLabel="Kategorie"
-        onKeydown={(event) => onZeileKeydown(event, entwurf, id)}
+        onKeydown={onZeileKeydown}
       />
     {:else if istKassenBuchung(entwurf.art)}
       {@render personAuswahl(entwurf)}
@@ -888,7 +430,7 @@
   </div>
 {/snippet}
 
-{#snippet editorZellen(entwurf: Entwurf, modus: Modus, id?: string)}
+{#snippet editorZellen(entwurf: Entwurf, modus: Modus)}
   <!-- Platzhalter für die Art-Spalte: hält die Editor-Felder unter den Spalten.
        In den gestapelten Layouts (Tablet/Phone) ist er ausgeblendet. -->
   <div class="feld feld-art" aria-hidden="true"></div>
@@ -897,12 +439,12 @@
       type="date"
       bind:value={entwurf.datum}
       aria-label="Datum"
-      disabled={modus === 'gutschein' && !!id}
-      onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
+      disabled={modus === 'gutschein'}
+      onkeydown={onZeileKeydown}
     />
   </div>
-  {@render feldGruppe(entwurf, modus, id)}
-  {@render feldBuchung(entwurf, modus, id)}
+  {@render feldGruppe(entwurf, modus)}
+  {@render feldBuchung(entwurf, modus)}
   <div
     class="feld feld-alpakas"
     class:ohne-inhalt={modus !== 'buchung' || entwurf.art !== 'ausgabe'}
@@ -913,7 +455,7 @@
         alpakas={alpakas ?? []}
         placeholder="Alpaka (optional)"
         ariaLabel="Alpakas, Mehrfachauswahl für Ereignisse"
-        onKeydown={(event) => onZeileKeydown(event, entwurf, id)}
+        onKeydown={onZeileKeydown}
       />
     {/if}
   </div>
@@ -938,7 +480,7 @@
             onkeydown={(event) => {
               const neu = anzahlPfeil(event, entwurf.anzahl);
               if (neu !== null) entwurf.anzahl = neu;
-              else onZeileKeydown(event, entwurf, id);
+              else onZeileKeydown(event);
             }}
           />
           <button
@@ -957,7 +499,7 @@
           class="eingabe-zahl"
           bind:value={entwurf.einzelpreis}
           aria-label="Einzelpreis in Euro"
-          onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
+          onkeydown={onZeileKeydown}
         />
       </div>
       <span class="betrag-vorschau">{vorschauBetrag(entwurf)}</span>
@@ -968,11 +510,11 @@
         bind:value={entwurf.betrag}
         placeholder="0,00"
         aria-label="Betrag in Euro"
-        disabled={(modus === 'gutschein' && !!id) ||
+        disabled={modus === 'gutschein' ||
           (istKassenBuchung(entwurf.art) &&
             !!entwurf.gegenbuchungId &&
             !entwurf.verknuepfungLoesen)}
-        onkeydown={(event) => onZeileKeydown(event, entwurf, id)}
+        onkeydown={onZeileKeydown}
       />
     {/if}
   </div>
@@ -986,13 +528,13 @@
     <button
       type="button"
       class="icon-button"
-      aria-label={id ? 'Änderungen speichern' : 'Buchung speichern'}
-      disabled={senden}
-      onclick={() => entwurfSpeichern(entwurf, id)}
+      aria-label="Änderungen speichern"
+      disabled={zustand.senden}
+      onclick={() => editor.zeileSpeichern()}
     >
       <Check />
     </button>
-    <button type="button" class="icon-button" aria-label="Abbrechen" onclick={abbrechen}>
+    <button type="button" class="icon-button" aria-label="Abbrechen" onclick={editor.abbrechen}>
       <X />
     </button>
   </div>
@@ -1002,7 +544,7 @@
   <tr class="edit-zeile">
     <td colspan="7" class="editor-zelle">
       <div class="editor-felder">
-        {@render editorZellen(entwurf, modus, id)}
+        {@render editorZellen(entwurf, modus)}
       </div>
       {@render verknuepfungAuswahl(entwurf, modus, id)}
     </td>
@@ -1026,7 +568,7 @@
         aria-pressed={ein}
         aria-label="Einnahme"
         title="Einnahme (Taste +)"
-        onclick={() => richtungWaehlen('einnahme')}
+        onclick={() => editor.richtungWaehlen('einnahme')}
       >
         +
       </button>
@@ -1037,12 +579,12 @@
         aria-pressed={!ein}
         aria-label="Ausgabe"
         title="Ausgabe (Taste −)"
-        onclick={() => richtungWaehlen('ausgabe')}
+        onclick={() => editor.richtungWaehlen('ausgabe')}
       >
         −
       </button>
     </div>
-    <button type="button" class="icon-button" aria-label="Schließen" onclick={abbrechen}>
+    <button type="button" class="icon-button" aria-label="Schließen" onclick={editor.abbrechen}>
       <X />
     </button>
   </div>
@@ -1131,7 +673,7 @@
   {:else}
     <VorschlagsEingabe
       bind:this={erfassungsBezeichnung}
-      bind:wert={() => entwurf.bezeichnung, (wert) => bezeichnungWaehlen(entwurf, wert)}
+      bind:wert={() => entwurf.bezeichnung, (wert) => editor.bezeichnungWaehlen(entwurf, wert)}
       vorschlaege={ein ? einnahmeVorschlaege : ausgabeVorschlaege}
       placeholder="Wofür? (z. B. Führung)"
       ariaLabel="Bezeichnung"
@@ -1151,14 +693,7 @@
     {:else if entwurf.art === 'ausgabe'}
       <div>
         <VorschlagsEingabe
-          bind:wert={
-            () => entwurf.kategorie,
-            (wert) => {
-              // Wer selbst tippt, will keine Antwort mehr, auch nicht nach dem Leeren.
-              kategorieAnfragen.dispose();
-              kategorieSetzen(entwurf, wert);
-            }
-          }
+          bind:wert={() => entwurf.kategorie, (wert) => editor.kategorieEingeben(entwurf, wert)}
           vorschlaege={kategorien}
           placeholder="Kategorie"
           ariaLabel="Kategorie"
@@ -1199,18 +734,18 @@
 
   {@render verknuepfungAuswahl(entwurf, gutschein ? 'gutschein' : 'buchung')}
 
-  {#if formFehler}
-    <p class="sheet-fehler" role="alert">{formFehler}</p>
+  {#if zustand.formFehler}
+    <p class="sheet-fehler" role="alert">{zustand.formFehler}</p>
   {/if}
-  {#if produktFrage}
+  {#if zustand.produktFrage}
     <div class="sheet-frage">
-      <span class="frage-text">„{produktFrage.name}“ als Produkt anlegen?</span>
-      <button type="button" class="chip-knopf" onclick={produktAnlegen}>Anlegen</button>
-      <button type="button" class="chip-knopf" onclick={() => (produktFrage = null)}>Nein</button>
+      <span class="frage-text">„{zustand.produktFrage.name}“ als Produkt anlegen?</span>
+      <button type="button" class="chip-knopf" onclick={editor.produktAnlegen}>Anlegen</button>
+      <button type="button" class="chip-knopf" onclick={editor.produktAblehnen}>Nein</button>
     </div>
   {/if}
-  {#if sheetZuletzt && !gutschein}
-    <p class="sheet-zuletzt" role="status">{sheetZuletzt}</p>
+  {#if zustand.sheetZuletzt && !gutschein}
+    <p class="sheet-zuletzt" role="status">{zustand.sheetZuletzt}</p>
   {/if}
 
   <div class="sheet-aktionen">
@@ -1218,8 +753,8 @@
       type="button"
       class="sheet-speichern"
       class:aus={!ein}
-      disabled={senden}
-      onclick={() => (gutschein ? entwurfSpeichern(neuerEntwurf) : erfassungSpeichern())}
+      disabled={zustand.senden}
+      onclick={() => editor.sheetSpeichern()}
     >
       {#if gutschein}Gutschein speichern{:else}{vorschau
           ? `${ein ? '+' : '−'}${vorschau} `
@@ -1228,7 +763,7 @@
     <button
       type="button"
       class="sheet-leeren"
-      onclick={() => (gutschein ? abbrechen() : erfassungLeeren())}
+      onclick={() => (gutschein ? editor.abbrechen() : editor.erfassungLeeren())}
     >
       {gutschein ? 'Abbrechen' : 'Leeren'}
     </button>
@@ -1258,11 +793,11 @@
     <tbody>
       {#each zeilen as zeile (zeile.eintrag.id)}
         {@const eintrag = zeile.eintrag}
-        {#if bearbeiteId === eintrag.id}
-          {@render editorZeile(bearbeitungsEntwurf, eintrag.quelle, eintrag.id)}
-          {#if formFehler}
+        {#if zustand.bearbeiteId === eintrag.id}
+          {@render editorZeile(zustand.bearbeitungsEntwurf, eintrag.quelle, eintrag.id)}
+          {#if zustand.formFehler}
             <tr class="fehler-zeile">
-              <td colspan="7">{formFehler}</td>
+              <td colspan="7">{zustand.formFehler}</td>
             </tr>
           {/if}
         {:else}
@@ -1284,7 +819,7 @@
                 offen={detailsId === eintrag.id}
                 onToggle={() => {
                   detailsId = detailsId === eintrag.id ? null : eintrag.id;
-                  loeschBestaetigung = null;
+                  zustand.loeschBestaetigung = null;
                 }}
               />
             </td>
@@ -1310,7 +845,7 @@
                   <button
                     class="verknuepfungs-link"
                     type="button"
-                    onclick={() => startBearbeiten(eintrag)}
+                    onclick={() => editor.zeileBearbeiten(eintrag)}
                   >
                     Barentnahme durch {eintrag.privatPerson}
                   </button>
@@ -1325,7 +860,7 @@
                   type="button"
                   class="icon-button"
                   aria-label="Barentnahme zum Gutschein zuordnen"
-                  onclick={() => startBearbeiten(eintrag)}
+                  onclick={() => editor.zeileBearbeiten(eintrag)}
                 >
                   <Pencil />
                 </button>
@@ -1343,18 +878,18 @@
               </td>
               <td class="gruppe-zelle">
                 {#if istKassenBuchung(eintrag.art)}
-                  {#if zelle?.id === eintrag.id && zelle.feld === 'person'}
+                  {#if zustand.zelle?.id === eintrag.id && zustand.zelle.feld === 'person'}
                     <select
                       class="person-auswahl"
-                      bind:value={zelle.wert}
+                      bind:value={zustand.zelle.wert}
                       aria-label="Person"
                       use:fokussieren
                       onkeydown={zelleKeydown}
                       onchange={(event) => {
-                        if (zelle) zelle.wert = event.currentTarget.value;
-                        void zelleSpeichern();
+                        if (zustand.zelle) zustand.zelle.wert = event.currentTarget.value;
+                        void editor.zelleSpeichern();
                       }}
-                      onblur={() => void zelleSpeichern()}
+                      onblur={() => void editor.zelleSpeichern()}
                     >
                       {#each kassenPersonen() as person (person)}
                         <option value={person}>{person}</option>
@@ -1364,7 +899,7 @@
                     <button
                       class="zellen-knopf"
                       type="button"
-                      onclick={() => zelleOeffnen(eintrag, 'person')}
+                      onclick={() => editor.zelleOeffnen(eintrag, 'person')}
                     >
                       {kassenPerson(eintrag.art, eintrag.person)}
                     </button>
@@ -1412,7 +947,7 @@
                     <button
                       class="verknuepfungs-link"
                       type="button"
-                      onclick={() => startBearbeiten(eintrag)}
+                      onclick={() => editor.zeileBearbeiten(eintrag)}
                     >
                       {gegenbuchungIds(eintrag).length}
                       {eintrag.art === 'barentnahme' ? 'Einnahmen' : 'Ausgaben'} verknüpft
@@ -1421,7 +956,7 @@
                     <button
                       class="verknuepfungs-link"
                       type="button"
-                      onclick={() => startBearbeiten(partner)}
+                      onclick={() => editor.zeileBearbeiten(partner)}
                     >
                       {eintrag.art === 'ausgabe'
                         ? `Privat bezahlt von ${eintrag.privatPerson}`
@@ -1471,32 +1006,32 @@
                   type="button"
                   class="icon-button"
                   aria-label="Buchung bearbeiten"
-                  onclick={() => startBearbeiten(eintrag)}
+                  onclick={() => editor.zeileBearbeiten(eintrag)}
                 >
                   <Pencil />
                 </button>
                 <button
                   type="button"
                   class="icon-button"
-                  class:loesch-bestaetigen={loeschBestaetigung === eintrag.id}
+                  class:loesch-bestaetigen={zustand.loeschBestaetigung === eintrag.id}
                   disabled={eintrag.gegenbuchungId?.startsWith('g:') ||
                     istSammelVerknuepft(eintrag, alleEintraege)}
                   title={eintrag.gegenbuchungId?.startsWith('g:') ||
                   istSammelVerknuepft(eintrag, alleEintraege)
                     ? 'Zum Löschen zuerst die Verknüpfung lösen'
                     : undefined}
-                  aria-label={loeschBestaetigung === eintrag.id
+                  aria-label={zustand.loeschBestaetigung === eintrag.id
                     ? eintrag.gegenbuchungId
                       ? 'Beide Buchungen löschen bestätigen'
                       : 'Löschen bestätigen'
                     : eintrag.gegenbuchungId
                       ? 'Verknüpfte Buchungen löschen'
                       : 'Buchung löschen'}
-                  onclick={() => loeschen(eintrag.id)}
+                  onclick={() => editor.loeschen(eintrag.id)}
                 >
                   <Trash2 />
                 </button>
-                {#if loeschBestaetigung === eintrag.id && eintrag.gegenbuchungId}
+                {#if zustand.loeschBestaetigung === eintrag.id && eintrag.gegenbuchungId}
                   <span class="loesch-hinweis">Beide verknüpften Buchungen löschen?</span>
                 {/if}
               </td>
@@ -1509,21 +1044,23 @@
         </tr>
       {/each}
 
-      {#if produktFrage && !sheetOffen}
+      {#if zustand.produktFrage && !zustand.sheetOffen}
         <tr class="produkt-frage">
           <td colspan="7">
-            <span class="frage-text">„{produktFrage.name}“ als Produkt anlegen?</span>
-            <button type="button" class="chip-knopf" onclick={produktAnlegen}>Anlegen</button>
-            <button type="button" class="chip-knopf" onclick={() => (produktFrage = null)}>
+            <span class="frage-text">„{zustand.produktFrage.name}“ als Produkt anlegen?</span>
+            <button type="button" class="chip-knopf" onclick={editor.produktAnlegen}>
+              Anlegen
+            </button>
+            <button type="button" class="chip-knopf" onclick={editor.produktAblehnen}>
               Nein
             </button>
           </td>
         </tr>
       {/if}
 
-      {#if formFehler && bearbeiteId === null && !sheetOffen}
+      {#if zustand.formFehler && zustand.bearbeiteId === null && !zustand.sheetOffen}
         <tr class="fehler-zeile">
-          <td colspan="7">{formFehler}</td>
+          <td colspan="7">{zustand.formFehler}</td>
         </tr>
       {/if}
     </tbody>
@@ -1540,12 +1077,12 @@
   </span>
 </section>
 
-{#if !sheetOffen}
+{#if !zustand.sheetOffen}
   <button type="button" class="neu-knopf" onclick={sheetOeffnen}>
     <Plus /> Buchung
   </button>
 {:else}
-  <div class="sheet-schleier" onclick={abbrechen} role="presentation"></div>
+  <div class="sheet-schleier" onclick={editor.abbrechen} role="presentation"></div>
   <div
     class="sheet"
     role="dialog"
@@ -1555,7 +1092,7 @@
     onkeydown={sheetKeydown}
     onfocusin={feldSichtbar}
   >
-    {@render sheetInhalt(gutscheinModus ? neuerEntwurf : erfassung, gutscheinModus)}
+    {@render sheetInhalt(zustand.gutschein ?? zustand.erfassung, gutscheinModus)}
   </div>
 {/if}
 
