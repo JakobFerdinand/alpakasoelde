@@ -11,6 +11,7 @@ param tables = [
   'websiteentwuerfe'
   'pushabos'
   'personen'
+  'pageviews'
 ]
 param containers = [
   'alpakas'
