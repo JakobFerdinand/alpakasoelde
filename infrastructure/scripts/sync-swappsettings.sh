@@ -85,7 +85,7 @@ apply_to_site() {
     --only-show-errors >/dev/null
 }
 
-# Unlike the Static Web Apps, `az functionapp config appsettings set` only adds or
+# Like the Static Web App command, `az functionapp config appsettings set` only adds or
 # overwrites the given settings, so the platform settings from Bicep stay.
 apply_to_function_app() {
   local app="$1"

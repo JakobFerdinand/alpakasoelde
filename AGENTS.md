@@ -27,7 +27,7 @@ Alpakasölde on Azure, all data in Table/Blob Storage. Map:
 ## Traps
 
 - Register every handler and store interface in the project's `Program.cs`, or it fails only at runtime.
-- A new setting needs its name in `shared/EnvironmentVariables.cs`, a Key Vault secret (`_` as `-`) and an entry in the key arrays of `infrastructure/scripts/sync-swappsettings.sh`, which replaces the whole settings list and drops anything missing.
+- A new setting needs its name in `shared/EnvironmentVariables.cs`, a Key Vault secret (`_` as `-`) and an entry in the key arrays of `infrastructure/scripts/sync-swappsettings.sh`, which only adds and overwrites; delete a retired setting in Azure by hand.
 - Alpaka image SAS URLs are signed with `AZURE_STORAGE_ACCOUNT_NAME`/`_KEY`; after a key rotation run `sync-swappsettings.sh`.
 - `seed-keyvault.sh` overwrites vault secrets with the SWAs' current settings; run it only for the initial seed.
 - Query `pageviews` with a `PartitionKey ge 'Pv|…' and le 'Pv|…'` range; the table also holds a `Cleanup`/`last` marker row.
