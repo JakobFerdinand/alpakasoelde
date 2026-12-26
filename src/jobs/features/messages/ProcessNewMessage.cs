@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using Azure;
@@ -29,8 +30,18 @@ public sealed class ProcessNewMessage(ProcessNewMessage.Handler handler)
 		NewMessage message = JsonSerializer.Deserialize<NewMessage>(body, JsonOptions)
 			?? throw new InvalidDataException("The queue message is empty.");
 		if (string.IsNullOrWhiteSpace(message.Id)) throw new InvalidDataException("The queue message has no id.");
-		return handler.HandleAsync(message, context.CancellationToken);
+		return handler.HandleAsync(message, QueuedAt(context.BindingContext.BindingData), context.CancellationToken);
 	}
+
+	/// <summary>
+	/// Wann die Queue die Nachricht angenommen hat, also wann sie abgeschickt wurde; Wiederholungen ändern das nicht.
+	/// Der Host reicht den Wert als JSON-Text (mit Anführungszeichen) durch.
+	/// </summary>
+	public static DateTimeOffset? QueuedAt(IReadOnlyDictionary<string, object?> bindingData)
+		=> bindingData.TryGetValue("InsertionTime", out object? value)
+			&& DateTimeOffset.TryParse(value?.ToString()?.Trim('"'), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out DateTimeOffset queuedAt)
+				? queuedAt
+				: null;
 
 	/// <summary>Vertrag mit <c>website-api</c> (Feature <c>messages/SendMessage</c>): dieselben JSON-Namen.</summary>
 	public sealed record NewMessage(string Id, string Name, string Email, string? Phone, string Message);
@@ -122,10 +133,10 @@ public sealed class ProcessNewMessage(ProcessNewMessage.Handler handler)
 	{
 		private const int PushTextMaxLength = 140;
 
-		public async Task HandleAsync(NewMessage message, CancellationToken cancellationToken)
+		public async Task HandleAsync(NewMessage message, DateTimeOffset? queuedAt, CancellationToken cancellationToken)
 		{
 			MessageEntity entity = await store.GetAsync(message.Id, cancellationToken).ConfigureAwait(false)
-				?? await StoreAsync(message, cancellationToken).ConfigureAwait(false);
+				?? await StoreAsync(message, queuedAt ?? DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false);
 
 			if (entity.IsSpam)
 			{
@@ -155,9 +166,9 @@ public sealed class ProcessNewMessage(ProcessNewMessage.Handler handler)
 			}
 		}
 
-		private async Task<MessageEntity> StoreAsync(NewMessage message, CancellationToken cancellationToken)
+		private async Task<MessageEntity> StoreAsync(NewMessage message, DateTimeOffset receivedAt, CancellationToken cancellationToken)
 		{
-			Einschaetzung einschaetzung = await classifier.ClassifyAsync(message.Name, message.Email, message.Message, DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false);
+			Einschaetzung einschaetzung = await classifier.ClassifyAsync(message.Name, message.Email, message.Message, receivedAt, cancellationToken).ConfigureAwait(false);
 			MessageEntity entity = new()
 			{
 				RowKey = message.Id,
@@ -169,6 +180,7 @@ public sealed class ProcessNewMessage(ProcessNewMessage.Handler handler)
 				SpamUnsicher = einschaetzung.SpamUnsicher,
 				Anliegen = einschaetzung.Anliegen,
 				Dringend = einschaetzung.Dringend,
+				ReceivedAt = receivedAt,
 			};
 			return await store.AddAsync(entity, cancellationToken).ConfigureAwait(false);
 		}

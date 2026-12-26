@@ -26,6 +26,9 @@ public sealed class MessageEntity : ITableEntity
 	/// <summary>Set once the email went out, so a retry (after a failed push) does not email again.</summary>
 	public bool EmailSent { get; set; }
 
+	/// <summary>Eingang der Anfrage, einmal beim Anlegen geschrieben; den Timestamp setzt Azure Table bei jedem Schreiben neu.</summary>
+	public DateTimeOffset? ReceivedAt { get; set; }
+
 	public DateTimeOffset? Timestamp { get; set; }
 	public ETag ETag { get; set; }
 	public string PartitionKey { get; set; } = "ContactPartition";

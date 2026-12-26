@@ -9,6 +9,8 @@ namespace Jobs.Tests;
 
 public sealed class ProcessNewMessageHandlerTests
 {
+	private static readonly DateTimeOffset Queued = new(2026, 3, 2, 10, 15, 0, TimeSpan.Zero);
+
 	private sealed class InMemoryStore : ProcessNewMessage.IMessageStore
 	{
 		public Dictionary<string, MessageEntity> Rows { get; } = [];
@@ -80,9 +82,12 @@ public sealed class ProcessNewMessageHandlerTests
 	{
 		public int Calls { get; private set; }
 
+		public DateTimeOffset ReceivedAt { get; private set; }
+
 		public Task<Einschaetzung> ClassifyAsync(string name, string email, string message, DateTimeOffset receivedAt, CancellationToken cancellationToken)
 		{
 			Calls++;
+			ReceivedAt = receivedAt;
 			return Task.FromResult(einschaetzung);
 		}
 	}
@@ -125,7 +130,7 @@ public sealed class ProcessNewMessageHandlerTests
 		var f = Create();
 		f.Store.Unread = 3;
 
-		await f.Handler.HandleAsync(Message(), TestContext.Current.CancellationToken);
+		await f.Handler.HandleAsync(Message(), Queued, TestContext.Current.CancellationToken);
 
 		MessageEntity stored = Assert.Single(f.Store.Rows).Value;
 		Assert.Equal("m-1", stored.RowKey);
@@ -150,11 +155,68 @@ public sealed class ProcessNewMessageHandlerTests
 	}
 
 	[Fact]
+	public async Task The_row_is_dated_by_when_the_message_was_queued_not_by_when_it_was_processed()
+	{
+		var f = Create();
+
+		await f.Handler.HandleAsync(Message(), Queued, TestContext.Current.CancellationToken);
+
+		Assert.Equal(Queued, f.Store.Rows["m-1"].ReceivedAt);
+		Assert.Equal(Queued, f.Classifier.ReceivedAt);
+	}
+
+	[Fact]
+	public async Task Without_a_queue_time_the_row_is_dated_by_the_processing_time()
+	{
+		var f = Create();
+		DateTimeOffset before = DateTimeOffset.UtcNow;
+
+		await f.Handler.HandleAsync(Message(), null, TestContext.Current.CancellationToken);
+
+		Assert.InRange(f.Store.Rows["m-1"].ReceivedAt!.Value, before, DateTimeOffset.UtcNow);
+	}
+
+	[Fact]
+	public async Task A_retry_leaves_the_received_date_alone()
+	{
+		var f = Create();
+		f.Emails.FailuresLeft = 1;
+
+		await Assert.ThrowsAsync<InvalidOperationException>(() => f.Handler.HandleAsync(Message(), Queued, TestContext.Current.CancellationToken));
+		await f.Handler.HandleAsync(Message(), Queued.AddDays(1), TestContext.Current.CancellationToken);
+
+		Assert.Equal(Queued, f.Store.Rows["m-1"].ReceivedAt);
+	}
+
+	// The host hands trigger metadata that is not a string to the isolated worker as JSON.
+	[Theory]
+	[InlineData("\"2026-03-02T10:15:00+00:00\"")]
+	[InlineData("2026-03-02T10:15:00+00:00")]
+	public void The_queue_time_is_read_from_the_trigger_metadata(string insertionTime)
+	{
+		Dictionary<string, object?> bindingData = new() { ["InsertionTime"] = insertionTime };
+
+		Assert.Equal(Queued, ProcessNewMessage.QueuedAt(bindingData));
+	}
+
+	[Theory]
+	[InlineData(null)]
+	[InlineData("")]
+	[InlineData("bald")]
+	public void Unusable_trigger_metadata_gives_no_queue_time(string? insertionTime)
+	{
+		Dictionary<string, object?> bindingData = new() { ["InsertionTime"] = insertionTime };
+
+		Assert.Null(ProcessNewMessage.QueuedAt(bindingData));
+		Assert.Null(ProcessNewMessage.QueuedAt(new Dictionary<string, object?>()));
+	}
+
+	[Fact]
 	public async Task A_message_without_a_phone_number_leaves_the_phone_line_out()
 	{
 		var f = Create();
 
-		await f.Handler.HandleAsync(Message(phone: null), TestContext.Current.CancellationToken);
+		await f.Handler.HandleAsync(Message(phone: null), Queued, TestContext.Current.CancellationToken);
 
 		Assert.Null(Assert.Single(f.Store.Rows).Value.Phone);
 		SentEmail sent = Assert.Single(f.Emails.Sent);
@@ -167,7 +229,7 @@ public sealed class ProcessNewMessageHandlerTests
 	{
 		var f = Create(new Einschaetzung(IsSpam: true, SpamUnsicher: false, Anliegen: "sonstiges", Dringend: false));
 
-		await f.Handler.HandleAsync(Message(text: "Buy cheap traffic now"), TestContext.Current.CancellationToken);
+		await f.Handler.HandleAsync(Message(text: "Buy cheap traffic now"), Queued, TestContext.Current.CancellationToken);
 
 		Assert.True(Assert.Single(f.Store.Rows).Value.IsSpam);
 		Assert.Empty(f.Push.Sent);
@@ -179,7 +241,7 @@ public sealed class ProcessNewMessageHandlerTests
 	{
 		var f = Create(new Einschaetzung(IsSpam: false, SpamUnsicher: true, Anliegen: null, Dringend: false));
 
-		await f.Handler.HandleAsync(Message(), TestContext.Current.CancellationToken);
+		await f.Handler.HandleAsync(Message(), Queued, TestContext.Current.CancellationToken);
 
 		MessageEntity stored = Assert.Single(f.Store.Rows).Value;
 		Assert.False(stored.IsSpam);
@@ -193,7 +255,7 @@ public sealed class ProcessNewMessageHandlerTests
 	{
 		var f = Create(new Einschaetzung(IsSpam: false, SpamUnsicher: false, Anliegen: "besuch", Dringend: true));
 
-		await f.Handler.HandleAsync(Message(), TestContext.Current.CancellationToken);
+		await f.Handler.HandleAsync(Message(), Queued, TestContext.Current.CancellationToken);
 
 		MessageEntity stored = Assert.Single(f.Store.Rows).Value;
 		Assert.Equal("besuch", stored.Anliegen);
@@ -212,7 +274,7 @@ public sealed class ProcessNewMessageHandlerTests
 	{
 		var f = Create();
 
-		await f.Handler.HandleAsync(Message(text: "<script>alert(1)</script>"), TestContext.Current.CancellationToken);
+		await f.Handler.HandleAsync(Message(text: "<script>alert(1)</script>"), Queued, TestContext.Current.CancellationToken);
 
 		SentEmail sent = Assert.Single(f.Emails.Sent);
 		Assert.DoesNotContain("<script>", sent.Html);
@@ -224,13 +286,13 @@ public sealed class ProcessNewMessageHandlerTests
 	{
 		var f = Create();
 
-		await f.Handler.HandleAsync(Message(text: new string('a', 500)), TestContext.Current.CancellationToken);
+		await f.Handler.HandleAsync(Message(text: new string('a', 500)), Queued, TestContext.Current.CancellationToken);
 
 		Assert.Equal(141, Assert.Single(f.Push.Sent).Text.Length);
 		Assert.EndsWith("…", f.Push.Sent[0].Text);
 
 		var g = Create();
-		await g.Handler.HandleAsync(Message(text: "Wir   wollen\nwandern."), TestContext.Current.CancellationToken);
+		await g.Handler.HandleAsync(Message(text: "Wir   wollen\nwandern."), Queued, TestContext.Current.CancellationToken);
 		Assert.Equal("Wir wollen wandern.", Assert.Single(g.Push.Sent).Text);
 	}
 
@@ -239,7 +301,7 @@ public sealed class ProcessNewMessageHandlerTests
 	{
 		var f = Create(pushThrows: true);
 
-		await Assert.ThrowsAsync<InvalidOperationException>(() => f.Handler.HandleAsync(Message(), TestContext.Current.CancellationToken));
+		await Assert.ThrowsAsync<InvalidOperationException>(() => f.Handler.HandleAsync(Message(), Queued, TestContext.Current.CancellationToken));
 
 		MessageEntity row = Assert.Single(f.Store.Rows).Value;
 		Assert.Single(f.Emails.Sent);
@@ -253,10 +315,10 @@ public sealed class ProcessNewMessageHandlerTests
 		var f = Create();
 		f.Push.Outcomes.Enqueue(PushErgebnis.Fehlgeschlagen);
 
-		await Assert.ThrowsAsync<InvalidOperationException>(() => f.Handler.HandleAsync(Message(), TestContext.Current.CancellationToken));
+		await Assert.ThrowsAsync<InvalidOperationException>(() => f.Handler.HandleAsync(Message(), Queued, TestContext.Current.CancellationToken));
 		Assert.False(Assert.Single(f.Store.Rows).Value.PushSent);
 
-		await f.Handler.HandleAsync(Message(), TestContext.Current.CancellationToken); // the retry
+		await f.Handler.HandleAsync(Message(), Queued, TestContext.Current.CancellationToken); // the retry
 
 		Assert.True(f.Store.Rows["m-1"].PushSent);
 		Assert.Equal(2, f.Push.Sent.Count);
@@ -270,8 +332,8 @@ public sealed class ProcessNewMessageHandlerTests
 		var f = Create();
 		f.Emails.FailuresLeft = 1;
 
-		await Assert.ThrowsAsync<InvalidOperationException>(() => f.Handler.HandleAsync(Message(), TestContext.Current.CancellationToken));
-		await f.Handler.HandleAsync(Message(), TestContext.Current.CancellationToken); // the retry
+		await Assert.ThrowsAsync<InvalidOperationException>(() => f.Handler.HandleAsync(Message(), Queued, TestContext.Current.CancellationToken));
+		await f.Handler.HandleAsync(Message(), Queued, TestContext.Current.CancellationToken); // the retry
 
 		Assert.Single(f.Store.Rows);
 		Assert.Single(f.Push.Sent);
@@ -285,7 +347,7 @@ public sealed class ProcessNewMessageHandlerTests
 		var f = Create();
 		f.Push.Outcomes.Enqueue(PushErgebnis.NichtEingerichtet);
 
-		await f.Handler.HandleAsync(Message(), TestContext.Current.CancellationToken);
+		await f.Handler.HandleAsync(Message(), Queued, TestContext.Current.CancellationToken);
 
 		Assert.True(Assert.Single(f.Store.Rows).Value.PushSent);
 		Assert.Single(f.Emails.Sent);
@@ -296,8 +358,8 @@ public sealed class ProcessNewMessageHandlerTests
 	{
 		var f = Create();
 
-		await f.Handler.HandleAsync(Message(), TestContext.Current.CancellationToken);
-		await f.Handler.HandleAsync(Message(), TestContext.Current.CancellationToken); // a duplicate delivery of the queue message
+		await f.Handler.HandleAsync(Message(), Queued, TestContext.Current.CancellationToken);
+		await f.Handler.HandleAsync(Message(), Queued, TestContext.Current.CancellationToken); // a duplicate delivery of the queue message
 
 		Assert.Single(f.Push.Sent);
 		Assert.Single(f.Emails.Sent);
@@ -308,7 +370,7 @@ public sealed class ProcessNewMessageHandlerTests
 	{
 		var f = Create(email: false);
 
-		await f.Handler.HandleAsync(Message(), TestContext.Current.CancellationToken);
+		await f.Handler.HandleAsync(Message(), Queued, TestContext.Current.CancellationToken);
 
 		Assert.Single(f.Push.Sent);
 		Assert.Empty(f.Emails.Sent);
