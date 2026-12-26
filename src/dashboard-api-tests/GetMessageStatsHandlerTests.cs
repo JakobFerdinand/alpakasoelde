@@ -70,6 +70,20 @@ public sealed class GetMessageStatsHandlerTests
 	}
 
 	[Fact]
+	public async Task Window_weeks_and_old_count_go_by_when_a_message_was_received()
+	{
+		MessageEntity rewritten = Message(200, isSpam: false);
+		rewritten.ReceivedAt = rewritten.Timestamp;
+		rewritten.Timestamp = Now;
+
+		GetMessageStats.Result result = await Handle(28, rewritten);
+
+		Assert.Equal(0, result.Total);
+		Assert.Equal(1, result.OldCount);
+		Assert.All(result.Series, bucket => Assert.Equal(0, bucket.Legit));
+	}
+
+	[Fact]
 	public async Task An_empty_table_still_yields_a_series()
 	{
 		GetMessageStats.Result result = await Handle(28);

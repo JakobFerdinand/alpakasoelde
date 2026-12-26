@@ -47,6 +47,32 @@ public sealed class MessageHandlerTests
 	}
 
 	[Fact]
+	public async Task A_message_is_dated_and_sorted_by_when_it_was_received_not_by_its_last_write()
+	{
+		MessageEntity rewritten = Message("m-alt", Day(9));
+		rewritten.ReceivedAt = Day(1);
+		GetMessages.Handler handler = new(new InMemoryMessageStore(rewritten, Message("m-neu", Day(2))));
+
+		IReadOnlyList<GetMessages.DashboardMessage> messages = await handler.HandleAsync(new GetMessages.Query(), TestContext.Current.CancellationToken);
+
+		Assert.Equal(["m-neu", "m-alt"], messages.Select(m => m.Id));
+		Assert.Equal(Day(1), messages[1].Timestamp);
+	}
+
+	[Fact]
+	public async Task Marking_all_read_leaves_the_dates_and_the_old_count_alone()
+	{
+		InMemoryMessageStore store = new(Message("m-1", Day(1)));
+
+		await new MarkAllMessagesRead.Handler(store).HandleAsync(TestContext.Current.CancellationToken);
+
+		var messages = await new GetMessages.Handler(store).HandleAsync(new GetMessages.Query(), TestContext.Current.CancellationToken);
+		Assert.Equal(Day(1), Assert.Single(messages).Timestamp);
+		var old = await new GetOldMessageCount.Handler(store).HandleAsync(new GetOldMessageCount.Query(MessageRules.OldAge), TestContext.Current.CancellationToken);
+		Assert.Equal(1, old.Count);
+	}
+
+	[Fact]
 	public async Task Deleting_a_message_that_is_already_gone_reports_false_rather_than_failing()
 	{
 		DeleteMessage.Handler handler = new(new InMemoryMessageStore(), NullLogger<DeleteMessage.Handler>.Instance);

@@ -39,8 +39,8 @@ public sealed class GetMessages
 		{
 			IReadOnlyList<MessageEntity> messages = await _store.GetAllAsync(cancellationToken).ConfigureAwait(false);
 			return messages
-				.OrderByDescending(m => m.Timestamp ?? DateTimeOffset.MinValue)
-				.Select(m => new DashboardMessage(m.RowKey, m.Name, m.Email, m.Phone ?? string.Empty, m.Message, m.Timestamp, m.IsSpam, m.IsRead, m.SpamUnsicher, m.Anliegen, m.Dringend))
+				.OrderByDescending(m => MessageRules.ReceivedAt(m) ?? DateTimeOffset.MinValue)
+				.Select(m => new DashboardMessage(m.RowKey, m.Name, m.Email, m.Phone ?? string.Empty, m.Message, MessageRules.ReceivedAt(m), m.IsSpam, m.IsRead, m.SpamUnsicher, m.Anliegen, m.Dringend))
 				.ToList();
 		}
 	}

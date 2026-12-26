@@ -35,6 +35,7 @@ internal sealed class InMemoryMessageStore : IMessageStore
 		}
 
 		row.IsRead = read;
+		row.ReceivedAt ??= row.Timestamp;
 		row.ETag = NextETag();
 		row.Timestamp = DateTimeOffset.UtcNow;
 		return Task.FromResult(true);
@@ -57,6 +58,7 @@ internal sealed class InMemoryMessageStore : IMessageStore
 		SpamUnsicher = source.SpamUnsicher,
 		Anliegen = source.Anliegen,
 		Dringend = source.Dringend,
+		ReceivedAt = source.ReceivedAt,
 		Timestamp = source.Timestamp,
 		ETag = source.ETag,
 		PartitionKey = source.PartitionKey,

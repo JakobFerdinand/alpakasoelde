@@ -48,6 +48,19 @@ public sealed class AssistantDatabaseTests
 	}
 
 	[Fact]
+	public async Task Contact_messages_are_dated_by_when_they_were_received()
+	{
+		AssistantFixture fixture = new();
+		MessageEntity message = AssistantFixture.Message(daysAgo: 1);
+		message.ReceivedAt = new DateTimeOffset(2026, 3, 2, 10, 0, 0, TimeSpan.Zero);
+		fixture.Messages.Add(message);
+
+		AssistantTools.DatenAbfrage result = await Ask(fixture, "SELECT datum FROM nachrichten");
+
+		Assert.Equal("2026-03-02", Assert.Single(result.Zeilen)[0]);
+	}
+
+	[Fact]
 	public async Task Private_data_never_enters_the_database()
 	{
 		AssistantFixture fixture = new();

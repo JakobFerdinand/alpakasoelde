@@ -51,7 +51,7 @@ public sealed class GetMessageStats
 			DateTimeOffset windowStart = now.AddDays(-query.Days);
 
 			var inWindow = messages
-				.Where(m => m.Timestamp.HasValue && m.Timestamp >= windowStart)
+				.Where(m => MessageRules.ReceivedAt(m) >= windowStart)
 				.ToList();
 
 			int total = inWindow.Count;
@@ -61,7 +61,7 @@ public sealed class GetMessageStats
 			var buckets = new Dictionary<DateTime, (int Spam, int Legit)>();
 			foreach (MessageEntity message in inWindow)
 			{
-				DateTime weekStart = GetWeekStart(message.Timestamp!.Value);
+				DateTime weekStart = GetWeekStart(MessageRules.ReceivedAt(message)!.Value);
 				(int Spam, int Legit) current = buckets.GetValueOrDefault(weekStart);
 				if (message.IsSpam)
 				{

@@ -76,6 +76,33 @@ public abstract class MessageStoreContract
 	}
 
 	[Fact]
+	public async Task SetRead_haelt_bei_einer_alten_Zeile_den_bisherigen_Timestamp_als_Eingang_fest()
+	{
+		var eingang = new DateTimeOffset(2025, 6, 1, 0, 0, 0, TimeSpan.Zero);
+		var store = CreateStore(Message("a"));
+
+		await store.SetReadAsync("a", true, Ct);
+		await store.SetReadAsync("a", false, Ct);
+
+		MessageEntity row = await Single(store);
+		Assert.Equal(eingang, row.ReceivedAt);
+		Assert.NotEqual(eingang, row.Timestamp);
+	}
+
+	[Fact]
+	public async Task SetRead_laesst_einen_vorhandenen_Eingang_stehen()
+	{
+		var eingang = new DateTimeOffset(2025, 5, 20, 8, 30, 0, TimeSpan.Zero);
+		MessageEntity seed = Message("a");
+		seed.ReceivedAt = eingang;
+		var store = CreateStore(seed);
+
+		await store.SetReadAsync("a", true, Ct);
+
+		Assert.Equal(eingang, (await Single(store)).ReceivedAt);
+	}
+
+	[Fact]
 	public async Task SetRead_einer_fehlenden_Nachricht_meldet_false_und_legt_nichts_an()
 	{
 		var store = CreateStore();

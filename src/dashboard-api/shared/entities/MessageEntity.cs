@@ -20,6 +20,10 @@ public sealed class MessageEntity : ITableEntity
 	public string? Anliegen { get; set; }
 	public bool Dringend { get; set; }
 
+	/// <summary>Eingang der Anfrage. Ältere Zeilen haben das Feld nicht; gelesen wird über <c>MessageRules.ReceivedAt</c>.</summary>
+	public DateTimeOffset? ReceivedAt { get; set; }
+
+	/// <summary>Von Azure Table vergeben und bei jedem Schreiben neu: nicht der Eingang.</summary>
 	public DateTimeOffset? Timestamp { get; set; }
 	public ETag ETag { get; set; }
 	public string PartitionKey { get; set; } = "ContactPartition";

@@ -121,12 +121,12 @@ public static class AssistantTables
 			List<Zeile> rows = [];
 			foreach (MessageEntity message in await sources.Messages.GetAllAsync(cancellationToken).ConfigureAwait(false))
 			{
-				if (!message.Timestamp.HasValue)
+				if (MessageRules.ReceivedAt(message) is not DateTimeOffset received)
 				{
 					continue;
 				}
 
-				var (zeitpunkt, datum, monat, wochentag, nr, stunde) = Moment(message.Timestamp.Value);
+				var (zeitpunkt, datum, monat, wochentag, nr, stunde) = Moment(received);
 
 				// Name, Email, Phone and Message stay behind and never reach even this row record.
 				rows.Add(new Zeile(zeitpunkt, datum, monat, wochentag, nr, stunde, message.IsSpam ? 1 : 0));

@@ -17,7 +17,10 @@ public interface IMessageReader
 /// </summary>
 public interface IMessageStore : IMessageReader
 {
-	/// <summary>Setzt nur das Lesefeld; <c>false</c>, wenn es die Nachricht nicht gibt.</summary>
+	/// <summary>
+	/// Setzt das Lesefeld; <c>false</c>, wenn es die Nachricht nicht gibt. Fehlt der Zeile <c>ReceivedAt</c>, hält
+	/// dasselbe Schreiben ihren bisherigen Timestamp dort fest, sonst ginge der Eingang verloren.
+	/// </summary>
 	Task<bool> SetReadAsync(string rowKey, bool read, CancellationToken cancellationToken);
 
 	/// <summary><c>false</c>, wenn es die Nachricht nicht gibt.</summary>
@@ -42,9 +45,21 @@ public sealed class TableMessageStore(TableServiceClient tableServiceClient) : I
 
 	public async Task<bool> SetReadAsync(string rowKey, bool read, CancellationToken cancellationToken)
 	{
+		NullableResponse<TableEntity> row = await Table.GetEntityIfExistsAsync<TableEntity>(Partition, rowKey, select: ["ReceivedAt", "Timestamp"], cancellationToken: cancellationToken).ConfigureAwait(false);
+		if (!row.HasValue)
+		{
+			return false;
+		}
+
 		TableEntity update = new(Partition, rowKey) { ["IsRead"] = read };
+		if (row.Value!.GetDateTimeOffset("ReceivedAt") is null && row.Value.Timestamp is DateTimeOffset received)
+		{
+			update["ReceivedAt"] = received;
+		}
+
 		try
 		{
+			// ETag.All genügt: ein zwischenzeitliches Schreiben hätte höchstens denselben Eingang festgehalten.
 			await Table.UpdateEntityAsync(update, ETag.All, TableUpdateMode.Merge, cancellationToken).ConfigureAwait(false);
 			return true;
 		}
